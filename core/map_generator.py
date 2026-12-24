@@ -1,6 +1,20 @@
+"""
+Готує карту Києва для сцени: картинку доріг, її межі й райони.
+
+Програмі цей модуль не потрібен: вона читає готові файли з app/assets/maps.
+Запускати руками з кореня репозиторію, коли карту треба оновити:
+
+    pip install -r requirements-map.txt
+    python -m core.map_generator
+"""
+import json
+from pathlib import Path
+
 import osmnx as ox
 import matplotlib.pyplot as plt
 from PIL import Image
+
+MAPS_DIR = Path(__file__).resolve().parent.parent / "app" / "assets" / "maps"
 
 def generate_kyiv_map_png(output_path="kyiv_map.png"):
     """
@@ -32,10 +46,11 @@ def generate_kyiv_map_png(output_path="kyiv_map.png"):
 
     return (west, south, east, north)
 
-def load_kyiv_districts():
+def load_kyiv_districts(output_path):
     """
     Завантажує 10 адміністративних районів Києва з OSM,
-    залишає тільки name (українською, якщо доступне), admin_level і geometry.
+    залишає тільки name (українською, якщо доступне), admin_level і geometry
+    та записує їх у GeoJSON.
     """
     city_gdf = ox.geocode_to_gdf("Kyiv, Ukraine")
     kyiv_polygon = city_gdf.geometry.iloc[0]
@@ -66,7 +81,19 @@ def load_kyiv_districts():
     if len(gdf) != 10:
         print(f"Warning: знайдено {len(gdf)} елементів, очікувано 10 районів")
 
-    gdf.to_file("app/assets/maps/kyiv_districts_clean.geojson", driver="GeoJSON")
+    gdf.to_file(output_path, driver="GeoJSON")
 
     return gdf
 
+def main():
+    west, south, east, north = generate_kyiv_map_png(MAPS_DIR / "kyiv_map.png")
+    bounds = {"west": float(west), "south": float(south), "east": float(east), "north": float(north)}
+    with open(MAPS_DIR / "kyiv_map_bounds.json", "w", encoding="utf-8") as f:
+        json.dump(bounds, f, indent=2)
+        f.write("\n")
+
+    districts = load_kyiv_districts(MAPS_DIR / "kyiv_districts_clean.geojson")
+    print(f"Карту оновлено: {MAPS_DIR}, районів: {len(districts)}")
+
+if __name__ == "__main__":
+    main()

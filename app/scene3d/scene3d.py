@@ -17,8 +17,7 @@ from core.risk_model import compute_distance, compute_alt_diff, compute_heading_
 import math
 import numpy as np
 import copy
-from .kyiv_map import KyivMapLayer
-from core.map_generator import generate_kyiv_map_png, load_kyiv_districts
+from .kyiv_map import KyivMapLayer, load_map_bounds
 from .static_obstacle import CylinderModel, SphereModel
 
 class Scene3D(QOpenGLWidget, SceneMouseHandler):
@@ -26,16 +25,12 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         super().__init__(parent)
         
         BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        map_path = os.path.join(BASE_DIR, "assets/maps/kyiv_map.png")
-        bounds = generate_kyiv_map_png(map_path)
-        districts = load_kyiv_districts()
-
-        print(districts[["name", "admin_level"]])
+        maps_dir = os.path.join(BASE_DIR, "assets", "maps")
 
         self.kyiv_map = KyivMapLayer(
-            texture_path=map_path,
-            geojson_path=os.path.join(BASE_DIR, "assets/maps/kyiv_districts_clean.geojson"),
-            bounds=bounds
+            texture_path=os.path.join(maps_dir, "kyiv_map.png"),
+            geojson_path=os.path.join(maps_dir, "kyiv_districts_clean.geojson"),
+            bounds=load_map_bounds(os.path.join(maps_dir, "kyiv_map_bounds.json"))
         )
 
         self.setMinimumSize(800, 600)
