@@ -6,8 +6,7 @@ from .draw_utils import draw_axis_gizmo, draw_outline, draw_trajectory
 class BaseModel3D:
     """Домішка до класів із core/objects.py: додає об'єкту 3D-модель і вміння намалювати себе."""
 
-    mesh = None
-    display_list = None
+    display_list = None  # 3D-модель, підготовлена для відеокарти
     scale = 1.0  # масштаб 3D-моделі
     model_yaw = 0.0  # на скільки градусів ніс 3D-моделі у файлі відвернуто від напряму вперед
 

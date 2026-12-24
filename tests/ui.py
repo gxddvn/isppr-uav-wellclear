@@ -16,7 +16,7 @@ _app = QApplication.instance() or QApplication([])
 
 
 def open_scene(objects=(), min_altitude=0.0):
-    """Сцена без 3D-моделей: щоб їх підготувати, потрібна відеокарта."""
+    """Сцена без решти вікна."""
     layer = KyivMapLayer("")
     layer.load(MAPS_DIR / "kyiv_map_bounds.json", MAPS_DIR / "kyiv_districts_clean.geojson")
     for district in layer.districts:
@@ -27,9 +27,8 @@ def open_scene(objects=(), min_altitude=0.0):
 
 
 def open_window(objects=()):
-    """Уся програма, але теж без 3D-моделей."""
+    """Уся програма."""
     window = MainWindow(ml_system=FixedModel())
-    window.scene3d.meshes = {}
     window.scene3d.load_objects(copy.deepcopy(list(objects)))
     window.project.mark_saved()
     return window

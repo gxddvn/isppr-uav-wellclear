@@ -73,11 +73,6 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         self.camera_yaw = config.CAMERA_YAW
         self.camera_pitch = config.CAMERA_PITCH
 
-        # --- Стартова сцена: по одному апарату кожного типу, для якого є 3D-модель ---
-        for kind, mesh in self.meshes.items():
-            flight.add(kind).mesh = mesh
-        flight.apply_altitudes()
-
         self.selected = None
 
         # --- Симуляція ---
@@ -113,10 +108,13 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
 
         self.kyiv_map.load_texture_qt()
+        self.display_lists = {}  # тип об'єкта → його 3D-модель, підготовлена для відеокарти
 
-        for obj in self.objects:
-            if obj.mesh:
-                obj.display_list = create_display_list(obj.mesh)
+    def _display_list(self, kind: str):
+        """Модель готуємо, коли її вперше малюємо: лише тоді вікно вже має справу з відеокартою."""
+        if kind in self.meshes and kind not in self.display_lists:
+            self.display_lists[kind] = create_display_list(self.meshes[kind])
+        return self.display_lists.get(kind)
 
     def paintGL(self):
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
@@ -131,6 +129,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
 
         enlarge = max(1.0, self.camera_distance / config.CAMERA_DISTANCE)
         for obj in self.objects:
+            obj.display_list = self._display_list(obj.kind)
             obj.draw(selected=(self.selected == obj), enlarge=enlarge)
 
         # --- Траєкторії для UAV та Obstacle ---
@@ -146,14 +145,8 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         x, _, z = self.camera_target
         model = self.flight.add(kind)
         model.position[0], model.position[2] = x, z
-        self._attach_mesh(model)
         self.update()
         return model
-
-    def _attach_mesh(self, model):
-        model.mesh = self.meshes.get(model.kind)
-        if model.mesh:
-            model.display_list = create_display_list(model.mesh)
 
     def load_objects(self, objects, min_altitudes=None, speed_factor=None):
         """
@@ -163,8 +156,6 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         self.flight.load(objects, min_altitudes, speed_factor)
         self._end_simulation()
         self.selected = None
-        for model in self.objects:
-            self._attach_mesh(model)
         self.update()
 
         if hasattr(self, "model_browser") and self.model_browser:

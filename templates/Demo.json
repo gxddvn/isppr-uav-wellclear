@@ -1,0 +1,37 @@
+{
+    "name": "Demo.json",
+    "objects": [
+        {
+            "id": "UAV #1",
+            "type": "UAV",
+            "position": [
+                2500.0,
+                60.0,
+                0.0
+            ],
+            "rotation": [
+                0,
+                0.0,
+                0
+            ],
+            "altitude": 60.0,
+            "speed": 90.0
+        },
+        {
+            "id": "Plane #1",
+            "type": "Obstacle",
+            "position": [
+                2211.0,
+                60.0,
+                417.0
+            ],
+            "rotation": [
+                0,
+                120.0,
+                0
+            ],
+            "altitude": 60.0,
+            "speed": 120.0
+        }
+    ]
+}

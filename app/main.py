@@ -35,7 +35,7 @@ from app.widgets.properties_panel import PropertiesPanel
 from app.widgets.simulation_panel import SimulationPanel
 from app.widgets.templates_panel import TemplatesPanel
 from core.flight import Flight
-from core.paths import STYLE_PATH
+from core.paths import DEMO_PATH, STYLE_PATH
 from ml.ml_system import LOAD_ERRORS, MLSystem
 
 logger = logging.getLogger("app.main")  # не __name__: під час запуску це «__main__»
@@ -110,7 +110,6 @@ class MainWindow(QMainWindow):
         self.status_bar = QStatusBar()
         self.setStatusBar(self.status_bar)
         self.status_bar.showMessage(texts.STATUS_READY)
-        self.model_browser.refresh_list()
         self.sim_panel.start_clicked.connect(lambda: self.status_bar.showMessage(texts.STATUS_STARTED))
         self.sim_panel.pause_clicked.connect(lambda: self.status_bar.showMessage(texts.STATUS_PAUSED))
         self.sim_panel.stop_clicked.connect(lambda: self.status_bar.showMessage(texts.STATUS_STOPPED))
@@ -125,6 +124,7 @@ class MainWindow(QMainWindow):
         self.scene3d.scene_replaced.connect(lambda: self.sim_panel.show_speed(self.flight.speed_factor))
 
         self.load_errors += self.scene3d.load_errors
+        self._open_demo()
         if self.load_errors:
             # вікно ще не показано, тому повідомлення відкриваємо після старту
             QTimer.singleShot(0, self.show_load_errors)
@@ -135,6 +135,13 @@ class MainWindow(QMainWindow):
         except LOAD_ERRORS as e:
             self.load_errors.append(describe(texts.NETWORK_FAILED, e))
             return None
+
+    def _open_demo(self):
+        """Програма відкривається з готовою сценою: щоб побачити політ і тривогу, досить натиснути «Старт»."""
+        try:
+            self.project.open(str(DEMO_PATH))
+        except FILE_ERRORS as e:
+            self.load_errors.append(describe(texts.DEMO_FAILED, e))
 
     def show_load_errors(self):
         QMessageBox.warning(self, texts.LOAD_FAILED_TITLE, "\n\n".join(self.load_errors))
