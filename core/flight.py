@@ -9,7 +9,7 @@ from enum import StrEnum
 from core import config
 from core.kyiv_map import KyivMap
 from core.maneuvers import Decision, Option, danger_decision, warning_options
-from core.objects import CLASSES, UAV, Cylinder, ObjectClasses, Obstacle, SceneObject, Sphere
+from core.objects import CLASSES, UAV, Cylinder, ObjectClasses, Obstacle, SceneObject, Sphere, turn_of
 from core.risk_model import Network, compute_collaborative_risk
 
 logger = logging.getLogger(__name__)
@@ -82,10 +82,9 @@ class Flight:
                 "id": o.name,
                 "type": o.kind,
                 "position": list(o.position),
-                "rotation": list(o.rotation),
+                "rotation": [0, o.course, 0],
                 "altitude": o.altitude,
                 "speed": o.speed,
-                "move_vector": list(o.move_vector),
             }
             for o in self.objects
         ]
@@ -101,7 +100,8 @@ class Flight:
             obj = self.classes[kind](name, position, rotation)
             obj.altitude = data.get("altitude", position[1])
             obj.speed = data.get("speed", 0.0)
-            obj.move_vector = data.get("move_vector", [0, 0, 1])
+            # у старих файлах курс складався з повороту 3D-моделі й окремого напряму руху
+            obj.rotation[1] += turn_of(data.get("move_vector", (0, 0, 1)))
             self.objects.append(obj)
         self.start_states.clear()
         self.remember_start(self.objects)

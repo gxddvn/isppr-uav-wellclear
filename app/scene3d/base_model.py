@@ -9,14 +9,16 @@ class BaseModel3D:
     mesh = None
     display_list = None
     scale = 1.0  # масштаб 3D-моделі
+    model_yaw = 0.0  # на скільки градусів ніс 3D-моделі у файлі відвернуто від напряму вперед
 
     def draw(self, selected=False, enlarge=1.0):
         """enlarge — у скільки разів збільшити модель, щоб її було видно здалеку. На розрахунки не впливає."""
         glPushMatrix()
         glTranslatef(*self.position)
-        glRotatef(self.rotation[1], 0, 1, 0)
+        glRotatef(self.course, 0, 1, 0)
 
         glPushMatrix()
+        glRotatef(self.model_yaw, 0, 1, 0)
         glScalef(*[self.scale * enlarge] * 3)
         if self.display_list:
             glCallList(self.display_list)
@@ -32,11 +34,4 @@ class BaseModel3D:
         """Те, що навколо моделі, у справжньому розмірі."""
 
     def draw_trajectory(self, enlarge=1.0):
-        draw_trajectory(
-            self.position,
-            self.rotation[1],
-            (0.2, 1.0, 0.2),
-            length=50.0 * enlarge,
-            forward_vector=self.move_vector,
-            width=4.0,
-        )
+        draw_trajectory(self.position, self.course, (0.2, 1.0, 0.2), length=50.0 * enlarge, width=4.0)

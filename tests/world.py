@@ -11,6 +11,7 @@ import json
 import math
 
 from app import texts
+from core import config
 from core.flight import Flight
 from core.kyiv_map import KyivMap, point_in_polygon
 from core.paths import MAPS_DIR, TEMPLATES_DIR
@@ -39,20 +40,17 @@ def uav(x=0.0, y=50.0, z=0.0, course=0.0, speed=120.0, name="UAV #1"):
         "rotation": [0, course, 0],
         "altitude": float(y),
         "speed": speed,
-        "move_vector": [0, 0, 1],
     }
 
 
 def plane(x=0.0, y=50.0, z=0.0, course=180.0, speed=180.0, name="Plane #1"):
-    """course — справжній напрям польоту. Модель літака в програмі повернуто відносно нього на 90°."""
     return {
         "id": name,
         "type": "Obstacle",
         "position": [float(x), float(y), float(z)],
-        "rotation": [0, course + 90, 0],
+        "rotation": [0, course, 0],
         "altitude": float(y),
         "speed": speed,
-        "move_vector": [-1, 0, 0],
     }
 
 
@@ -141,6 +139,12 @@ class World:
             math.dist((a.position[0], a.altitude, a.position[2]), (o.position[0], o.altitude, o.position[2]))
             for o in others
         )
+
+    def fly_to_alarm(self):
+        """Летить до миті, коли оператор уперше бачить вибір маневру."""
+        self.start()
+        while self.risk() < config.WARNING_RISK:
+            self.step()
 
     def fly(self, operator="Підйом", max_steps=3000):
         """Летить, доки апарати не розійдуться. Оператор щоразу обирає той самий маневр."""

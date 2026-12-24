@@ -58,3 +58,21 @@ def test_higher_risk_makes_the_strategy_more_careful(risk, strategy, expected):
     decision, name = hybrid_decision(PAYOFFS, risk)
     assert name.startswith(strategy)
     assert decision == expected
+
+
+# --- курс ---
+def test_old_file_opens_with_the_same_flight():
+    """У старих файлах курс літака записано поворотом 3D-моделі на 90° і напрямом «вбік»."""
+    old = {**plane(z=100), "rotation": [0, 180 + 90, 0], "move_vector": [-1, 0, 0]}
+    world, expected = World([uav(), old]), World([uav(), plane(z=100, course=180)])
+    assert world.risk() == pytest.approx(expected.risk())
+    for w in (world, expected):
+        w.start()
+        w.step()
+    assert world.others[0].position == pytest.approx(expected.others[0].position)
+
+
+def test_saved_course_is_the_direction_of_flight():
+    saved = World([uav(), plane(z=600, course=130)]).save()[1]
+    assert saved["rotation"] == [0, 130, 0]
+    assert "move_vector" not in saved

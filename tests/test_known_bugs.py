@@ -12,7 +12,8 @@ import math
 
 import pytest
 
-from tests.world import MANEUVERS, World, plane, template, uav
+from tests.golden import load_scenarios, objects_of
+from tests.world import World, plane, template, uav
 
 
 def known_bug(task):
@@ -45,10 +46,16 @@ def test_plane_above_a_uav_on_the_floor_means_a_sideways_maneuver():
 
 @known_bug("UW-FIX-005")
 def test_maneuver_with_the_lowest_shown_risk_gives_the_largest_distance():
-    options = World(scenario_1()).warning_options()
-    advised = min(MANEUVERS, key=lambda name: options[name]["risk"])
-    closest = {name: World(scenario_1()).fly(operator=name)["closest"] for name in MANEUVERS}
-    assert closest[advised] == max(closest.values())
+    wrong = {}
+    for title, scenario in load_scenarios().items():
+        world = World(objects_of(scenario))
+        world.fly_to_alarm()
+        options = world.warning_options()
+        advised = min(options, key=lambda name: options[name]["risk"])
+        closest = {name: copy.deepcopy(world).fly(operator=name)["closest"] for name in options}
+        if closest[advised] != max(closest.values()):
+            wrong[title] = advised, closest
+    assert wrong == {}
 
 
 @known_bug("UW-FIX-009")
@@ -102,7 +109,6 @@ def test_distant_plane_does_not_lower_the_risk():
     assert World([uav(), near, plane(z=2000, name="Plane #2")]).risk() >= alone
 
 
-@known_bug("UW-FIX-010")
 def test_head_on_is_riskier_than_the_same_course():
     assert World([uav(), plane(z=60, course=180)]).risk() > World([uav(), plane(z=60, course=0)]).risk()
 

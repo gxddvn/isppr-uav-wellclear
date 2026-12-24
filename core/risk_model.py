@@ -35,7 +35,7 @@ def compute_collaborative_risk(
     for obs in obstacles:
         dist = np.linalg.norm(np.array(uav.position) - np.array(obs.position))
         alt_diff = abs(uav.altitude - obs.altitude)
-        heading_diff = abs((uav.rotation[1] - obs.rotation[1] + 180) % 360 - 180)
+        heading_diff = abs((uav.course - obs.course + 180) % 360 - 180)
         speed_diff = abs(uav.speed - obs.speed)
 
         if dist > green_R:
@@ -69,8 +69,8 @@ def compute_collaborative_risk(
         features = [
             uav.speed,
             obs.speed,
-            uav.rotation[1],
-            obs.rotation[1],
+            uav.course,
+            obs.course,
             dist,
             uav.altitude,
             obs.altitude,
