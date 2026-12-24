@@ -1,0 +1,150 @@
+"""
+Усі тексти, які бачить користувач: вікна, меню, кнопки, підказки й повідомлення.
+
+Модуль не залежить від PyQt. Частини у фігурних дужках підставляє той, хто показує текст: TEXT.format(name=…).
+"""
+
+# --- загальне ---
+APP_TITLE = "ISPPR-BPLA"
+ERROR = "Помилка"
+SUCCESS = "Успішно"
+DONE = "Готово"
+JSON_FILTER = "JSON Files (*.json)"
+JSON_OR_ANY_FILTER = "JSON Files (*.json);;All Files (*)"
+
+# --- меню ---
+MENU_FILE = "Файл"
+MENU_NEW_PROJECT = "Новий проєкт"
+MENU_EXIT = "Вихід"
+MENU_VIEW = "Вид"
+MENU_TOGGLE_CONSOLE = "Показати/сховати консоль"
+MENU_HELP = "Допомога"
+MENU_ABOUT = "Про програму"
+
+ABOUT = (
+    "<b>ISPPR-BPLA</b><br>Система підтримки прийняття рішень оператора БПЛА.<br><br>"
+    "Розробник: Грищенко В.С.<br>"
+    "Ліцензія: Apache 2.0<br>"
+    "© 2025<br><br>"
+    "<b>3D-моделі й карта</b> (ліцензія Apache на них не поширюється)<br>"
+    "Літак: "
+    '<a href="https://sketchfab.com/3d-models/mwt-f-22-raptor-220f64e56c5a4474a61d3f6c9e6a4cfb">[MWT] F-22 Raptor</a>, '
+    'автор xlisov, <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a><br>'
+    'БПЛА: <a href="https://sketchfab.com/3d-models/uav-e39be240a697462c945e96a9a0f5d9d3">UAV</a>, '
+    'автор dread_comrade, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a><br>'
+    'Карта: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>, ODbL 1.0'
+)
+
+# --- проєкт ---
+NEW_PROJECT_QUESTION = (
+    "Ви впевнені, що хочете створити новий проєкт?\nУсі поточні моделі та налаштування сцени буде втрачено."
+)
+OPEN_PROJECT_TITLE = "Відкрити файл проєкту"
+SAVE_PROJECT_TITLE = "Зберегти проєкт"
+
+# --- вкладки ---
+TAB_DISTRICT_HEIGHTS = "Мін. висоти районів"
+TAB_MODELS = "Моделі"
+TAB_PROPERTIES = "Параметри"
+TAB_TEMPLATES = "Шаблони"
+
+# --- рядок стану ---
+STATUS_READY = "Готово"
+STATUS_STARTED = "Симуляцію запущено"
+STATUS_PAUSED = "Симуляцію призупинено"
+STATUS_STOPPED = "Симуляцію зупинено"
+STATUS_NEW_PROJECT = "Новий проєкт створено"
+STATUS_OPENED = "Відкрито {path}"
+STATUS_SAVED = "Проєкт збережено"
+STATUS_CONSOLE_HIDDEN = "Консоль приховано"
+STATUS_CONSOLE_SHOWN = "Консоль відображено"
+
+# --- консоль ---
+CONSOLE = "Консоль:"
+
+# --- симуляція ---
+SIMULATION = "Керування симуляцією"
+SIMULATION_SPEED = "Швидкість симуляції"
+START = "▶ Старт"
+PAUSE = "⏸ Пауза"
+STOP = "⏹ Стоп"
+START_PROBLEMS = {  # ключі — core.flight.Reason
+    "no_network": "Нейромережу не завантажено, симуляцію не запущено.",
+    "no_uav": "На сцені немає БПЛА, симуляцію не запущено.",
+    "not_set_up": "Не всі моделі мають швидкість і висоту!",
+    "too_low": "Модель {name} знаходиться нижче мінімальної висоти району {altitude:.1f} м!",
+}
+
+# --- маневри ---
+MANEUVERS = {
+    "climb": "Підйом",
+    "descend": "Спуск",
+    "left": "Вліво",
+    "right": "Вправо",
+}  # ключі — core.maneuvers.Maneuver
+WARNING_ZONE_TITLE = "Жовта зона"
+WARNING_ZONE_QUESTION = "Оберіть маневр:"
+MANEUVER_OPTION = "{name} (ризик {percent}%)"
+
+# --- список моделей ---
+MODEL_LIST = "Список моделей:"
+ADD_UAV = "➕ Додати UAV"
+ADD_PLANE = "➕ Додати перешкоду"
+ADD_CYLINDER = "➕ Додати циліндр"
+ADD_SPHERE = "➕ Додати сферу"
+DELETE_MODEL = "🗑 Видалити модель"
+ADD_UAV_HINT = "Додати безпілотник (UAV) до сцени."
+SECOND_UAV_HINT = "UAV вже існує у сцені — не можна створити другий."
+DELETE_MODEL_HINT = "Видалити вибрану модель із сцени"
+MODEL_NOT_FOUND = "Модель '{name}' не знайдена у сцені."
+NO_MODEL_SELECTED = "Не вибрано жодної моделі."
+MODEL_LOAD_FAILED = "Не вдалося завантажити модель «{name}»: {error}"
+
+# --- файли програми ---
+LOAD_FAILED_TITLE = "Не все завантажено"
+MAP_IMAGE_FAILED = "Не вдалося завантажити картинку карти: {error}"
+DISTRICTS_FAILED = "Не вдалося завантажити райони, мінімальні висоти не діють: {error}"
+NETWORK_FAILED = "Не вдалося завантажити нейромережу, симуляція не запуститься: {error}"
+
+# --- чому файл не прочитано ---
+FILE_MISSING = "немає файлу {path}"
+FILE_NOT_READ = "файл не читається ({error})"
+FILE_NOT_JSON = "файл пошкоджено, це не JSON"
+FIELD_MISSING = "у файлі немає поля «{field}»"
+FILE_BROKEN = "файл пошкоджено або це не той файл"
+
+UNEXPECTED_ERROR = "Сталася непередбачена помилка.\n\n{error}\n\nПодробиці записано в консоль унизу вікна."
+
+# --- параметри ---
+SELECTED_MODEL = "Обрана модель: {name}"
+NOTHING_SELECTED = "—"
+SPEED = "Швидкість:"
+ALTITUDE = "Висота:"
+APPLY = "Застосувати"
+
+# --- мінімальні висоти районів ---
+DISTRICT = "Район"
+MIN_ALTITUDE = "Мінімальна висота (м)"
+EXPORT_HEIGHTS = "Експорт висот"
+IMPORT_HEIGHTS = "Імпорт висот"
+EXPORT_TITLE = "Експорт"
+EXPORT_DIALOG_TITLE = "Зберегти мін. висоти"
+EXPORT_DONE = "Експортовано успішно"
+EXPORT_FAILED = "Не вдалось експортувати: {error}"
+IMPORT_TITLE = "Імпорт"
+IMPORT_DIALOG_TITLE = "Імпортувати мін. висоти"
+IMPORT_DONE = "Імпортовано успішно"
+IMPORT_FAILED = "Не вдалося імпортувати файл: {error}"
+
+# --- шаблони ---
+TEMPLATES = "Шаблони симуляцій"
+LOAD_TEMPLATE = "Завантажити шаблон"
+SAVE_TEMPLATE = "Зберегти шаблон"
+REFRESH_TEMPLATES = "🔄 Оновити список"
+NO_TEMPLATES = "— Немає збережених шаблонів —"
+TEMPLATE_FILTER = "Template Files (*.json)"
+TEMPLATE_SAVED = "Шаблон збережено у:\n{path}"
+TEMPLATE_SAVE_FAILED = "Не вдалося зберегти шаблон:\n{error}"
+TEMPLATE_FILE_MISSING = "Файл шаблону не знайдено!"
+TEMPLATE_LOADED = "Шаблон '{name}' завантажено!"
+TEMPLATE_LOAD_FAILED = "Не вдалося завантажити шаблон:\n{error}"

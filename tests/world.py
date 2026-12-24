@@ -1,0 +1,180 @@
+"""
+Сцена для тестів: одна точка, через яку тести бачать логіку програми.
+
+Тести не звертаються до класів програми напряму. Коли логіка переїжджає в інше місце,
+міняється лише цей файл, а сценарії й очікувані числа лишаються. PyQt і OpenGL тут не потрібні:
+вікно й сцену перевіряють тести, які беруть tests/ui.py.
+"""
+
+import copy
+import json
+import math
+
+from app import texts
+from core import config
+from core.flight import Flight
+from core.kyiv_map import KyivMap, mirror_x, point_in_polygon
+from core.paths import MAPS_DIR, TEMPLATES_DIR
+
+MANEUVERS = tuple(texts.MANEUVERS.values())
+ML_RISK = 0.04  # так мережа відповідає на швидкостях зі сцени, тому тестам PyTorch не потрібен
+
+
+class FixedModel:
+    """Замість нейромережі: завжди той самий ризик. Запам'ятовує ознаки, які їй передали."""
+
+    def __init__(self, risk=ML_RISK):
+        self.risk = risk
+        self.features = []
+
+    def predict(self, features):
+        self.features.append(list(features))
+        return self.risk
+
+
+def uav(x=0.0, y=50.0, z=0.0, course=0.0, speed=120.0, name="UAV #1"):
+    return {
+        "id": name,
+        "type": "UAV",
+        "position": [float(x), float(y), float(z)],
+        "rotation": [0, course, 0],
+        "altitude": float(y),
+        "speed": speed,
+        "move_vector": [0, 0, 1],
+    }
+
+
+def plane(x=0.0, y=50.0, z=0.0, course=180.0, speed=180.0, name="Plane #1"):
+    """course — справжній напрям польоту. Модель літака в програмі повернуто відносно нього на 90°."""
+    return {
+        "id": name,
+        "type": "Obstacle",
+        "position": [float(x), float(y), float(z)],
+        "rotation": [0, course + 90, 0],
+        "altitude": float(y),
+        "speed": speed,
+        "move_vector": [-1, 0, 0],
+    }
+
+
+def template(name):
+    return json.loads((TEMPLATES_DIR / name).read_text(encoding="utf-8"))["objects"]
+
+
+def kyiv_map(min_altitude=0.0):
+    city = KyivMap()
+    city.load(MAPS_DIR / "kyiv_map_bounds.json", MAPS_DIR / "kyiv_districts_clean.geojson")
+    for district in city.districts:
+        district.min_altitude = float(min_altitude)
+    return city
+
+
+class World:
+    def __init__(self, objects, ml_risk=ML_RISK, min_altitude=0.0, sim_speed=1.0):
+        self.model = FixedModel(ml_risk)
+        self.flight = Flight(kyiv_map(min_altitude), self.model)
+        self.flight.speed_factor = sim_speed
+        self.load(objects)
+
+    # --- сцена ---
+    @property
+    def objects(self):
+        return self.flight.objects
+
+    @property
+    def uav(self):
+        return self.flight.uav
+
+    @property
+    def others(self):
+        return [o for o in self.objects if o is not self.uav]
+
+    def load(self, objects):
+        self.flight.load(copy.deepcopy(objects))
+
+    def save(self):
+        return json.loads(json.dumps(self.flight.save()))
+
+    def add(self, model_type, x=0.0, z=0.0):
+        obj = self.flight.add(f"{model_type}Model")
+        obj.position[0], obj.position[2] = float(x), float(z)
+        return obj
+
+    # --- ризик і рада ---
+    def risk(self):
+        return float(self.flight.risk_of(self.uav))
+
+    def warning_options(self):
+        """Що бачить оператор у жовтій зоні."""
+        return {texts.MANEUVERS[o.maneuver]: vars(o) for o in self.flight.warning_options(self.uav)}
+
+    def danger_decision(self):
+        """Маневр, який у червоній зоні обирає програма, і оцінки варіантів."""
+        decision = self.flight.decide_in_danger(self.uav)
+        return {
+            "choice": texts.MANEUVERS[decision.option.maneuver],
+            "scores": {texts.MANEUVERS[m]: round(float(score), 3) for m, score in decision.scores.items()},
+            "altitude": self.uav.target_altitude,
+        }
+
+    # --- політ ---
+    def start(self):
+        problem = self.flight.prepare_start()
+        assert problem is None, problem
+
+    def stop(self):
+        self.flight.reset()
+
+    def step(self, operator="Підйом"):
+        """Один крок. Повертає рішення, які під час нього ухвалили оператор і програма."""
+        step = self.flight.step(lambda options: next(o for o in options if texts.MANEUVERS[o.maneuver] == operator))
+        if step.by_operator:
+            return [f"оператор: {operator}"]
+        if step.by_program:
+            return [f"програма: {texts.MANEUVERS[step.by_program.option.maneuver]}"]
+        return []
+
+    def distance(self, other=None):
+        """Найменша відстань від БПЛА до інших апаратів."""
+        others = [other] if other else self.others
+        a = self.uav
+        return min(
+            math.dist((a.position[0], a.altitude, a.position[2]), (o.position[0], o.altitude, o.position[2]))
+            for o in others
+        )
+
+    def fly(self, operator="Підйом", max_steps=3000):
+        """Летить, доки апарати не розійдуться. Оператор щоразу обирає той самий маневр."""
+        self.start()
+        closest, max_risk, decisions = math.inf, 0.0, []
+        for _ in range(max_steps):
+            max_risk = max(max_risk, self.risk())
+            decisions += self.step(operator)
+            closest = min(closest, self.distance())
+            if self.distance() > closest + 40:
+                break
+        return {
+            "closest": round(closest, 2),
+            "max_risk": round(max_risk, 3),
+            "decisions": decisions,
+            "end_altitude": round(self.uav.altitude, 2),
+        }
+
+    # --- карта ---
+    def drawn_districts(self):
+        """Райони так, як їх видно на сцені: назва й перший контур."""
+        return [(d.name, mirror_x(d.polygons[0])) for d in self.flight.kyiv_map.districts]
+
+    def set_min_altitude(self, name, value):
+        self.flight.kyiv_map.set_min_altitude(name, value)
+
+    def min_altitude_at(self, x, z):
+        return self.flight.kyiv_map.min_altitude_at(x, z)
+
+    def contains(self, polygon, x, z):
+        return point_in_polygon(x, z, polygon)
+
+    def metres_per_unit(self):
+        """Скільки метрів землі в одній одиниці карти (з півдня на північ)."""
+        city = self.flight.kyiv_map
+        return (city.north - city.south) * 111_320 / (2 * config.MAP_HALF_SIZE)

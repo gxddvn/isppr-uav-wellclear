@@ -1,51 +1,53 @@
+import logging
 import os
-import torch
-import joblib
-import numpy as np
-import pandas as pd
-from sklearn.preprocessing import StandardScaler
-from ml.models import CollisionModel
-from core.data_generator import generate_synthetic_dataset
+import pickle
 
-MODEL_PATH = "./ml/models/collision_model_weights.pt"
+import joblib
+import pandas as pd
+import torch
+from sklearn.preprocessing import StandardScaler
+
+from core.data_generator import generate_synthetic_dataset
+from core.paths import DATASET_DIR, ML_MODELS_DIR, MODEL_SCALER_PATH, MODEL_WEIGHTS_PATH
+from ml.models import CollisionModel
+
+logger = logging.getLogger(__name__)
+
 INPUT_DIM = 10
 
+# Так PyTorch і joblib реагують на зламані файли ваг, нормалізатора й набору даних.
+LOAD_ERRORS = (OSError, ValueError, LookupError, RuntimeError, EOFError, pickle.UnpicklingError)
+
+
 class MLSystem:
-    def __init__(self, dataset_dir="./ml/datasets/synthetic", model_dir="./ml/models", log_func=print):
+    def __init__(self, dataset_dir=DATASET_DIR, model_dir=ML_MODELS_DIR):
         self.dataset_dir = dataset_dir
         self.model_dir = model_dir
-        self.model_path = MODEL_PATH
-        self.scaler_path = self.model_path.replace("_weights.pt", "_scaler.pkl")
-        self.log = log_func
+        self.model_path = os.path.join(self.model_dir, MODEL_WEIGHTS_PATH.name)
+        self.scaler_path = os.path.join(self.model_dir, MODEL_SCALER_PATH.name)
         self.model = None
         self.scaler = None
 
-        self.log("🧠 Initializing ML System (PyTorch)...")
+        logger.info("Готую нейромережу")
         self.setup()
 
     def setup(self):
         dataset_file = os.path.join(self.dataset_dir, "synthetic_dataset.csv")
         if not os.path.exists(dataset_file):
-            self.log("📊 Dataset not found, generating synthetic dataset...")
+            logger.info("Набору даних немає, генерую новий")
             generate_synthetic_dataset(num_samples=5000, output_dir=self.dataset_dir)
-            self.log("✅ Dataset generated")
-        else:
-            self.log("✅ Dataset found")
 
         if not os.path.exists(self.model_path):
-            self.log("🤖 Model not found, starting training...")
+            logger.info("Ваг немає, починаю навчання")
             self.train_and_save()
-            self.log("✅ Training complete")
-        else:
-            self.log("✅ Pre-trained model found")
 
         self.model, self.scaler = self.load_model_and_scaler()
-        self.log("✅ ML System ready")
+        logger.info("Нейромережа готова")
 
     def load_model_and_scaler(self):
         if not os.path.exists(self.model_path):
             raise FileNotFoundError("Модель не знайдена. Виконай train_and_save().")
-        
+
         model = CollisionModel(INPUT_DIM)
         state_dict = torch.load(self.model_path, map_location=torch.device("cpu"))
         model.load_state_dict(state_dict)
@@ -58,7 +60,7 @@ class MLSystem:
         dataset_path = os.path.join(self.dataset_dir, "synthetic_dataset.csv")
         df = pd.read_csv(dataset_path)
         X = df.drop("collision_risk", axis=1).values
-        y = df["collision_risk"].values
+        y = df["collision_risk"].to_numpy()
 
         if X.shape[1] != INPUT_DIM:
             raise ValueError(f"Dataset has {X.shape[1]} features, expected {INPUT_DIM}")
@@ -80,8 +82,8 @@ class MLSystem:
             loss = criterion(outputs, y_tensor)
             loss.backward()
             optimizer.step()
-            if (epoch+1) % 10 == 0:
-                self.log(f"Epoch {epoch+1}/50, Loss: {loss.item():.4f}")
+            if (epoch + 1) % 10 == 0:
+                logger.info("Епоха %d/50, похибка %.4f", epoch + 1, loss.item())
 
         torch.save(model.state_dict(), self.model_path)
         self.model = model

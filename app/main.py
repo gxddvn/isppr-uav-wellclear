@@ -1,29 +1,48 @@
-import sys, os
+import logging
+import os
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(__file__))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from ml.ml_system import MLSystem
-
-from PyQt6.QtWidgets import (
-    QApplication, QMainWindow, QWidget, QVBoxLayout,
-    QTabWidget, QSplitter, QMenuBar, QStatusBar, QFileDialog, QMessageBox
-)
 from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtWidgets import (
+    QApplication,
+    QFileDialog,
+    QMainWindow,
+    QMenuBar,
+    QMessageBox,
+    QSplitter,
+    QStatusBar,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
+from app import texts
+from app.errors import describe, install_excepthook
+from app.logs import ConsoleHandler
+from app.logs import configure as configure_logging
+from app.scene3d.scene3d import MODEL_CLASSES, Scene3D
+from app.scene_files import load_scene_files
+from app.widgets.console_panel import ConsolePanel
+from app.widgets.district_heights_panel import DistrictHeightsPanel
 from app.widgets.model_browser import ModelBrowser
 from app.widgets.properties_panel import PropertiesPanel
-from app.widgets.templates_panel import TemplatesPanel
-from app.widgets.console_panel import ConsolePanel
 from app.widgets.simulation_panel import SimulationPanel
-from app.scene3d.scene3d import Scene3D
-from app.widgets.district_heights_panel import DistrictHeightsPanel
+from app.widgets.templates_panel import TemplatesPanel
+from core.flight import Flight
+from core.paths import STYLE_PATH
+from ml.ml_system import LOAD_ERRORS, MLSystem
+
+logger = logging.getLogger("app.main")  # не __name__: під час запуску це «__main__»
+
 
 class MainWindow(QMainWindow):
     def __init__(self, ml_system=None):
         super().__init__()
-        self.setWindowTitle("ISPPR-BPLA")
+        self.setWindowTitle(texts.APP_TITLE)
         self.resize(1280, 720)
 
         self._create_menu()
@@ -39,40 +58,31 @@ class MainWindow(QMainWindow):
 
         self.console = ConsolePanel()
         main_layout.addWidget(self.console, stretch=2)
+        log_handler = ConsoleHandler(self.console.log)
+        log_handler.attach()
+        self.console.destroyed.connect(lambda: log_handler.detach())
 
-        if ml_system is not None:
-            self.ml_system = ml_system
-        else:
-            from ml.ml_system import MLSystem
-            self.ml_system = MLSystem(log_func=self.console.log)
+        self.load_errors = []
+        self.ml_system = ml_system or self._load_ml_system()
 
-        v1, v2, heading1, heading2, distance, alt1, alt2 = 30, 25, 10, 20, 400, 100, 110
-
-        alt_diff = alt1 - alt2
-        heading_diff = (heading1 - heading2 + 180) % 360 - 180
-        speed_diff = v1 - v2
-
-        features = [v1, v2, heading1, heading2, distance, alt1, alt2, alt_diff, heading_diff, speed_diff]
-
-        risk = ml_system.predict(features)
-        print(f"Collision risk: {risk:.2f}")
-        
-        self.scene3d = Scene3D(self, ml_system=self.ml_system, log_func=self.console.log)
+        files = load_scene_files()
+        self.flight = Flight(files.kyiv_map, self.ml_system, MODEL_CLASSES)
+        self.scene3d = Scene3D(self.flight, files, parent=self)
         splitter.addWidget(self.scene3d)
-        
+
         left_tabs = QTabWidget()
         self.model_browser = ModelBrowser(self.scene3d)
         self.properties_panel = PropertiesPanel()
         self.templates_panel = TemplatesPanel(scene3d=self.scene3d)
-        self.district_heights_panel = DistrictHeightsPanel(kyiv_map_layer=self.scene3d.kyiv_map)
-        left_tabs.addTab(self.district_heights_panel, "Мін. висоти районів")
-        left_tabs.addTab(self.model_browser, "Моделі")
-        left_tabs.addTab(self.properties_panel, "Параметри")
-        left_tabs.addTab(self.templates_panel, "Шаблони")
+        self.district_heights_panel = DistrictHeightsPanel(self.flight.kyiv_map)
+        left_tabs.addTab(self.district_heights_panel, texts.TAB_DISTRICT_HEIGHTS)
+        left_tabs.addTab(self.model_browser, texts.TAB_MODELS)
+        left_tabs.addTab(self.properties_panel, texts.TAB_PROPERTIES)
+        left_tabs.addTab(self.templates_panel, texts.TAB_TEMPLATES)
         splitter.addWidget(left_tabs)
         self.scene3d.model_browser = self.model_browser
 
-        self.district_heights_panel.heights_updated.connect(lambda mapping: self.scene3d.on_district_heights_updated(mapping))
+        self.district_heights_panel.heights_updated.connect(self.scene3d.update)
         self.model_browser.selection_changed.connect(self.properties_panel.set_model)
         self.properties_panel.model_updated.connect(self.scene3d.update_initial_state)
 
@@ -85,11 +95,11 @@ class MainWindow(QMainWindow):
 
         self.status_bar = QStatusBar()
         self.setStatusBar(self.status_bar)
-        self.status_bar.showMessage("Готово")
+        self.status_bar.showMessage(texts.STATUS_READY)
         self.model_browser.refresh_list()
-        self.sim_panel.start_clicked.connect(lambda: self.status_bar.showMessage("Симуляцію запущено"))
-        self.sim_panel.pause_clicked.connect(lambda: self.status_bar.showMessage("Симуляцію призупинено"))
-        self.sim_panel.stop_clicked.connect(lambda: self.status_bar.showMessage("Симуляцію зупинено"))
+        self.sim_panel.start_clicked.connect(lambda: self.status_bar.showMessage(texts.STATUS_STARTED))
+        self.sim_panel.pause_clicked.connect(lambda: self.status_bar.showMessage(texts.STATUS_PAUSED))
+        self.sim_panel.stop_clicked.connect(lambda: self.status_bar.showMessage(texts.STATUS_STOPPED))
 
         self.sim_panel.start_clicked.connect(self.scene3d.start_simulation)
         self.sim_panel.pause_clicked.connect(self.scene3d.pause_simulation)
@@ -97,16 +107,24 @@ class MainWindow(QMainWindow):
 
         self.sim_panel.speed_changed.connect(self.on_speed_changed)
 
-        if self.scene3d.load_errors:
+        self.load_errors += self.scene3d.load_errors
+        if self.load_errors:
             # вікно ще не показано, тому повідомлення відкриваємо після старту
             QTimer.singleShot(0, self.show_load_errors)
 
+    def _load_ml_system(self):
+        try:
+            return MLSystem()
+        except LOAD_ERRORS as e:
+            self.load_errors.append(describe(texts.NETWORK_FAILED, e))
+            return None
+
     def show_load_errors(self):
-        QMessageBox.warning(self, "Моделі не завантажено", "\n".join(self.scene3d.load_errors))
+        QMessageBox.warning(self, texts.LOAD_FAILED_TITLE, "\n\n".join(self.load_errors))
 
     def on_speed_changed(self, speed_factor: float):
-        self.scene3d.sim_speed = speed_factor
-        self.console.log(f"[Simulation] 🔧 Швидкість ×{speed_factor:.1f}")
+        self.flight.speed_factor = speed_factor
+        logger.info("Швидкість ×%.1f", speed_factor)
 
     def on_model_updated(self, model):
         model.position[1] = model.altitude
@@ -116,38 +134,37 @@ class MainWindow(QMainWindow):
         menubar = QMenuBar()
         self.setMenuBar(menubar)
 
-        file_menu = menubar.addMenu("Файл")
+        file_menu = menubar.addMenu(texts.MENU_FILE)
 
-        action_new = file_menu.addAction("Новий проєкт")
+        action_new = file_menu.addAction(texts.MENU_NEW_PROJECT)
         file_menu.addSeparator()
-        action_exit = file_menu.addAction("Вихід")
+        action_exit = file_menu.addAction(texts.MENU_EXIT)
 
         action_new.triggered.connect(self.new_project)
         action_exit.triggered.connect(self.close)
 
-        view_menu = menubar.addMenu("Вид")
+        view_menu = menubar.addMenu(texts.MENU_VIEW)
 
-        toggle_console_action = view_menu.addAction("Показати/сховати консоль")
+        toggle_console_action = view_menu.addAction(texts.MENU_TOGGLE_CONSOLE)
         toggle_console_action.setCheckable(True)
         toggle_console_action.setChecked(True)
         toggle_console_action.triggered.connect(self.toggle_console)
 
-        help_menu = menubar.addMenu("Допомога")
+        help_menu = menubar.addMenu(texts.MENU_HELP)
 
-        about_action = help_menu.addAction("Про програму")
+        about_action = help_menu.addAction(texts.MENU_ABOUT)
         about_action.triggered.connect(self.show_about)
-    
+
     def new_project(self):
         confirm = QMessageBox.question(
             self,
-            "Новий проєкт",
-            "Ви впевнені, що хочете створити новий проєкт?\n"
-            "Усі поточні моделі та налаштування сцени буде втрачено.",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+            texts.MENU_NEW_PROJECT,
+            texts.NEW_PROJECT_QUESTION,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
 
         if confirm == QMessageBox.StandardButton.Yes:
-            self.scene3d.objects.clear()
+            self.flight.objects.clear()
             self.scene3d.update()
 
             self.scene3d.selected = None
@@ -156,53 +173,35 @@ class MainWindow(QMainWindow):
             if hasattr(self.model_browser, "refresh_list"):
                 self.model_browser.refresh_list()
 
-            self.console.log("[Файл] Створено новий порожній проєкт")
-            self.status_bar.showMessage("Новий проєкт створено")
-
+            logger.info("Створено новий порожній проєкт")
+            self.status_bar.showMessage(texts.STATUS_NEW_PROJECT)
 
     def open_project(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Відкрити файл проєкту", "", "JSON Files (*.json);;All Files (*)")
+        path, _ = QFileDialog.getOpenFileName(self, texts.OPEN_PROJECT_TITLE, "", texts.JSON_OR_ANY_FILTER)
         if path:
-            self.console.log(f"[Файл] Відкрито файл: {path}")
-            self.status_bar.showMessage(f"Відкрито {path}")
+            logger.info("Відкрито файл: %s", path)
+            self.status_bar.showMessage(texts.STATUS_OPENED.format(path=path))
 
     def save_project(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Зберегти проєкт", "", "JSON Files (*.json)")
+        path, _ = QFileDialog.getSaveFileName(self, texts.SAVE_PROJECT_TITLE, "", texts.JSON_FILTER)
         if path:
-            self.console.log(f"[Файл] Збережено проєкт: {path}")
-            self.status_bar.showMessage("Проєкт збережено")
+            logger.info("Збережено проєкт: %s", path)
+            self.status_bar.showMessage(texts.STATUS_SAVED)
 
     def toggle_console(self, visible: bool):
         self.console.setVisible(visible)
-        self.status_bar.showMessage("Консоль приховано" if not visible else "Консоль відображено")
+        self.status_bar.showMessage(texts.STATUS_CONSOLE_SHOWN if visible else texts.STATUS_CONSOLE_HIDDEN)
 
     def show_about(self):
-        QMessageBox.information(
-            self,
-            "Про програму",
-            "<b>ISPPR-BPLA</b><br>Система підтримки прийняття рішень оператора БПЛА.<br><br>"
-            "Розробник: Грищенко В.С.<br>"
-            "Ліцензія: Apache 2.0<br>"
-            "© 2025"
-        )
+        QMessageBox.information(self, texts.MENU_ABOUT, texts.ABOUT)
 
 
 if __name__ == "__main__":
-    ml_system = MLSystem()
-
-    v1, v2, heading1, heading2, distance, alt1, alt2 = 30, 25, 10, 20, 400, 100, 110
-
-    alt_diff = alt1 - alt2
-    heading_diff = (heading1 - heading2 + 180) % 360 - 180
-    speed_diff = v1 - v2
-
-    features = [v1, v2, heading1, heading2, distance, alt1, alt2, alt_diff, heading_diff, speed_diff]
-
-    risk = ml_system.predict(features)
-    print(f"Collision risk: {risk:.2f}")
+    configure_logging()
+    install_excepthook()
 
     app = QApplication(sys.argv)
-    app.setStyleSheet(open("app/style.qss", encoding="utf-8").read())
-    window = MainWindow(ml_system=ml_system)
+    app.setStyleSheet(STYLE_PATH.read_text(encoding="utf-8"))
+    window = MainWindow()
     window.show()
     sys.exit(app.exec())

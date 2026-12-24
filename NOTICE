@@ -1,0 +1,27 @@
+ISPPR-UAV-WellClear
+
+The source code is licensed under the Apache License 2.0, see LICENSE.
+That license does not cover the 3D models and the map data listed below.
+They keep the licenses chosen by their authors.
+
+3D models
+---------
+
+"[MWT] F-22 Raptor" by xlisov (https://sketchfab.com/xlisov74)
+  Source:  https://sketchfab.com/3d-models/mwt-f-22-raptor-220f64e56c5a4474a61d3f6c9e6a4cfb
+  License: CC BY-NC 4.0 (https://creativecommons.org/licenses/by-nc/4.0/), no commercial use
+  Files:   app/assets/models/plane
+
+"UAV" by dread_comrade (https://sketchfab.com/dread_comrade)
+  Source:  https://sketchfab.com/3d-models/uav-e39be240a697462c945e96a9a0f5d9d3
+  License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+  Files:   app/assets/models/uav
+
+The program centers and scales both models when it loads them.
+
+Map
+---
+
+(c) OpenStreetMap contributors (https://www.openstreetmap.org/copyright)
+  License: Open Database License, ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/)
+  Files:   app/assets/maps, made from OpenStreetMap data by core/map_generator.py

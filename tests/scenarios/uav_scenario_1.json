@@ -1,0 +1,80 @@
+{
+  "title": "Шаблон Uav_Scenario_1: літак назустріч на 10 вище",
+  "template": "Uav_Scenario_1.json",
+  "will_change": [
+    "UW-FIX-004",
+    "UW-FIX-005",
+    "UW-FIX-009",
+    "UW-FIX-010",
+    "UW-FIX-014",
+    "UW-FIX-025",
+    "UW-FIX-028",
+    "UW-FIX-029",
+    "UW-FIX-030"
+  ],
+  "now": {
+    "risk": 0.056,
+    "warning": {
+      "Підйом": {
+        "risk": 0.066,
+        "altitude": 51.0
+      },
+      "Спуск": {
+        "risk": 0.047,
+        "altitude": 49.0
+      },
+      "Вліво": {
+        "risk": 0.056,
+        "altitude": 50.0
+      },
+      "Вправо": {
+        "risk": 0.056,
+        "altitude": 50.0
+      }
+    },
+    "danger": {
+      "choice": "Спуск",
+      "scores": {
+        "Спуск": 0.06
+      }
+    },
+    "flights": {
+      "Підйом": {
+        "closest": 13.51,
+        "max_risk": 0.7,
+        "decisions": [
+          "оператор: Підйом",
+          "програма: Спуск",
+          "оператор: Підйом"
+        ],
+        "end_altitude": 57.0
+      },
+      "Спуск": {
+        "closest": 18.91,
+        "max_risk": 0.7,
+        "decisions": [
+          "оператор: Спуск",
+          "програма: Спуск"
+        ],
+        "end_altitude": 44.0
+      },
+      "Вліво": {
+        "closest": 33.48,
+        "max_risk": 0.334,
+        "decisions": [
+          "оператор: Вліво"
+        ],
+        "end_altitude": 50.0
+      },
+      "Вправо": {
+        "closest": 16.0,
+        "max_risk": 0.7,
+        "decisions": [
+          "оператор: Вправо",
+          "програма: Спуск"
+        ],
+        "end_altitude": 45.0
+      }
+    }
+  }
+}

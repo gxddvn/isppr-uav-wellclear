@@ -1,0 +1,62 @@
+"""
+Золоті сценарії: як програма поводиться зараз.
+
+Числа в scenarios/*.json і risk_cases.json — це знімок, а не еталон: частина з них хибна, і поле will_change каже,
+які задачі їх змінять. Після навмисної зміни логіки перезаписати й переглянути різницю в git:
+
+    python -m tests.golden
+"""
+
+import json
+from pathlib import Path
+
+from tests.world import MANEUVERS, World, plane, template, uav
+
+SCENARIOS_DIR = Path(__file__).parent / "scenarios"
+RISK_CASES_PATH = Path(__file__).parent / "risk_cases.json"
+
+
+def load_scenarios():
+    return {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in sorted(SCENARIOS_DIR.glob("*.json"))}
+
+
+def load_risk_cases():
+    return json.loads(RISK_CASES_PATH.read_text(encoding="utf-8"))
+
+
+def risk_of(case):
+    return round(World([uav(**case["uav"]), plane(**case["plane"])]).risk(), 4)
+
+
+def objects_of(scenario):
+    return template(scenario["template"]) if "template" in scenario else scenario["objects"]
+
+
+def observe(scenario):
+    """Усе, що знімок пам'ятає про сценарій: ризик, рада оператору, вибір програми, чотири польоти."""
+    objects = objects_of(scenario)
+    options = World(objects).warning_options()
+    danger = World(objects).danger_decision()
+    return {
+        "risk": round(World(objects).risk(), 4),
+        "warning": {n: {"risk": float(o["risk"]), "altitude": round(o["altitude"], 2)} for n, o in options.items()},
+        "danger": {"choice": danger["choice"], "scores": danger["scores"]},
+        "flights": {name: World(objects).fly(operator=name) for name in MANEUVERS},
+    }
+
+
+def record():
+    for name, scenario in load_scenarios().items():
+        scenario["now"] = observe(scenario)
+        path = SCENARIOS_DIR / f"{name}.json"
+        path.write_text(json.dumps(scenario, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(f"записано {path.name}")
+
+    cases = [{**case, "risk": risk_of(case)} for case in load_risk_cases()]
+    lines = ",\n".join("  " + json.dumps(case, ensure_ascii=False) for case in cases)
+    RISK_CASES_PATH.write_text(f"[\n{lines}\n]\n", encoding="utf-8")
+    print(f"записано {RISK_CASES_PATH.name}")
+
+
+if __name__ == "__main__":
+    record()
