@@ -42,15 +42,13 @@ def test_plane_above_a_uav_on_the_floor_means_a_sideways_maneuver():
     assert world.danger_decision()["choice"] in ("Вліво", "Вправо")
 
 
-@known_bug("UW-FIX-005")
 def test_every_maneuver_shows_its_own_risk():
-    """Літак летить назустріч на 10 м вище: підніматися небезпечніше, ніж спускатися."""
-    options = World([uav(), plane(y=60, z=300)]).warning_options()
+    """Літак летить назустріч на 10 м вище й трохи збоку: підніматися небезпечніше, ніж спускатися."""
+    options = World([uav(), plane(x=10, y=60, z=300)]).warning_options()
     assert options["Підйом"]["risk"] > options["Спуск"]["risk"]
     assert len({option["risk"] for option in options.values()}) == 4
 
 
-@known_bug("UW-FIX-005")
 def test_maneuver_with_the_lowest_shown_risk_gives_the_largest_distance():
     wrong = {}
     for title, scenario in load_scenarios().items():
@@ -78,8 +76,9 @@ def test_turn_keeps_the_ground_speed(name):
 
 
 @known_bug("UW-FIX-017")
-def test_no_maneuver_goes_below_the_minimum_altitude():
-    options = World([uav(y=10), plane(y=12, z=60)]).warning_options()
+@pytest.mark.parametrize("height", [5, 5.5])
+def test_no_maneuver_goes_below_the_minimum_altitude(height):
+    options = World([uav(y=height), plane(y=12, z=60)]).warning_options()
     assert min(option["altitude"] for option in options.values()) >= 5
 
 

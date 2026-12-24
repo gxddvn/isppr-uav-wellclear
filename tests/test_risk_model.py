@@ -1,5 +1,7 @@
 """Правильна частина core/risk_model.py: межі ризику й критерії рішень на матриці виграшів (більше — краще)."""
 
+import copy
+
 import numpy as np
 import pytest
 
@@ -131,14 +133,28 @@ def test_distance_to_an_obstacle_is_counted_to_its_surface(kind, x, y, z, distan
 def test_each_uav_decides_for_itself():
     asked = []
 
-    def first_option(uav, options):
+    def worst_option(uav, options):
+        asked.append(uav.name)
+        return options[-1]
+
+    world = World([uav(), uav(z=300, course=180, name="UAV #2")])
+    world.start()
+    world.flight.step(worst_option)
+    assert asked == ["UAV #1", "UAV #2"]
+
+
+def test_second_uav_is_not_asked_when_the_first_one_solved_the_conflict():
+    asked = []
+
+    def safest_option(uav, options):
         asked.append(uav.name)
         return options[0]
 
     world = World([uav(), uav(z=300, course=180, name="UAV #2")])
     world.start()
-    world.flight.step(first_option)
-    assert asked == ["UAV #1", "UAV #2"]
+    for _ in range(100):
+        world.flight.step(safest_option)
+    assert asked == ["UAV #1"]
 
 
 def test_cancelled_choice_ends_the_questions_of_this_step():
@@ -204,3 +220,25 @@ def test_forecast_matches_the_flight(speed, position_after_step):
         world.step()
     assert world.uav.position == pytest.approx(forecast[20].tolist())
     assert np.hypot(world.uav.position[0], world.uav.position[2]) == pytest.approx(position_after_step, abs=1e-3)
+
+
+# --- вибір маневру ---
+def test_operator_sees_the_safest_maneuver_first():
+    risks = [option["risk"] for option in World([uav(), plane(x=10, y=60, z=300)]).warning_options().values()]
+    assert risks == sorted(risks)
+
+
+def test_maneuver_is_scored_with_other_aircraft_moving():
+    """Літак перетинає курс попереду. Де він зараз, безпечно, а де буде, поки БПЛА летить туди, — ні."""
+    options = World([uav(), plane(x=250, z=0, course=-90)]).warning_options()
+    assert options["Вліво"]["risk"] > 0.9  # просто на літак, що летить назустріч
+    assert options["Вправо"]["risk"] < options["Вліво"]["risk"]
+
+
+def test_program_expects_that_the_plane_may_turn_too():
+    """Програма зважає і на гірший випадок, тому її оцінка маневру не краща за ту, яку бачить оператор."""
+    world = World([uav(), plane(z=200)])
+    shown = world.warning_options()
+    scores = copy.deepcopy(world).danger_decision()["scores"]
+    assert all(scores[name] >= round(shown[name]["risk"], 3) for name in scores)
+    assert scores["Вправо"] > shown["Вправо"]["risk"]

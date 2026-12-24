@@ -32,7 +32,7 @@ def test_operator_choice_reaches_the_flight(answer):
     scene.update_simulation_step()
     assert scene.is_simulating
     assert scene.flight.uav.maneuver_in_progress
-    assert scene.flight.uav.course == -45  # на північний схід: на сцені схід праворуч
+    assert scene.flight.uav.course == -90  # на схід: на сцені він праворуч
 
 
 def test_cancelled_choice_leaves_simulation_paused(answer):

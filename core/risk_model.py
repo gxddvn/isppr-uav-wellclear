@@ -8,10 +8,6 @@ from core import config
 from core.objects import UAV, SceneObject
 
 
-def compute_distance(obj1_pos: Sequence[float], obj2_pos: Sequence[float]) -> float:
-    return np.linalg.norm(np.array(obj1_pos) - np.array(obj2_pos))
-
-
 class Network(Protocol):
     def predict(self, features: list[float]) -> float: ...
 
