@@ -133,3 +133,12 @@ def hybrid_decision(payoff_matrix: np.ndarray, current_risk: float) -> tuple[np.
         strategy = "Laplace (Neutral)"
 
     return decision, strategy
+
+
+def choose_safest(risks: np.ndarray, current_risk: float) -> tuple[np.intp, str]:
+    """
+    Рядок із найменшим ризиком: рядки — маневри, стовпці — можливі обставини.
+
+    Критерії написано для виграшів, вони шукають найбільше число. Тому віддаємо їм безпеку, а не ризик.
+    """
+    return hybrid_decision(1.0 - risks, current_risk)

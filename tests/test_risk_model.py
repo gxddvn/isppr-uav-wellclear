@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from core.risk_model import hurwicz, hybrid_decision, laplace, wald
+from core.risk_model import choose_safest, hurwicz, hybrid_decision, laplace, wald
 from tests.world import World, plane, uav
 
 #            стовпці — можливі обставини
@@ -70,6 +70,17 @@ def test_higher_risk_makes_the_strategy_more_careful(risk, strategy, expected):
     decision, name = hybrid_decision(PAYOFFS, risk)
     assert name.startswith(strategy)
     assert decision == expected
+
+
+@pytest.mark.parametrize("current_risk, strategy", [(0.1, "Laplace"), (0.5, "Hurwicz"), (0.9, "Wald")])
+@pytest.mark.parametrize("safe", [0, 1])
+def test_every_criterion_chooses_the_lower_risk(current_risk, strategy, safe):
+    risks = np.array([[0.9, 0.8, 0.95], [0.1, 0.3, 0.2]])
+    if safe == 0:
+        risks = risks[::-1]
+    choice, name = choose_safest(risks, current_risk)
+    assert name.startswith(strategy)
+    assert choice == safe
 
 
 # --- курс ---

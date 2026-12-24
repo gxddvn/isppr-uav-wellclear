@@ -32,13 +32,11 @@ def heading_change(move_vector):
 # --- порада маневру ---
 
 
-@known_bug("UW-FIX-004")
 def test_two_planes_above_and_below_mean_a_sideways_maneuver():
     world = World([uav(), plane(y=58, z=20), plane(y=44, z=-20, name="Plane #2")])
     assert world.danger_decision()["choice"] in ("Вліво", "Вправо")
 
 
-@known_bug("UW-FIX-004")
 def test_plane_above_a_uav_on_the_floor_means_a_sideways_maneuver():
     world = World([uav(y=55), plane(y=65, z=20)], min_altitude=50)
     assert world.danger_decision()["choice"] in ("Вліво", "Вправо")

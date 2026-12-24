@@ -11,7 +11,7 @@ import numpy as np
 
 from core import config
 from core.objects import UAV, SceneObject
-from core.risk_model import compute_distance, hybrid_decision
+from core.risk_model import choose_safest, compute_distance
 
 logger = logging.getLogger(__name__)
 
@@ -91,15 +91,15 @@ def danger_decision(uav: UAV, others: Sequence[SceneObject], risk_of: RiskOf, fl
     considered = separating or candidates
 
     scores: dict[Maneuver, float] = {}
-    payoff_matrix = np.zeros((len(considered), len(others)))
+    risks = np.zeros((len(considered), len(others)))
     for row, (maneuver, (altitude, move_vector)) in enumerate(considered.items()):
         score = _danger_score(uav, others, risk_of, floor, altitude, move_vector, penalize_closer=not separating)
-        payoff_matrix[row, :] = score
+        risks[row, :] = score
         scores[maneuver] = score
         logger.debug("Оцінка маневру %s: висота %s, ризик %.3f", maneuver, altitude, score)
 
     risk = risk_of(uav)
-    index, strategy = hybrid_decision(payoff_matrix, risk)
+    index, strategy = choose_safest(risks, risk)
     chosen = list(considered)[int(index)]
     altitude, move_vector = considered[chosen]
     return Decision(Option(chosen, max(floor, altitude), normalize(move_vector), risk), strategy, scores)
