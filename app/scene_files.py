@@ -44,3 +44,8 @@ def _load_map(files: SceneFiles) -> None:
         files.kyiv_map.load(MAPS_DIR / "kyiv_map_bounds.json", MAPS_DIR / "kyiv_districts_clean.geojson")
     except FILE_ERRORS as e:
         files.errors.append(describe(texts.DISTRICTS_FAILED, e))
+        return
+    try:
+        files.kyiv_map.import_min_altitudes(MAPS_DIR / "kyiv_min_altitudes.json")
+    except FILE_ERRORS as e:
+        files.errors.append(describe(texts.HEIGHTS_FAILED, e))

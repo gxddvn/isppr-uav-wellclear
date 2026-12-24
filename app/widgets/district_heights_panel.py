@@ -2,6 +2,7 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
+    QLabel,
     QMessageBox,
     QPushButton,
     QSpinBox,
@@ -13,6 +14,7 @@ from PyQt6.QtWidgets import (
 
 from app import texts
 from app.errors import FILE_ERRORS, describe
+from core import config
 from core.kyiv_map import KyivMap
 
 
@@ -27,6 +29,9 @@ class DistrictHeightsPanel(QWidget):
 
     def init_ui(self):
         layout = QVBoxLayout(self)
+        hint = QLabel(texts.MIN_ALTITUDES_HINT.format(margin=config.MIN_ALTITUDE_MARGIN))
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
         self.table = QTableWidget()
         self.table.setColumnCount(2)
         self.table.setHorizontalHeaderLabels([texts.DISTRICT, texts.MIN_ALTITUDE])

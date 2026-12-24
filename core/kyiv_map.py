@@ -3,7 +3,7 @@
 import json
 import logging
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from os import PathLike
 
@@ -104,7 +104,10 @@ class KyivMap:
     def import_min_altitudes(self, path: str | PathLike[str]) -> None:
         """Бере висоти з файлу. Якщо файл не підходить, кидає помилку й нічого не міняє."""
         with open(path, encoding="utf-8") as f:
-            data = json.load(f)
+            self.set_min_altitudes(json.load(f))
+
+    def set_min_altitudes(self, data: Mapping[str, float]) -> None:
+        """Висоти за назвами районів. Районів, яких немає в data, не чіпає. Помилка в data нічого не міняє."""
         altitudes = {d.name: float(data[d.name]) for d in self.districts if d.name in data}
         if not altitudes:
             raise ValueError("жодного знайомого району")

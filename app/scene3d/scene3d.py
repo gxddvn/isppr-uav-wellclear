@@ -171,8 +171,10 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
     def start_simulation(self):
         problem = self.flight.prepare_start()
         if problem:
-            text = texts.START_PROBLEMS[problem.reason]
-            QMessageBox.warning(self, texts.ERROR, text.format(name=problem.name, altitude=problem.altitude))
+            text = texts.START_PROBLEMS[problem.reason].format(
+                name=problem.name, altitude=problem.altitude, margin=config.MIN_ALTITUDE_MARGIN
+            )
+            QMessageBox.warning(self, texts.ERROR, text)
             return
         self._run()
         logger.info("Симуляцію запущено")

@@ -182,11 +182,12 @@ class Flight:
         return total_risk(self.threats_to(uav))
 
     def warning_options(self, uav: UAV) -> list[Option]:
-        return warning_options(uav, self.others(uav), self.forecast)
+        return warning_options(uav, self.others(uav), self.forecast, self.min_altitude_for(uav))
 
     def decide_in_danger(self, uav: UAV) -> Decision:
         """Програма обирає маневр і одразу починає його."""
-        decision = danger_decision(uav, self.others(uav), self.forecast, self.risk_of(uav))
+        floor = self.min_altitude_for(uav)
+        decision = danger_decision(uav, self.others(uav), self.forecast, floor, self.risk_of(uav))
         uav.target_altitude = decision.option.altitude
         uav.turn = decision.option.turn
         uav.maneuver_hold_ticks = int(config.MANEUVER_HOLD_S / config.STEP_S)

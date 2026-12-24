@@ -1,6 +1,7 @@
 """Правильна частина core/risk_model.py: межі ризику й критерії рішень на матриці виграшів (більше — краще)."""
 
 import copy
+import itertools
 
 import numpy as np
 import pytest
@@ -242,3 +243,37 @@ def test_program_expects_that_the_plane_may_turn_too():
     scores = copy.deepcopy(world).danger_decision()["scores"]
     assert all(scores[name] >= round(shown[name]["risk"], 3) for name in scores)
     assert scores["Вправо"] > shown["Вправо"]["risk"]
+
+
+# --- мінімальна висота ---
+def test_margin_is_added_to_the_district_height_once():
+    world = World([uav(y=55), plane(y=75, z=300)], min_altitude=20)
+    assert world.warning_options()["Спуск"]["altitude"] >= 25
+    world.danger_decision()
+    assert world.flight.min_altitude_for(world.uav) == 25
+
+
+def test_descending_is_not_offered_at_the_minimum_altitude():
+    world = World([uav(y=25), plane(y=45, z=300)], min_altitude=20)
+    assert set(world.warning_options()) == {"Підйом", "Вправо", "Вліво"}
+    assert set(world.danger_decision()["scores"]) == {"Підйом", "Вправо", "Вліво"}
+
+
+def test_uav_climbs_gradually_over_a_higher_district():
+    world = World([uav(y=50)])
+    world.start()
+    for name in world.flight.kyiv_map.min_altitudes():
+        world.set_min_altitude(name, 60)
+    heights = [50.0]
+    for _ in range(30):
+        world.step()
+        heights.append(world.uav.position[1])
+    assert max(b - a for a, b in itertools.pairwise(heights)) == pytest.approx(1)
+    assert heights[-1] == world.uav.altitude == 65
+
+
+def test_other_aircraft_ignore_the_district_heights():
+    world = World([uav(), plane(y=10, z=2000)], min_altitude=30)
+    world.start()
+    world.step()
+    assert world.others[0].position[1] == 10

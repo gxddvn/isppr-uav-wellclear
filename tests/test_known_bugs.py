@@ -75,8 +75,7 @@ def test_turn_keeps_the_ground_speed(name):
     assert math.hypot(x, z) == pytest.approx(1.0)
 
 
-@known_bug("UW-FIX-017")
-@pytest.mark.parametrize("height", [5, 5.5])
+@pytest.mark.parametrize("height", [5, 5.5, 10])
 def test_no_maneuver_goes_below_the_minimum_altitude(height):
     options = World([uav(y=height), plane(y=12, z=60)]).warning_options()
     assert min(option["altitude"] for option in options.values()) >= 5

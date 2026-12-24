@@ -75,8 +75,10 @@ GUESSES = (  # перше — те, яке показуємо оператору
 class Lookahead:
     """Інші апарати на кілька секунд уперед, для кожного припущення про їхній рух."""
 
-    def __init__(self, uav: UAV, others: Sequence[SceneObject], forecast: Forecast) -> None:
+    def __init__(self, uav: UAV, others: Sequence[SceneObject], forecast: Forecast, floor: float) -> None:
         self.uav = uav
+        self.floor = floor  # найменша дозволена висота
+        self.altitude = max(uav.altitude, floor)  # від неї рахуємо маневри
         self.others = others
         self.forecast = forecast
         self.paths = [[forecast(self._changed(other, guess)) for other in others] for guess in GUESSES]
@@ -109,29 +111,33 @@ class Lookahead:
         [risk] = self.risks(altitude, turn, slice(0, 1))
         return Option(maneuver, altitude, turn, risk)
 
-    def altitude_option(self, maneuver: Maneuver, up: int) -> Option:
-        """Найменша зміна висоти, після якої спокійно. Якщо такої немає — та, що дає найменший ризик."""
+    def altitude_option(self, maneuver: Maneuver, up: int) -> Option | None:
+        """
+        Найменша зміна висоти, після якої спокійно. Якщо такої немає — та, що дає найменший ризик.
+        None — спускатися нікуди: БПЛА вже біля найменшої дозволеної висоти.
+        """
         best = None
         for step in range(1, config.ALTITUDE_MAX_STEPS + 1):
-            altitude = self.uav.altitude + up * step * config.ALTITUDE_STEP
+            altitude = self.altitude + up * step * config.ALTITUDE_STEP
+            if altitude < self.floor:
+                break
             option = self.option(maneuver, altitude, turn=0.0)
             if best is None or option.risk < best.risk:
                 best = option
             if option.risk < config.WARNING_RISK:
                 break
-        assert best is not None
         return best
 
 
-def warning_options(uav: UAV, others: Sequence[SceneObject], forecast: Forecast) -> list[Option]:
+def warning_options(uav: UAV, others: Sequence[SceneObject], forecast: Forecast, floor: float) -> list[Option]:
     """Варіанти для оператора, найбезпечніший перший."""
-    options = _options(Lookahead(uav, others, forecast))
+    options = _options(Lookahead(uav, others, forecast, floor))
     return sorted(options, key=lambda option: option.risk)
 
 
-def danger_decision(uav: UAV, others: Sequence[SceneObject], forecast: Forecast, risk: float) -> Decision:
+def danger_decision(uav: UAV, others: Sequence[SceneObject], forecast: Forecast, floor: float, risk: float) -> Decision:
     """Маневр, який програма виконує сама: найбезпечніший з огляду на все, що можуть зробити інші."""
-    ahead = Lookahead(uav, others, forecast)
+    ahead = Lookahead(uav, others, forecast, floor)
     options = _options(ahead)
     risks = np.array([ahead.risks(option.altitude, option.turn) for option in options])
     index, strategy = choose_safest(risks, risk)
@@ -141,10 +147,11 @@ def danger_decision(uav: UAV, others: Sequence[SceneObject], forecast: Forecast,
 
 
 def _options(ahead: Lookahead) -> list[Option]:
-    return [
+    options = [
         ahead.altitude_option(Maneuver.CLIMB, 1),
         ahead.altitude_option(Maneuver.DESCEND, -1),
         # з двох однаково безпечних боків беремо правий: так само розходяться пілоти назустріч один одному
-        ahead.option(Maneuver.RIGHT, ahead.uav.altitude, -config.TURN),
-        ahead.option(Maneuver.LEFT, ahead.uav.altitude, config.TURN),
+        ahead.option(Maneuver.RIGHT, ahead.altitude, -config.TURN),
+        ahead.option(Maneuver.LEFT, ahead.altitude, config.TURN),
     ]
+    return [option for option in options if option]
