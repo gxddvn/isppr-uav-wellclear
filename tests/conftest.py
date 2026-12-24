@@ -17,6 +17,8 @@ def close_windows():
 
         for widget in QApplication.topLevelWidgets():
             if not sip.isdeleted(widget):
+                if hasattr(widget, "flight"):  # головне вікно; без цього карти сотні вікон займають понад 4 ГБ
+                    widget.flight.kyiv_map.image = None
                 sip.delete(widget)
 
 
