@@ -17,8 +17,7 @@ from core.risk_model import compute_distance, compute_alt_diff, compute_heading_
 import math
 import numpy as np
 import copy
-from .kyiv_map import KyivMapLayer
-from core.map_generator import generate_kyiv_map_png, load_kyiv_districts
+from .kyiv_map import KyivMapLayer, load_map_bounds
 from .static_obstacle import CylinderModel, SphereModel
 
 class Scene3D(QOpenGLWidget, SceneMouseHandler):
@@ -26,16 +25,12 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         super().__init__(parent)
         
         BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        map_path = os.path.join(BASE_DIR, "assets/maps/kyiv_map.png")
-        bounds = generate_kyiv_map_png(map_path)
-        districts = load_kyiv_districts()
-
-        print(districts[["name", "admin_level"]])
+        maps_dir = os.path.join(BASE_DIR, "assets", "maps")
 
         self.kyiv_map = KyivMapLayer(
-            texture_path=map_path,
-            geojson_path=os.path.join(BASE_DIR, "assets/maps/kyiv_districts_clean.geojson"),
-            bounds=bounds
+            texture_path=os.path.join(maps_dir, "kyiv_map.png"),
+            geojson_path=os.path.join(maps_dir, "kyiv_districts_clean.geojson"),
+            bounds=load_map_bounds(os.path.join(maps_dir, "kyiv_map_bounds.json"))
         )
 
         self.setMinimumSize(800, 600)
@@ -55,13 +50,10 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
 
         self.min_vertical_buffer = 5.0
 
-        try:
-            self.mesh_uav = load_gltf_model(os.path.join(BASE_DIR, r"assets\models\uav", "scene.gltf"))
-            self.mesh_plane = load_gltf_model(os.path.join(BASE_DIR, r"assets\models\plane", "scene.gltf"))
-        except FileNotFoundError as e:
-            print(f"[Scene3D] ⚠️ Model load failed: {e}")
-            self.mesh_uav = None
-            self.mesh_plane = None
+        self.load_errors = []
+        models_dir = os.path.join(BASE_DIR, "assets", "models")
+        self.mesh_uav = self._load_mesh(os.path.join(models_dir, "uav", "scene.gltf"))
+        self.mesh_plane = self._load_mesh(os.path.join(models_dir, "plane", "scene.gltf"))
 
         # --- Масив моделей у сцені ---
         self.objects = []
@@ -83,6 +75,16 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         self.timer.timeout.connect(self.update_simulation_step)
         self.sim_speed = 1.0  # множник швидкості
         self.apply_model_altitudes()
+
+    def _load_mesh(self, path: str):
+        """Завантажує модель. Якщо файлу немає, запам'ятовує помилку, щоб головне вікно її показало."""
+        try:
+            return load_gltf_model(path)
+        except FileNotFoundError as e:
+            message = f"Не вдалося завантажити модель «{os.path.basename(os.path.dirname(path))}»: {e}"
+            self.load_errors.append(message)
+            self.log_func(f"[Scene3D] ⚠️ {message}")
+            return None
 
     def generate_unique_name(self, base_name: str) -> str:
         """

@@ -6,6 +6,13 @@ from PyQt6.QtGui import QImage
 from PyQt6.QtOpenGL import QOpenGLTexture
 
 
+def load_map_bounds(path: str):
+    """Межі карти (захід, південь, схід, північ), записані генератором поруч із картинкою."""
+    with open(path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    return tuple(float(data[side]) for side in ("west", "south", "east", "north"))
+
+
 class KyivMapLayer:
     """
     Оптимізований шар карти Києва:
@@ -15,17 +22,11 @@ class KyivMapLayer:
     - Кешування геометрії у Display Lists для продуктивності
     """
 
-    def __init__(self, texture_path: str, geojson_path: str, bounds=None):
+    def __init__(self, texture_path: str, geojson_path: str, bounds):
         self.texture_path = texture_path
         self.geojson_path = geojson_path
 
-        if bounds:
-            self.west, self.south, self.east, self.north = bounds
-        else:
-            self.west = 30.35
-            self.east = 30.80
-            self.south = 50.30
-            self.north = 50.60
+        self.west, self.south, self.east, self.north = bounds
 
         self.base_lon = (self.west + self.east) / 2
         self.base_lat = (self.south + self.north) / 2

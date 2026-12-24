@@ -1,0 +1,3 @@
+# Лише для оновлення карти: python -m core.map_generator
+-r requirements.txt
+osmnx
