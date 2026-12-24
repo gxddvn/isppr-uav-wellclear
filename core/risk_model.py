@@ -1,5 +1,5 @@
-import math
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Protocol
 
 import numpy as np
@@ -8,85 +8,94 @@ from core import config
 from core.objects import UAV, SceneObject
 
 
-def compute_distance(obj1_pos: Sequence[float], obj2_pos: Sequence[float]) -> float:
-    return np.linalg.norm(np.array(obj1_pos) - np.array(obj2_pos))
-
-
 class Network(Protocol):
     def predict(self, features: list[float]) -> float: ...
 
 
-def compute_collaborative_risk(
-    uav: UAV,
-    obstacles: Sequence[SceneObject],
-    ml_system: Network,
-    gamma: float = config.RISK_GAMMA,
-    min_altitude: float = 0.0,
-) -> float:
-    if not obstacles:
-        return 0.0
+Forecast = Callable[[SceneObject], np.ndarray]  # шлях об'єкта вперед: рядок (x, висота, z) на кожну мить
 
-    red_R = uav.safe_zones["red"] * uav.scale
-    yellow_R = uav.safe_zones["yellow"] * uav.scale
-    green_R = uav.safe_zones["green"] * uav.scale
 
-    risks = []
+@dataclass
+class Threat:
+    """Один з об'єктів навколо БПЛА і наскільки він небезпечний."""
 
-    for obs in obstacles:
-        dist = np.linalg.norm(np.array(uav.position) - np.array(obs.position))
-        alt_diff = abs(uav.altitude - obs.altitude)
-        heading_diff = abs((uav.rotation[1] - obs.rotation[1] + 180) % 360 - 180)
-        speed_diff = abs(uav.speed - obs.speed)
+    other: SceneObject
+    risk: float  # від 0 до 1
+    distance: float  # зараз, метри
+    closest: float  # найменша відстань за час прогнозу, метри
+    closest_in: float  # через скільки секунд вона буде; 0 — ближче вже не стане
+    leaving: bool  # розходяться і самі вийдуть із жовтої зони
 
-        if dist > green_R:
-            zone = None
-            geo_risk = 0.0
-        elif dist > yellow_R:
-            zone = "green"
-            zone_R = green_R
-        elif dist > red_R:
-            zone = "yellow"
-            zone_R = yellow_R
-        else:
-            zone = "red"
-            zone_R = red_R
+    def __str__(self) -> str:
+        text = f"{self.other.name} {self.risk:.3f}, до нього {self.distance:.0f} м"
+        return f"{text}, через {self.closest_in:.1f} с буде {self.closest:.0f} м" if self.closest_in else text
 
-        if zone is not None:
-            min_risk, max_risk = config.ZONE_RISK[zone]
 
-            factor = np.clip((zone_R - dist) / zone_R, 0.0, 1.0)
-            height_factor = (1 - min(alt_diff / (config.ALTITUDE_DIFF_SAFE * uav.scale), 1.0)) ** 2
-            heading_factor = 1.0 + config.HEADING_WEIGHT * (1.0 - math.cos(math.radians(heading_diff)))
-            speed_factor = 1.0 + min(speed_diff / config.SPEED_DIFF_MAX, 1.0) * config.SPEED_WEIGHT
-            base = factor * height_factor * heading_factor * speed_factor
+def risk_at(distance: np.ndarray, zones: Mapping[str, float]) -> np.ndarray:
+    """
+    Наскільки небезпечно бути на такій відстані, від 0 до 1. Куди летять апарати, тут не враховано.
 
-            if zone == "red":
-                base *= config.RED_ZONE_BOOST
+    На межах зон ризик рівно такий, з якого починається тривога, а між ними росте без стрибків:
+    тому зона на сцені й рівень тривоги завжди збігаються.
+    """
+    borders = (0.0, zones["red"], zones["yellow"], zones["green"])
+    return np.interp(distance, borders, (1.0, config.DANGER_RISK, config.WARNING_RISK, 0.0))
 
-            geo_risk = min_risk + base * (max_risk - min_risk)
-            geo_risk = np.clip(geo_risk, min_risk, max_risk)
 
-        features = [
-            uav.speed,
-            obs.speed,
-            uav.rotation[1],
-            obs.rotation[1],
-            dist,
-            uav.altitude,
-            obs.altitude,
-            alt_diff,
-            heading_diff,
-            speed_diff,
-        ]
+def find_threats(uav: UAV, others: Sequence[SceneObject], network: Network, forecast: Forecast) -> list[Threat]:
+    """
+    Ризик від кожного об'єкта окремо, найнебезпечніший перший.
 
-        ml_risk = float(ml_system.predict(features))
-        risk = config.FORMULA_WEIGHT * geo_risk + config.NETWORK_WEIGHT * ml_risk
-        if zone == "red" and risk < config.DANGER_RISK:
-            risk = config.DANGER_RISK
-        risks.append(np.clip(risk, 0.0, 1.0))
+    Дивимось, де апарати будуть, а не лише де вони зараз: для кожної миті прогнозу беремо ризик тієї відстані,
+    яка тоді буде, і зменшуємо його тим більше, чим пізніше це станеться. Ризик пари — найбільше з цих чисел.
+    """
+    uav_path = forecast(uav)
+    urgency = np.linspace(1.0, 0.0, len(uav_path))  # зараз — повний ризик, у кінці прогнозу — жодного
+    threats = []
+    for other in others:
+        distance = other.surface_distance(uav_path - forecast(other))
+        risk = float(np.max(risk_at(distance, uav.safe_zones) * urgency))
+        if other.moves:  # мережа вчилась лише на парах апаратів
+            risk = _with_network(risk, uav, other, float(distance[0]), network)
+        closest = int(np.argmin(distance))
+        threats.append(
+            Threat(
+                other,
+                risk,
+                distance=float(distance[0]),
+                closest=float(distance[closest]),
+                closest_in=closest / (len(distance) - 1) * config.FORECAST_S,
+                leaving=closest == 0 and float(distance[-1]) > uav.safe_zones["yellow"],
+            )
+        )
+    return sorted(threats, key=lambda threat: threat.risk, reverse=True)
 
-    avg_risk = (sum(r**gamma for r in risks) / len(risks)) ** (1.0 / gamma)
-    return np.clip(avg_risk, 0.0, 1.0)
+
+def _with_network(risk: float, uav: UAV, other: SceneObject, distance: float, network: Network) -> float:
+    """Додає до формули думку нейромережі. Мережа може лише підняти ризик: зменшити тривогу їй не можна."""
+    heading_diff = abs((uav.course - other.course + 180) % 360 - 180)
+    features = [
+        uav.speed,
+        other.speed,
+        uav.course,
+        other.course,
+        distance,
+        uav.altitude,
+        other.altitude,
+        abs(uav.altitude - other.altitude),
+        heading_diff,
+        abs(uav.speed - other.speed),
+    ]
+    mixed = config.FORMULA_WEIGHT * risk + config.NETWORK_WEIGHT * float(network.predict(features))
+    return min(max(risk, mixed), 1.0)
+
+
+def total_risk(threats: Sequence[Threat]) -> float:
+    """
+    Загальний ризик — це ризик найнебезпечнішого об'єкта. Не середнє: воно меншало б від кожного далекого апарата.
+    І не сума: тоді кілька далеких разом давали б тривогу, хоча поруч нікого немає.
+    """
+    return max((threat.risk for threat in threats), default=0.0)
 
 
 def wald(payoff_matrix: np.ndarray) -> np.intp:
@@ -120,3 +129,12 @@ def hybrid_decision(payoff_matrix: np.ndarray, current_risk: float) -> tuple[np.
         strategy = "Laplace (Neutral)"
 
     return decision, strategy
+
+
+def choose_safest(risks: np.ndarray, current_risk: float) -> tuple[np.intp, str]:
+    """
+    Рядок із найменшим ризиком: рядки — маневри, стовпці — можливі обставини.
+
+    Критерії написано для виграшів, вони шукають найбільше число. Тому віддаємо їм безпеку, а не ризик.
+    """
+    return hybrid_decision(1.0 - risks, current_risk)

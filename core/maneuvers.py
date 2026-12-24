@@ -1,8 +1,12 @@
-"""Вибір маневру: варіанти для оператора в жовтій зоні й рішення програми в червоній."""
+"""
+Вибір маневру: варіанти для оператора в жовтій зоні й рішення програми в червоній.
+
+Кожен маневр оцінюємо прогнозом: БПЛА летить ним, решта апаратів теж рухається, і дивимось, як близько
+вони зійдуться. Ризик маневру — це ризик найменшої відстані.
+"""
 
 import copy
 import logging
-import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -11,11 +15,9 @@ import numpy as np
 
 from core import config
 from core.objects import UAV, SceneObject
-from core.risk_model import compute_distance, hybrid_decision
+from core.risk_model import Forecast, choose_safest, risk_at
 
 logger = logging.getLogger(__name__)
-
-RiskOf = Callable[[UAV], float]  # ризик для БПЛА в такому стані
 
 
 class Maneuver(StrEnum):
@@ -29,115 +31,127 @@ class Maneuver(StrEnum):
 class Option:
     maneuver: Maneuver
     altitude: float
-    move_vector: list[float]
-    risk: float
+    turn: float  # поворот від планового курсу, градуси; плюс — ліворуч
+    risk: float  # якщо виконати маневр, а інші летітимуть як зараз
 
 
 @dataclass
 class Decision:
-    """Що обрала програма, за яким критерієм і як оцінила кожен маневр (менше — краще)."""
+    """Що обрала програма, за яким критерієм і який найгірший ризик кожного маневру."""
 
     option: Option
     strategy: str
     scores: dict[Maneuver, float]
 
 
-def normalize(vector: Sequence[float]) -> list[float]:
-    norm = math.sqrt(sum(c * c for c in vector))
-    return [c / norm if norm > 0 else 0.0 for c in vector]
+# --- припущення про те, що робитимуть інші апарати ---
+def _keeps_flying(other: SceneObject) -> None:
+    pass
 
 
-def warning_options(uav: UAV, risk_of: RiskOf) -> list[Option]:
-    """Для кожного маневру: скільки треба змінити, щоб ризик став малим, і яким він буде."""
-    directions = {
-        Maneuver.CLIMB: (0, 1),
-        Maneuver.DESCEND: (0, -1),
-        Maneuver.LEFT: (-1, 0),
-        Maneuver.RIGHT: (1, 0),
-    }
-    options = []
-    for maneuver, (side, up) in directions.items():
-        changed = copy.copy(uav)
-        for _ in range(config.WARNING_MAX_STEPS):
-            changed.altitude += up * config.WARNING_ALTITUDE_STEP
-            # бічна частка йде в усі три складові, тому «вліво» й «вправо» несиметричні: UW-FIX-009
-            changed.move_vector = normalize([c + side * config.WARNING_SIDE_STEP for c in (0, 0, 1)])
-            risk = risk_of(changed)
-            if risk < config.WARNING_RISK:
+def _turns(angle: float) -> Callable[[SceneObject], None]:
+    def change(other: SceneObject) -> None:
+        other.rotation = [other.rotation[0], other.rotation[1] + angle, other.rotation[2]]
+
+    return change
+
+
+def _climbs(metres: float) -> Callable[[SceneObject], None]:
+    def change(other: SceneObject) -> None:
+        other.target_altitude = other.altitude + metres
+
+    return change
+
+
+GUESSES = (  # перше — те, яке показуємо оператору
+    _keeps_flying,
+    _turns(-config.GUESS_TURN),
+    _turns(config.GUESS_TURN),
+    _climbs(config.GUESS_CLIMB),
+    _climbs(-config.GUESS_CLIMB),
+)
+
+
+class Lookahead:
+    """Інші апарати на кілька секунд уперед, для кожного припущення про їхній рух."""
+
+    def __init__(self, uav: UAV, others: Sequence[SceneObject], forecast: Forecast, floor: float) -> None:
+        self.uav = uav
+        self.floor = floor  # найменша дозволена висота
+        self.altitude = max(uav.altitude, floor)  # від неї рахуємо маневри
+        self.others = others
+        self.forecast = forecast
+        self.paths = [[forecast(self._changed(other, guess)) for other in others] for guess in GUESSES]
+
+    @staticmethod
+    def _changed(other: SceneObject, guess: Callable[[SceneObject], None]) -> SceneObject:
+        other = copy.copy(other)
+        if other.moves:
+            guess(other)
+        return other
+
+    def risks(self, altitude: float, turn: float, guesses: slice = slice(None)) -> list[float]:
+        """Ризик маневру за кожним припущенням."""
+        uav = copy.copy(self.uav)
+        uav.target_altitude = altitude
+        uav.turn = turn
+        uav_path = self.forecast(uav)
+        return [
+            max(self._risk(o.surface_distance(uav_path - path)) for o, path in zip(self.others, paths, strict=True))
+            for paths in self.paths[guesses]
+        ]
+
+    def _risk(self, distance: np.ndarray) -> float:
+        risk = risk_at(distance, self.uav.safe_zones)
+        # коли найменша відстань однакова, кращий той маневр, після якого розійдуться швидше
+        score = float(risk.max() + config.TIE_BREAK * risk.mean()) / (1 + config.TIE_BREAK)
+        return round(score, 6)  # різниця, менша за мільйонну, — це похибка обчислень, а не інший ризик
+
+    def option(self, maneuver: Maneuver, altitude: float, turn: float) -> Option:
+        [risk] = self.risks(altitude, turn, slice(0, 1))
+        return Option(maneuver, altitude, turn, risk)
+
+    def altitude_option(self, maneuver: Maneuver, up: int) -> Option | None:
+        """
+        Найменша зміна висоти, після якої спокійно. Якщо такої немає — та, що дає найменший ризик.
+        None — спускатися нікуди: БПЛА вже біля найменшої дозволеної висоти.
+        """
+        best = None
+        for step in range(1, config.ALTITUDE_MAX_STEPS + 1):
+            altitude = self.altitude + up * step * config.ALTITUDE_STEP
+            if altitude < self.floor:
                 break
-        options.append(Option(maneuver, changed.altitude, changed.move_vector, round(risk, 3)))
-    return options
+            option = self.option(maneuver, altitude, turn=0.0)
+            if best is None or option.risk < best.risk:
+                best = option
+            if option.risk < config.WARNING_RISK:
+                break
+        return best
 
 
-def danger_decision(uav: UAV, others: Sequence[SceneObject], risk_of: RiskOf, floor: float) -> Decision:
-    """
-    Маневр, який програма виконує сама. floor — найменша дозволена висота.
-
-    Спершу маневри, що збільшують різницю висот від усіх апаратів одразу. Якщо таких немає —
-    оцінює всі, але сильно штрафує зменшення цієї різниці.
-    """
-    side = config.DANGER_SIDE_SHIFT
-    candidates = {
-        Maneuver.CLIMB: (uav.altitude + config.DANGER_ALTITUDE_STEP, normalize([0, 0, 1])),
-        Maneuver.DESCEND: (max(floor, uav.altitude - config.DANGER_ALTITUDE_STEP), normalize([0, 0, 1])),
-        Maneuver.LEFT: (uav.altitude, normalize([-side, 0, 1])),
-        Maneuver.RIGHT: (uav.altitude, normalize([side, 0, 1])),
-    }
-
-    def separates(altitude: float) -> bool:
-        return all(abs(altitude - o.altitude) > abs(uav.altitude - o.altitude) for o in others)
-
-    separating = {m: move for m, move in candidates.items() if separates(move[0])}
-    considered = separating or candidates
-
-    scores: dict[Maneuver, float] = {}
-    payoff_matrix = np.zeros((len(considered), len(others)))
-    for row, (maneuver, (altitude, move_vector)) in enumerate(considered.items()):
-        score = _danger_score(uav, others, risk_of, floor, altitude, move_vector, penalize_closer=not separating)
-        payoff_matrix[row, :] = score
-        scores[maneuver] = score
-        logger.debug("Оцінка маневру %s: висота %s, ризик %.3f", maneuver, altitude, score)
-
-    risk = risk_of(uav)
-    index, strategy = hybrid_decision(payoff_matrix, risk)
-    chosen = list(considered)[int(index)]
-    altitude, move_vector = considered[chosen]
-    return Decision(Option(chosen, max(floor, altitude), normalize(move_vector), risk), strategy, scores)
+def warning_options(uav: UAV, others: Sequence[SceneObject], forecast: Forecast, floor: float) -> list[Option]:
+    """Варіанти для оператора, найбезпечніший перший."""
+    options = _options(Lookahead(uav, others, forecast, floor))
+    return sorted(options, key=lambda option: option.risk)
 
 
-def _danger_score(
-    uav: UAV,
-    others: Sequence[SceneObject],
-    risk_of: RiskOf,
-    floor: float,
-    altitude: float,
-    move_vector: Sequence[float],
-    penalize_closer: bool,
-) -> float:
-    direction = normalize(move_vector)
-    speed = max(uav.speed / config.KMH_PER_MS, config.MIN_FORECAST_SPEED)
-    forecast_x = uav.position[0] + direction[0] * speed * config.LOOKAHEAD_S
-    forecast_z = uav.position[2] + direction[2] * speed * config.LOOKAHEAD_S
+def danger_decision(uav: UAV, others: Sequence[SceneObject], forecast: Forecast, floor: float, risk: float) -> Decision:
+    """Маневр, який програма виконує сама: найбезпечніший з огляду на все, що можуть зробити інші."""
+    ahead = Lookahead(uav, others, forecast, floor)
+    options = _options(ahead)
+    risks = np.array([ahead.risks(option.altitude, option.turn) for option in options])
+    index, strategy = choose_safest(risks, risk)
+    scores = {option.maneuver: float(row.max()) for option, row in zip(options, risks, strict=True)}
+    logger.debug("Найгірший ризик маневрів: %s", scores)
+    return Decision(options[int(index)], strategy, scores)
 
-    total = 0.0
-    closer_total = 0.0
-    for other in others:
-        distance = compute_distance([forecast_x, 0, forecast_z], [other.position[0], 0, other.position[2]])
-        height_over = altitude - other.altitude
-        closer = max(0.0, abs(uav.altitude - other.altitude) - abs(height_over))
-        closer_total += closer
 
-        risk = risk_of(uav)
-        risk += closer * config.CLOSER_PENALTY
-        if height_over > config.ABOVE_BONUS_FROM:
-            risk -= config.ABOVE_BONUS
-        risk += 1.0 / (distance + config.DISTANCE_EPSILON)
-        if altitude <= floor + config.MIN_ALTITUDE_MARGIN:
-            risk += config.LOW_PENALTY
-        if altitude - uav.altitude > config.STEEP_CLIMB_FROM:
-            risk += config.STEEP_CLIMB_PENALTY
-        total += risk
-
-    if penalize_closer:
-        total += closer_total * config.NO_SEPARATION_FACTOR
-    return total
+def _options(ahead: Lookahead) -> list[Option]:
+    options = [
+        ahead.altitude_option(Maneuver.CLIMB, 1),
+        ahead.altitude_option(Maneuver.DESCEND, -1),
+        # з двох однаково безпечних боків беремо правий: так само розходяться пілоти назустріч один одному
+        ahead.option(Maneuver.RIGHT, ahead.altitude, -config.TURN),
+        ahead.option(Maneuver.LEFT, ahead.altitude, config.TURN),
+    ]
+    return [option for option in options if option]

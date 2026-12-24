@@ -8,10 +8,11 @@ from unittest import mock
 
 import pytest
 from PyQt6.QtCore import QEventLoop, QTimer
-from PyQt6.QtWidgets import QApplication, QMessageBox
+from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from app import errors, scene_files, texts
 from app import main as main_module
+from app.widgets.district_heights_panel import DistrictHeightsPanel
 from core.paths import MAPS_DIR, ML_MODELS_DIR, MODEL_SCALER_PATH, MODEL_WEIGHTS_PATH, MODELS_3D_DIR, TEMPLATES_DIR
 from ml.ml_system import LOAD_ERRORS, MLSystem
 from tests.ui import open_scene
@@ -167,6 +168,39 @@ def test_exported_heights_can_be_imported(tmp_path):
     assert list(city.min_altitudes().values()) == [70] + [30] * (len(names) - 1)
 
 
+def test_program_starts_with_a_height_for_every_district():
+    heights = scene_files.load_scene_files().kyiv_map.min_altitudes()
+    assert len(heights) == 10
+    assert min(heights.values()) > 0
+
+
+def test_missing_heights_leave_the_districts_working(maps):
+    (maps / "kyiv_min_altitudes.json").unlink()
+    files = scene_files.load_scene_files()
+    [error] = files.errors
+    assert error.startswith("Не вдалося прочитати мінімальні висоти")
+    assert set(files.kyiv_map.min_altitudes().values()) == {0}
+
+
+def test_template_keeps_the_district_heights(tmp_path, messages, monkeypatch):
+    path = str(tmp_path / "scene.json")
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (path, ""))
+    main_module.TemplatesPanel(open_scene([uav()], min_altitude=30)).save_template()
+
+    scene = open_scene([uav()])
+    heights, templates = DistrictHeightsPanel(scene.kyiv_map), main_module.TemplatesPanel(scene)
+    templates.template_loaded.connect(heights.reload_table)
+    templates._load_template_from_path(path)
+    assert set(scene.kyiv_map.min_altitudes().values()) == {30}
+    assert heights.table.cellWidget(0, 1).value() == 30
+
+
+def test_template_without_heights_leaves_them_alone(messages):
+    scene = open_scene([uav()], min_altitude=30)
+    main_module.TemplatesPanel(scene)._load_template_from_path(str(TEMPLATES_DIR / "Uav_Scenario_1.json"))
+    assert set(scene.kyiv_map.min_altitudes().values()) == {30}
+
+
 # --- старт пояснює, чому не летимо ---
 @pytest.mark.parametrize(
     "objects, network, reason",
@@ -183,7 +217,7 @@ def test_start_explains_refusal(messages, objects, network, reason):
     if not network:
         scene.flight.network = None
     scene.start_simulation()
-    assert messages == ([texts.START_PROBLEMS[reason].format(name="UAV #1", altitude=35)] if reason else [])
+    assert messages == ([texts.START_PROBLEMS[reason].format(name="UAV #1", altitude=35, margin=5)] if reason else [])
     assert scene.is_simulating is (reason is None)
 
 

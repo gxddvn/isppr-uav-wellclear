@@ -2,7 +2,8 @@
 
 import json
 import logging
-from collections.abc import Sequence
+import math
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from os import PathLike
 
@@ -10,7 +11,7 @@ from core import config
 
 logger = logging.getLogger(__name__)
 
-Point = tuple[float, float]  # x, z в одиницях сцени
+Point = tuple[float, float]  # x (на захід), z (на північ): метри від центру карти
 Polygon = list[Point]
 
 
@@ -19,11 +20,6 @@ class District:
     name: str
     min_altitude: float  # метри
     polygons: list[Polygon]
-
-
-def mirror_x(polygon: Sequence[Point]) -> Polygon:
-    """Контур району так, як його намальовано на сцені: карту там віддзеркалено по x."""
-    return [(-x, z) for x, z in polygon]
 
 
 def point_in_polygon(x: float, z: float, polygon: Sequence[Point]) -> bool:
@@ -61,17 +57,24 @@ class KyivMap:
         return District(
             name=properties.get("name", "unknown"),
             min_altitude=float(properties.get("min_altitude", 0)),
-            polygons=[self._to_scene(ring) for ring in rings],
+            polygons=[[self.to_scene(lon, lat) for lon, lat in ring] for ring in rings],
         )
 
-    def _to_scene(self, ring: Sequence[Sequence[float]]) -> Polygon:
-        """З градусів в одиниці сцени: карта займає квадрат від -MAP_HALF_SIZE до MAP_HALF_SIZE."""
-        polygon = []
-        for lon, lat in ring:
-            across = (lon - self.west) / (self.east - self.west)
-            along = (lat - self.south) / (self.north - self.south)
-            polygon.append(((across - 0.5) * config.MAP_HALF_SIZE * 2, (along - 0.5) * config.MAP_HALF_SIZE * 2))
-        return polygon
+    # --- координати ---
+    def to_scene(self, lon: float, lat: float) -> Point:
+        """
+        З градусів у метри від центру карти. Це єдине місце, де їх переводять: і для малювання, і для пошуку.
+        Вісь x дивиться на захід: лише так північ попереду, висота вгорі, а схід праворуч.
+        """
+        centre_lon, centre_lat = (self.west + self.east) / 2, (self.south + self.north) / 2
+        # градус довготи коротший за градус широти; у межах міста ця різниця стала
+        metres_per_lon = config.METRES_PER_DEGREE * math.cos(math.radians(centre_lat))
+        return (centre_lon - lon) * metres_per_lon, (lat - centre_lat) * config.METRES_PER_DEGREE
+
+    @property
+    def half_size(self) -> Point:
+        """Від центру карти до її краю по x і по z, метри."""
+        return self.to_scene(self.west, self.north)
 
     # --- пошук ---
     def find_district(self, x: float, z: float) -> District | None:
@@ -101,7 +104,10 @@ class KyivMap:
     def import_min_altitudes(self, path: str | PathLike[str]) -> None:
         """Бере висоти з файлу. Якщо файл не підходить, кидає помилку й нічого не міняє."""
         with open(path, encoding="utf-8") as f:
-            data = json.load(f)
+            self.set_min_altitudes(json.load(f))
+
+    def set_min_altitudes(self, data: Mapping[str, float]) -> None:
+        """Висоти за назвами районів. Районів, яких немає в data, не чіпає. Помилка в data нічого не міняє."""
         altitudes = {d.name: float(data[d.name]) for d in self.districts if d.name in data}
         if not altitudes:
             raise ValueError("жодного знайомого району")

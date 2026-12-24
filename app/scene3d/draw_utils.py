@@ -3,17 +3,20 @@ import math
 from OpenGL.GL import (
     GL_BLEND,
     GL_COMPILE,
+    GL_FALSE,
     GL_LIGHTING,
     GL_LINES,
     GL_ONE_MINUS_SRC_ALPHA,
     GL_SRC_ALPHA,
     GL_TRIANGLE_STRIP,
     GL_TRIANGLES,
+    GL_TRUE,
     glBegin,
     glBlendFunc,
     glCallList,
     glColor3f,
     glColor4f,
+    glDepthMask,
     glDisable,
     glEnable,
     glEnd,
@@ -75,28 +78,16 @@ def draw_axis_gizmo(length=50.0):
     glLineWidth(1.0)
 
 
-def draw_trajectory(pos, yaw, color=(1.0, 1.0, 1.0), length=50.0, forward_vector=(0, 0, 1), width=3.0):
+def draw_trajectory(pos, course, color=(1.0, 1.0, 1.0), length=50.0, width=3.0):
+    """Лінія від апарата в той бік, куди він летить."""
     x, y, z = pos
-    fx, fy, fz = forward_vector
-
-    yaw_rad = math.radians(yaw)
-    world_fx = fx * math.cos(yaw_rad) + fz * math.sin(yaw_rad)
-    world_fz = -fx * math.sin(yaw_rad) + fz * math.cos(yaw_rad)
-    world_fy = fy
-
-    nose_x = x + world_fx * length
-    nose_y = y + world_fy * length
-    nose_z = z + world_fz * length
-
-    tail_x = x
-    tail_y = y
-    tail_z = z
+    course = math.radians(course)
 
     glColor3f(*color)
     glLineWidth(width)
     glBegin(GL_LINES)
-    glVertex3f(nose_x, nose_y, nose_z)
-    glVertex3f(tail_x, tail_y, tail_z)
+    glVertex3f(x, y, z)
+    glVertex3f(x + math.sin(course) * length, y, z + math.cos(course) * length)
     glEnd()
     glLineWidth(1.0)
 
@@ -124,6 +115,7 @@ def draw_ring(position, outer_radius=100.0, inner_radius=None, color=(0.2, 0.8, 
     glEnable(GL_BLEND)
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
     glColor4f(*color, alpha)
+    glDepthMask(GL_FALSE)  # крізь кільце видно те, що під ним
 
     glBegin(GL_TRIANGLE_STRIP)
     for i in range(segments + 1):
@@ -134,6 +126,7 @@ def draw_ring(position, outer_radius=100.0, inner_radius=None, color=(0.2, 0.8, 
         glVertex3f(outer_radius * cos_a, 0.03, outer_radius * sin_a)
     glEnd()
 
+    glDepthMask(GL_TRUE)
     glDisable(GL_BLEND)
     glEnable(GL_LIGHTING)
     glPopMatrix()

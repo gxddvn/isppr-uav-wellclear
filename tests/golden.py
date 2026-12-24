@@ -39,7 +39,7 @@ def observe(scenario):
     danger = World(objects).danger_decision()
     return {
         "risk": round(World(objects).risk(), 4),
-        "warning": {n: {"risk": float(o["risk"]), "altitude": round(o["altitude"], 2)} for n, o in options.items()},
+        "warning": {n: {"risk": round(o["risk"], 3), "altitude": round(o["altitude"], 2)} for n, o in options.items()},
         "danger": {"choice": danger["choice"], "scores": danger["scores"]},
         "flights": {name: World(objects).fly(operator=name) for name in MANEUVERS},
     }

@@ -1,8 +1,9 @@
 """
-Правильна поведінка, якої ще немає. Кожен тест падає через відому помилку зі своєю задачею.
+Помилки, які знайшов аудит, і правильна поведінка замість них.
 
-Коли помилку виправлено, тест проходить, і strict робить прогін червоним:
-прибери позначку known_bug і перезапиши золоті сценарії (python -m tests.golden).
+Позначка known_bug: помилка ще є, тест падає, її задача — в дужках. Коли помилку виправлено, тест проходить,
+і strict робить прогін червоним: прибери позначку й перезапиши золоті сценарії (python -m tests.golden).
+Тест без позначки береже вже зроблене виправлення.
 """
 
 import copy
@@ -11,7 +12,8 @@ import math
 
 import pytest
 
-from tests.world import MANEUVERS, World, plane, template, uav
+from tests.golden import load_scenarios, objects_of
+from tests.world import World, plane, template, uav
 
 
 def known_bug(task):
@@ -23,70 +25,76 @@ def scenario_1():
 
 
 def heading_change(move_vector):
-    """Поворот від прямого курсу, градуси. Плюс — у бік, куди веде «Вправо»."""
+    """Поворот від курсу на північ, градуси. Плюс — на схід, тобто праворуч."""
     return math.degrees(math.atan2(move_vector[0], move_vector[2]))
 
 
 # --- порада маневру ---
 
 
-@known_bug("UW-FIX-004")
 def test_two_planes_above_and_below_mean_a_sideways_maneuver():
     world = World([uav(), plane(y=58, z=20), plane(y=44, z=-20, name="Plane #2")])
     assert world.danger_decision()["choice"] in ("Вліво", "Вправо")
 
 
-@known_bug("UW-FIX-004")
 def test_plane_above_a_uav_on_the_floor_means_a_sideways_maneuver():
     world = World([uav(y=55), plane(y=65, z=20)], min_altitude=50)
     assert world.danger_decision()["choice"] in ("Вліво", "Вправо")
 
 
-@known_bug("UW-FIX-005")
+def test_every_maneuver_shows_its_own_risk():
+    """Літак летить назустріч на 10 м вище й трохи збоку: підніматися небезпечніше, ніж спускатися."""
+    options = World([uav(), plane(x=10, y=60, z=300)]).warning_options()
+    assert options["Підйом"]["risk"] > options["Спуск"]["risk"]
+    assert len({option["risk"] for option in options.values()}) == 4
+
+
 def test_maneuver_with_the_lowest_shown_risk_gives_the_largest_distance():
-    options = World(scenario_1()).warning_options()
-    advised = min(MANEUVERS, key=lambda name: options[name]["risk"])
-    closest = {name: World(scenario_1()).fly(operator=name)["closest"] for name in MANEUVERS}
-    assert closest[advised] == max(closest.values())
+    wrong = {}
+    for title, scenario in load_scenarios().items():
+        world = World(objects_of(scenario))
+        world.fly_to_alarm()
+        options = world.warning_options()
+        advised = min(options, key=lambda name: options[name]["risk"])
+        closest = {name: copy.deepcopy(world).fly(operator=name)["closest"] for name in options}
+        if closest[advised] != max(closest.values()):
+            wrong[title] = advised, closest
+    assert wrong == {}
 
 
-@known_bug("UW-FIX-009")
 def test_left_and_right_turn_by_the_same_angle():
     options = World([uav(), plane(z=60)]).warning_options()
     left, right = (heading_change(options[name]["move_vector"]) for name in ("Вліво", "Вправо"))
     assert left == pytest.approx(-right)
+    assert right > 0
 
 
-@known_bug("UW-FIX-009")
 @pytest.mark.parametrize("name", ["Вліво", "Вправо"])
 def test_turn_keeps_the_ground_speed(name):
     x, _, z = World([uav(), plane(z=60)]).warning_options()[name]["move_vector"]
     assert math.hypot(x, z) == pytest.approx(1.0)
 
 
-@known_bug("UW-FIX-017")
-def test_no_maneuver_goes_below_the_minimum_altitude():
-    options = World([uav(y=10), plane(y=12, z=60)]).warning_options()
+@pytest.mark.parametrize("height", [5, 5.5, 10])
+def test_no_maneuver_goes_below_the_minimum_altitude(height):
+    options = World([uav(y=height), plane(y=12, z=60)]).warning_options()
     assert min(option["altitude"] for option in options.values()) >= 5
 
 
 # --- ризик ---
 
 
-@known_bug("UW-FIX-006")
 def test_tower_ahead_raises_the_alarm():
     world = World([uav()])
     world.add("Cylinder", z=100)
     assert world.fly(max_steps=100)["max_risk"] >= 0.3
 
 
-@known_bug("UW-FIX-006")
 def test_two_uavs_see_each_other():
     world = World([uav(), uav(z=60, course=180, name="UAV #2")])
     assert world.risk() >= 0.3
 
 
-@known_bug("UW-FIX-006")
 def test_tower_stands_on_the_ground():
     world = World([uav()])
     tower = world.add("Cylinder", z=100)
@@ -94,14 +102,19 @@ def test_tower_stands_on_the_ground():
     assert tower.position[1] == 0
 
 
-@known_bug("UW-FIX-007")
 def test_distant_plane_does_not_lower_the_risk():
     near = plane(z=10)
     alone = World([uav(), near]).risk()
     assert World([uav(), near, plane(z=2000, name="Plane #2")]).risk() >= alone
 
 
-@known_bug("UW-FIX-010")
+@pytest.mark.parametrize("near", [10, 60, 200, 600])
+def test_crowd_of_distant_planes_changes_nothing(near):
+    alone = World([uav(), plane(z=near)]).risk()
+    crowd = [plane(x=x, z=2000, name=f"Plane #{n}") for n, x in enumerate(range(-1000, 1001, 250), start=2)]
+    assert World([uav(), plane(z=near), *crowd]).risk() == pytest.approx(alone)
+
+
 def test_head_on_is_riskier_than_the_same_course():
     assert World([uav(), plane(z=60, course=180)]).risk() > World([uav(), plane(z=60, course=0)]).risk()
 
@@ -114,27 +127,33 @@ def test_network_gets_signed_differences_like_in_its_dataset():
     assert (altitude_diff, speed_diff) == (50 - 60, 120 - 180)
 
 
-@known_bug("UW-FIX-029")
 def test_approaching_plane_is_riskier_than_a_departing_one():
     assert World([uav(), plane(z=60, course=180)]).risk() > World([uav(), plane(z=-60, course=180)]).risk()
 
 
-@known_bug("UW-FIX-030")
+@pytest.mark.parametrize("title", load_scenarios())
+def test_alarm_comes_before_the_yellow_zone(title):
+    world = World(objects_of(load_scenarios()[title]))
+    world.fly_to_alarm()
+    assert world.distance() > 90
+
+
 @pytest.mark.parametrize("distance", [85, 89])
 def test_yellow_zone_always_means_a_yellow_alarm(distance):
-    assert World([uav(), plane(z=distance)]).risk() >= 0.3
+    assert min(World([uav(), plane(z=distance, course=course)]).risk() for course in (0, 180)) >= 0.3
 
 
-@known_bug("UW-FIX-030")
 def test_risk_grows_smoothly_as_the_plane_gets_closer():
-    risks = [World([uav(), plane(z=distance)]).risk() for distance in range(95, 24, -1)]
-    assert max(b - a for a, b in itertools.pairwise(risks)) < 0.05
+    jumps = []
+    for course in (0, 180):  # літак летить геть і назустріч
+        risks = [World([uav(), plane(z=distance, course=course)]).risk() for distance in range(95, 24, -1)]
+        jumps += [b - a for a, b in itertools.pairwise(risks)]
+    assert max(jumps) < 0.05
 
 
 # --- карта й одиниці ---
 
 
-@known_bug("UW-FIX-008")
 def test_point_over_a_drawn_district_gets_its_altitude():
     world = World([uav()])
     districts = world.drawn_districts()
@@ -163,7 +182,6 @@ def inner_point(world, polygon):
     return x, z
 
 
-@known_bug("UW-FIX-025")
 def test_flight_time_matches_the_speed():
     world = World([uav(speed=120)])
     world.start()

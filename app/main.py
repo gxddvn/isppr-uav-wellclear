@@ -83,6 +83,7 @@ class MainWindow(QMainWindow):
         self.scene3d.model_browser = self.model_browser
 
         self.district_heights_panel.heights_updated.connect(self.scene3d.update)
+        self.templates_panel.template_loaded.connect(self.district_heights_panel.reload_table)
         self.model_browser.selection_changed.connect(self.properties_panel.set_model)
         self.properties_panel.model_updated.connect(self.scene3d.update_initial_state)
 

@@ -20,7 +20,6 @@ from OpenGL.GL import (
     glClearColor,
     glEnable,
     glLightfv,
-    glLoadIdentity,
     glShadeModel,
 )
 from PyQt6.QtCore import Qt, QTimer
@@ -32,6 +31,7 @@ from app.scene_files import SceneFiles
 from core import config
 from core.flight import Flight
 from core.maneuvers import Option
+from core.objects import UAV
 
 from .camera import apply_camera, set_projection
 from .draw_utils import create_display_list, draw_grid
@@ -81,6 +81,12 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
     def objects(self):
         return self.flight.objects
 
+    @property
+    def camera_target(self):
+        """Камера тримає в центрі БПЛА: на карті всього міста апарат завбільшки 10 м не видно."""
+        focus = self.flight.uav or next(iter(self.objects), None)
+        return (focus.position[0], focus.altitude, focus.position[2]) if focus else (0.0, 0.0, 0.0)
+
     def initializeGL(self):
         glClearColor(0.1, 0.1, 0.12, 1.0)
         glEnable(GL_DEPTH_TEST)
@@ -103,12 +109,9 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
             if obj.mesh:
                 obj.display_list = create_display_list(obj.mesh)
 
-    def resizeGL(self, w, h):
-        set_projection(w, h)
-
     def paintGL(self):
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
-        glLoadIdentity()
+        set_projection(self.width(), self.height(), self.camera_distance)
         apply_camera(self)
 
         draw_grid(step=500)
@@ -117,15 +120,23 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
             self.kyiv_map.draw()
             self.kyiv_map.draw_min_altitude_boxes()
 
+        enlarge = max(1.0, self.camera_distance / config.CAMERA_DISTANCE)
         for obj in self.objects:
-            obj.draw(selected=(self.selected == obj))
+            obj.draw(selected=(self.selected == obj), enlarge=enlarge)
 
         # --- Траєкторії для UAV та Obstacle ---
         for obj in self.objects:
-            obj.draw_trajectory()
+            obj.draw_trajectory(enlarge)
+
+        # --- Зони навколо БПЛА: напівпрозорі, тому після всього, що видно крізь них ---
+        for obj in self.objects:
+            obj.draw_surroundings()
 
     def add_model(self, kind: str):
+        """Новий об'єкт з'являється там, куди дивиться камера, інакше на карті міста його не знайти."""
+        x, _, z = self.camera_target
         model = self.flight.add(kind)
+        model.position[0], model.position[2] = x, z
         self._attach_mesh(model)
         self.update()
         return model
@@ -160,8 +171,10 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
     def start_simulation(self):
         problem = self.flight.prepare_start()
         if problem:
-            text = texts.START_PROBLEMS[problem.reason]
-            QMessageBox.warning(self, texts.ERROR, text.format(name=problem.name, altitude=problem.altitude))
+            text = texts.START_PROBLEMS[problem.reason].format(
+                name=problem.name, altitude=problem.altitude, margin=config.MIN_ALTITUDE_MARGIN
+            )
+            QMessageBox.warning(self, texts.ERROR, text)
             return
         self._run()
         logger.info("Симуляцію запущено")
@@ -188,27 +201,34 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
 
     def update_simulation_step(self):
         try:
-            step = self.flight.step(self.ask_operator)
+            steps = self.flight.step(self.ask_operator)
         except Exception:
             self.pause_simulation()  # інакше та сама помилка повторюватиметься кожні 50 мс
             raise
-        if step is None:
+        if not steps:
             logger.warning("На сцені немає БПЛА")
             self.pause_simulation()
             return
-        if step.by_program:
-            option, strategy = step.by_program.option, step.by_program.strategy
-            name = texts.MANEUVERS[option.maneuver]
-            logger.info("Маневр «%s» обрала програма: до висоти %.1f, %s", name, option.altitude, strategy)
+        for step in steps:
+            if step.by_program:
+                option, strategy = step.by_program.option, step.by_program.strategy
+                logger.info(
+                    "%s: маневр «%s» обрала програма: до висоти %.1f, %s",
+                    step.uav.name,
+                    texts.MANEUVERS[option.maneuver],
+                    option.altitude,
+                    strategy,
+                )
         self.update()
 
-    def ask_operator(self, options: list[Option]) -> Option | None:
+    def ask_operator(self, uav: UAV, options: list[Option]) -> Option | None:
         """Жовта зона: симуляція чекає, доки оператор обере маневр. Скасував — лишається на паузі."""
         self.pause_simulation()
         labels = [
             texts.MANEUVER_OPTION.format(name=texts.MANEUVERS[o.maneuver], percent=int(o.risk * 100)) for o in options
         ]
-        choice, ok = QInputDialog.getItem(self, texts.WARNING_ZONE_TITLE, texts.WARNING_ZONE_QUESTION, labels, 0, False)
+        title = texts.WARNING_ZONE_TITLE.format(name=uav.name)
+        choice, ok = QInputDialog.getItem(self, title, texts.WARNING_ZONE_QUESTION, labels, 0, False)
         if not ok:
             return None
         self.resume_simulation()

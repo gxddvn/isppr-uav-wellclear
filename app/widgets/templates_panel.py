@@ -1,6 +1,7 @@
 import logging
 import os
 
+from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import QFileDialog, QLabel, QListWidget, QMessageBox, QPushButton, QVBoxLayout, QWidget
 
 from app import texts
@@ -13,6 +14,8 @@ logger = logging.getLogger(__name__)
 
 class TemplatesPanel(QWidget):
     """Панель керування шаблонами симуляцій."""
+
+    template_loaded = pyqtSignal()
 
     def __init__(self, scene3d, parent=None):
         super().__init__(parent)
@@ -76,7 +79,7 @@ class TemplatesPanel(QWidget):
             return
 
         try:
-            write_scenario(path, self.scene3d.flight.save())
+            write_scenario(path, self.scene3d.flight.save(), self.scene3d.kyiv_map.min_altitudes())
             QMessageBox.information(self, texts.SUCCESS, texts.TEMPLATE_SAVED.format(path=path))
             self.refresh_list()
         except OSError as e:
@@ -108,7 +111,11 @@ class TemplatesPanel(QWidget):
     def _load_template_from_path(self, path):
         try:
             template = read_scenario(path)
-            self.scene3d.load_objects(template["objects"])
+            objects = template["objects"]
+            if "min_altitudes" in template:  # у старих шаблонах висот немає, тоді лишаються ті, що є
+                self.scene3d.kyiv_map.set_min_altitudes(template["min_altitudes"])
+            self.scene3d.load_objects(objects)
+            self.template_loaded.emit()
             QMessageBox.information(self, texts.DONE, texts.TEMPLATE_LOADED.format(name=template["name"]))
             logger.info("Відкрито шаблон %s", path)
         except FILE_ERRORS as e:

@@ -2,41 +2,51 @@
 
 from collections.abc import Mapping, Sequence
 
+import numpy as np
+
 from core import config
 
 
 class SceneObject:
     kind: str  # так тип об'єкта записано у файлах шаблонів
     base_name: str  # з цього починається ім'я нового об'єкта: «UAV #1»
-    scale = 1.0
-    default_altitude = config.DEFAULT_ALTITUDE
-    default_move_vector: Sequence[float] = (0, 0, 1)
+    default_altitude = 0.0
+    default_course = 0.0
+    moves = True
 
     def __init__(
-        self,
-        name: str,
-        position: Sequence[float] = (0.0, 0.0, 0.0),
-        rotation: Sequence[float] = (0, 0, 0),
+        self, name: str, position: Sequence[float] = (0.0, 0.0, 0.0), rotation: Sequence[float] | None = None
     ) -> None:
         self.name = name
         # власні копії: політ міняє їх на місці
-        self.position = list(position)
-        self.rotation = list(rotation)
+        self.position = list(position)  # x, висота, z: метри від центру карти
+        self.rotation = list(rotation or (0.0, self.default_course, 0.0))  # плановий курс, градуси
         self.speed = 0.0  # км/год
         self.altitude = self.default_altitude
         self.target_altitude: float | None = None  # висота, до якої об'єкт іде поступово
-        self.move_vector = list(self.default_move_vector)  # напрям відносно носа апарата
+        self.turn = 0.0  # на скільки маневр відвернув від цього курсу, градуси; плюс — ліворуч
+
+    @property
+    def course(self) -> float:
+        """
+        Куди об'єкт справді летить: 0 — на північ, 90 — на захід. Одне число для руху, ризику й малювання.
+        """
+        return self.rotation[1] + self.turn
+
+    def surface_distance(self, offset: np.ndarray) -> np.ndarray:
+        """Від поверхні об'єкта до точки, зсунутої від його місця на offset (x, висота, z), метри."""
+        return np.linalg.norm(offset, axis=-1)
 
 
 class UAV(SceneObject):
     kind = "UAV"
     base_name = "UAV"
-    scale = config.AIRCRAFT_SCALE
-    default_altitude = 0.0
 
-    def __init__(self, name: str, position: Sequence[float] = (0, 0, 0), rotation: Sequence[float] = (0, 0, 0)) -> None:
+    def __init__(
+        self, name: str, position: Sequence[float] = (0.0, 0.0, 0.0), rotation: Sequence[float] | None = None
+    ) -> None:
         super().__init__(name, position, rotation)
-        self.safe_zones = dict(config.ZONE_RADIUS)
+        self.safe_zones = dict(config.ZONE_RADIUS)  # метри
         self.maneuver_in_progress = False  # летить маневром, який обрав оператор
         self.maneuver_hold_ticks = 0  # стільки кроків програма ще тримає свій маневр
 
@@ -46,22 +56,37 @@ class Obstacle(SceneObject):
 
     kind = "Obstacle"
     base_name = "Plane"
-    scale = config.AIRCRAFT_SCALE
-    default_altitude = 0.0
-    default_move_vector = (-1, 0, 0)
+    default_course = -90.0  # новий літак летить на схід, упоперек курсу нового БПЛА
 
 
-class Cylinder(SceneObject):
+class StaticObstacle(SceneObject):
+    """Те, що не рухається. Висота — це висота основи: нова перешкода стоїть на землі."""
+
+    moves = False
+
+
+class Cylinder(StaticObstacle):  # розміри в метрах
     kind = "CylinderModel"
     base_name = "Cylinder"
     radius = config.CYLINDER_RADIUS
     height = config.CYLINDER_HEIGHT
 
+    def surface_distance(self, offset: np.ndarray) -> np.ndarray:
+        x, y, z = np.moveaxis(offset, -1, 0)
+        aside = np.maximum(np.hypot(x, z) - self.radius, 0.0)
+        above_or_below = np.maximum(np.maximum(y - self.height, -y), 0.0)
+        return np.hypot(aside, above_or_below)
 
-class Sphere(SceneObject):
+
+class Sphere(StaticObstacle):
     kind = "SphereModel"
     base_name = "Sphere"
     diameter = config.SPHERE_DIAMETER
+
+    def surface_distance(self, offset: np.ndarray) -> np.ndarray:
+        radius = self.diameter / 2
+        from_centre = offset - np.array([0.0, radius, 0.0])  # куля лежить на своїй основі
+        return np.maximum(np.linalg.norm(from_centre, axis=-1) - radius, 0.0)
 
 
 ObjectClasses = Mapping[str, type[SceneObject]]
