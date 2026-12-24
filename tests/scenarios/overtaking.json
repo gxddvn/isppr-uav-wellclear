@@ -45,8 +45,7 @@
     }
   ],
   "will_change": [
-    "UW-FIX-014",
-    "UW-FIX-028"
+    "UW-FIX-014"
   ],
   "now": {
     "risk": 0.23,

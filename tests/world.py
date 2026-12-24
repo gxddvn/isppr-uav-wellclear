@@ -117,7 +117,7 @@ class World:
         trial.turn = option.turn
         x, y, z = trial.position
         self.flight._move(trial)
-        full_step = trial.speed / 3.6 * config.STEP_S * self.flight.speed_factor
+        full_step = trial.speed / 3.6 * config.STEP_S
         return [(x - trial.position[0]) / full_step, trial.position[1] - y, (trial.position[2] - z) / full_step]
 
     def danger_decision(self):

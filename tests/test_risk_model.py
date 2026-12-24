@@ -210,9 +210,9 @@ def test_nobody_is_asked_about_a_departing_plane(z):
     assert world.step() == []
 
 
-@pytest.mark.parametrize("speed, position_after_step", [(1.0, 33.3333), (2.0, 66.6667)])
-def test_forecast_matches_the_flight(speed, position_after_step):
-    """Прогноз і політ — один закон руху, з будь-якою швидкістю симуляції."""
+@pytest.mark.parametrize("speed", [0.2, 1.0, 2.0])
+def test_forecast_matches_the_flight(speed):
+    """Прогноз і політ — один закон руху, з будь-якою швидкістю програвання."""
     world = World([uav(course=30), plane(z=2000)], sim_speed=speed)
     world.start()
     world.uav.target_altitude = 57.5
@@ -220,7 +220,7 @@ def test_forecast_matches_the_flight(speed, position_after_step):
     for _ in range(20):
         world.step()
     assert world.uav.position == pytest.approx(forecast[20].tolist())
-    assert np.hypot(world.uav.position[0], world.uav.position[2]) == pytest.approx(position_after_step, abs=1e-3)
+    assert np.hypot(world.uav.position[0], world.uav.position[2]) == pytest.approx(120 / 3.6)  # за секунду
 
 
 # --- вибір маневру ---

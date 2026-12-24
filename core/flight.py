@@ -56,7 +56,7 @@ class Flight:
         self.network = network
         self.classes = classes  # app підставляє класи, які вміють себе малювати
         self.objects: list[SceneObject] = []
-        self.speed_factor = 1.0  # множник швидкості симуляції
+        self.speed_factor = 1.0  # у скільки разів швидше програвати політ; на сам політ не впливає
         self.start_states: dict[str, tuple[list[float], list[float]]] = {}  # ім'я → позиція й поворот
 
     # --- об'єкти ---
@@ -163,15 +163,10 @@ class Flight:
         """Нижче об'єкт не опуститься. Висоти районів — правило для БПЛА, чужі апарати про них не знають."""
         return self.min_altitude_for(obj) if isinstance(obj, UAV) else 0.0
 
-    @property
-    def _step_s(self) -> float:
-        """Скільки секунд польоту минає за один крок симуляції."""
-        return config.STEP_S * self.speed_factor
-
     def forecast(self, obj: SceneObject) -> np.ndarray:
         """Шлях об'єкта на FORECAST_S секунд уперед, якщо ніхто не змінить того, що робить зараз."""
-        steps = np.arange(math.ceil(config.FORECAST_S / self._step_s) + 1)
-        return motion.path(obj, steps, self._step_s, self._floor_for(obj))
+        seconds = np.arange(round(config.FORECAST_S / config.STEP_S) + 1) * config.STEP_S
+        return motion.path(obj, seconds, self._floor_for(obj))
 
     def threats_to(self, uav: UAV) -> list[Threat]:
         if self.network is None:
@@ -195,7 +190,10 @@ class Flight:
 
     # --- крок ---
     def step(self, ask_operator: AskOperator) -> list[UavStep]:
-        """Один крок симуляції: що сталося з кожним БПЛА. Якщо їх немає, ніхто нікуди не рухається."""
+        """
+        Один крок симуляції, STEP_S секунд польоту: що сталося з кожним БПЛА.
+        Якщо БПЛА немає, ніхто нікуди не рухається.
+        """
         steps: list[UavStep] = []
         flying_maneuver = [uav for uav in self.uavs if uav.maneuver_in_progress]
         for uav in self.uavs:
@@ -237,9 +235,9 @@ class Flight:
             step.by_program = self.decide_in_danger(uav)
 
     def _move(self, obj: SceneObject) -> None:
-        one = np.array([1])
+        step = np.array([config.STEP_S])
         floor = self._floor_for(obj)
         # спершу шлях, потім висота: шлях рахується від висоти, на якій об'єкт іще зараз
-        place = motion.path(obj, one, self._step_s, floor)[0]
-        obj.altitude = float(motion.altitude_after(obj, one, floor)[0])
+        place = motion.path(obj, step, floor)[0]
+        obj.altitude = float(motion.altitude_after(obj, step, floor)[0])
         obj.position[:] = place.tolist()

@@ -44,6 +44,19 @@ def test_cancelled_choice_leaves_simulation_paused(answer):
     assert not scene.flight.uav.maneuver_in_progress
 
 
+def test_slider_changes_only_how_often_steps_are_made():
+    scene = open_scene([uav()])
+    scene.set_speed_factor(0.2)
+    assert not scene.is_simulating  # повзунок сам нічого не запускає
+    scene.start_simulation()
+    assert scene.timer.interval() == 250  # 4 кроки на секунду замість 20
+    scene.set_speed_factor(2.0)
+    assert scene.timer.interval() == 25
+    before = scene.flight.uav.position[2]
+    scene.update_simulation_step()
+    assert scene.flight.uav.position[2] - before == pytest.approx(120 / 3.6 * 0.05)
+
+
 def test_simulation_without_uav_pauses():
     scene = open_scene([uav()])
     scene.start_simulation()

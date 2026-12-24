@@ -124,7 +124,7 @@ class MainWindow(QMainWindow):
         QMessageBox.warning(self, texts.LOAD_FAILED_TITLE, "\n\n".join(self.load_errors))
 
     def on_speed_changed(self, speed_factor: float):
-        self.flight.speed_factor = speed_factor
+        self.scene3d.set_speed_factor(speed_factor)
         logger.info("Швидкість ×%.1f", speed_factor)
 
     def on_model_updated(self, model):

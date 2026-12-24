@@ -75,6 +75,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         # --- Симуляція ---
         self.is_simulating = False
         self.timer = QTimer(self)
+        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.timer.timeout.connect(self.update_simulation_step)
 
     @property
@@ -181,7 +182,16 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
 
     def _run(self):
         self.is_simulating = True
-        self.timer.start(round(config.STEP_S * 1000))
+        self.timer.start(self._step_interval())
+
+    def _step_interval(self) -> int:
+        """Скільки мілісекунд чекати між кроками. Сам крок завжди той самий, тому політ від цього не залежить."""
+        return round(config.STEP_S * 1000 / self.flight.speed_factor)
+
+    def set_speed_factor(self, speed_factor: float):
+        self.flight.speed_factor = speed_factor
+        if self.is_simulating:
+            self.timer.setInterval(self._step_interval())
 
     def pause_simulation(self):
         self.is_simulating = False

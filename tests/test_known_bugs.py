@@ -211,7 +211,6 @@ def test_uav_returns_to_its_course_after_the_maneuver():
     assert world.uav.position[0] == pytest.approx(0, abs=1)
 
 
-@known_bug("UW-FIX-028")
 def test_playback_speed_does_not_change_the_flight():
     closest = [World(scenario_1(), sim_speed=speed).fly(operator="Спуск")["closest"] for speed in (0.2, 1.0, 2.0)]
     assert max(closest) - min(closest) < 0.5
