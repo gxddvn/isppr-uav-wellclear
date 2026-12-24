@@ -8,8 +8,8 @@ class BaseModel3D:
         self,
         name,
         mesh,
-        position=[0, 0, 0],
-        rotation=[0, 0, 0],
+        position=(0.0, 0.0, 0.0),
+        rotation=(0, 0, 0),
         speed=0.0,
         altitude=50.0,
         scale=1.0,
@@ -17,8 +17,9 @@ class BaseModel3D:
     ):
         self.name = name
         self.mesh = mesh
-        self.position = position
-        self.rotation = rotation
+        # власні копії: сцена міняє їх на місці
+        self.position = list(position)
+        self.rotation = list(rotation)
         self.speed = speed
         self.altitude = altitude
         self.scale = scale

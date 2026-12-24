@@ -11,6 +11,8 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from app import texts
+
 
 class DistrictHeightsPanel(QWidget):
     heights_updated = pyqtSignal(dict)
@@ -25,13 +27,13 @@ class DistrictHeightsPanel(QWidget):
         layout = QVBoxLayout(self)
         self.table = QTableWidget()
         self.table.setColumnCount(2)
-        self.table.setHorizontalHeaderLabels(["Район", "Мінімальна висота (м)"])
+        self.table.setHorizontalHeaderLabels([texts.DISTRICT, texts.MIN_ALTITUDE])
         self.table.horizontalHeader().setStretchLastSection(True)
         layout.addWidget(self.table)
 
         btn_layout = QHBoxLayout()
-        self.save_btn = QPushButton("Експорт висот")
-        self.load_btn = QPushButton("Імпорт висот")
+        self.save_btn = QPushButton(texts.EXPORT_HEIGHTS)
+        self.load_btn = QPushButton(texts.IMPORT_HEIGHTS)
         btn_layout.addWidget(self.save_btn)
         btn_layout.addWidget(self.load_btn)
         layout.addLayout(btn_layout)
@@ -63,22 +65,22 @@ class DistrictHeightsPanel(QWidget):
         return handler
 
     def on_export(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Зберегти мін. висоти", "", "JSON Files (*.json)")
+        path, _ = QFileDialog.getSaveFileName(self, texts.EXPORT_DIALOG_TITLE, "", texts.JSON_FILTER)
         if path:
             try:
                 self.kyiv.export_min_altitudes(path)
-                QMessageBox.information(self, "Експорт", "Експортовано успішно")
+                QMessageBox.information(self, texts.EXPORT_TITLE, texts.EXPORT_DONE)
             except Exception as e:
-                QMessageBox.warning(self, "Помилка", f"Не вдалось експортувати: {e}")
+                QMessageBox.warning(self, texts.ERROR, texts.EXPORT_FAILED.format(error=e))
 
     def on_import(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Імпортувати мін. висоти", "", "JSON Files (*.json)")
+        path, _ = QFileDialog.getOpenFileName(self, texts.IMPORT_DIALOG_TITLE, "", texts.JSON_FILTER)
         if path:
             ok = self.kyiv.import_min_altitudes(path)
             if ok:
                 self.reload_table()
                 mapping = {d["name"]: d["min_altitude"] for d in self.kyiv.districts}
                 self.heights_updated.emit(mapping)
-                QMessageBox.information(self, "Імпорт", "Імпортовано успішно")
+                QMessageBox.information(self, texts.IMPORT_TITLE, texts.IMPORT_DONE)
             else:
-                QMessageBox.warning(self, "Помилка", "Не вдалося імпортувати файл")
+                QMessageBox.warning(self, texts.ERROR, texts.IMPORT_FAILED)

@@ -1,6 +1,8 @@
 from PyQt6.QtCore import QTimer, pyqtSignal
 from PyQt6.QtWidgets import QFormLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
+from app import texts
+
 
 class PropertiesPanel(QWidget):
     """Редактор параметрів вибраної моделі з двостороннім зв'язуванням."""
@@ -12,18 +14,18 @@ class PropertiesPanel(QWidget):
         self.current_model = None
 
         self.layout = QVBoxLayout(self)
-        self.label_model = QLabel("Обрана модель: —")
+        self.label_model = QLabel(texts.SELECTED_MODEL.format(name=texts.NOTHING_SELECTED))
         self.layout.addWidget(self.label_model)
 
         self.form = QFormLayout()
         self.edit_speed = QLineEdit()
         self.edit_altitude = QLineEdit()
 
-        self.form.addRow("Швидкість:", self.edit_speed)
-        self.form.addRow("Висота:", self.edit_altitude)
+        self.form.addRow(texts.SPEED, self.edit_speed)
+        self.form.addRow(texts.ALTITUDE, self.edit_altitude)
         self.layout.addLayout(self.form)
 
-        self.btn_apply = QPushButton("Застосувати")
+        self.btn_apply = QPushButton(texts.APPLY)
         self.layout.addWidget(self.btn_apply)
         self.layout.addStretch()
 
@@ -32,7 +34,7 @@ class PropertiesPanel(QWidget):
         self.edit_altitude.editingFinished.connect(self.apply_changes)
 
         self._poll_timer = QTimer(self)
-        self._poll_timer.setInterval(200)  # ms
+        self._poll_timer.setInterval(200)  # мілісекунди
         self._poll_timer.timeout.connect(self._poll_model)
         self._poll_timer.start()
 
@@ -43,13 +45,13 @@ class PropertiesPanel(QWidget):
         """Підключення нової моделі до редактора."""
         self.current_model = model
         if model:
-            self.label_model.setText(f"Обрана модель: {model.name}")
+            self.label_model.setText(texts.SELECTED_MODEL.format(name=model.name))
             self.edit_speed.setText(str(model.speed))
             self.edit_altitude.setText(str(model.altitude))
             self._last_speed = model.speed
             self._last_altitude = model.altitude
         else:
-            self.label_model.setText("Обрана модель: —")
+            self.label_model.setText(texts.SELECTED_MODEL.format(name=texts.NOTHING_SELECTED))
             self.edit_speed.clear()
             self.edit_altitude.clear()
             self._last_speed = None

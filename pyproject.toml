@@ -1,6 +1,7 @@
 [tool.ruff]
 line-length = 120
 target-version = "py312"
+output-format = "concise"
 
 [tool.ruff.lint]
 # E, W — стиль; F — невикористане й невизначене; I — порядок імпортів;

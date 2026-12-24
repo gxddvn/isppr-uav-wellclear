@@ -15,7 +15,7 @@ def load_dataset(path):
 
 def evaluate_model():
     if not MODEL_WEIGHTS_PATH.exists() or not MODEL_SCALER_PATH.exists():
-        raise FileNotFoundError("Модель или scaler не найдены. Сначала выполните train_and_save().")
+        raise FileNotFoundError("Модель або scaler не знайдено. Спершу виконай train_and_save().")
 
     scaler = joblib.load(MODEL_SCALER_PATH)
 

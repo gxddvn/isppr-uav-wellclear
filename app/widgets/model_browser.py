@@ -1,13 +1,15 @@
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QVBoxLayout, QWidget
 
+from app import texts
+
 from ..scene3d.uav import UAV
 
 
 class ModelBrowser(QWidget):
     """Панель для вибору / додавання моделей у сцену."""
 
-    # 🟩 Сигнал, який передає вибрану модель або None
+    # Сигнал, який передає вибрану модель або None
     selection_changed = pyqtSignal(object)
 
     def __init__(self, scene3d, parent=None):
@@ -15,26 +17,26 @@ class ModelBrowser(QWidget):
         self.scene3d = scene3d
 
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("Список моделей:"))
+        layout.addWidget(QLabel(texts.MODEL_LIST))
         self.list = QListWidget()
         layout.addWidget(self.list)
 
         row1 = QHBoxLayout()
-        self.btn_add_uav = QPushButton("➕ Додати UAV")
-        self.btn_add_plane = QPushButton("➕ Додати перешкоду")
+        self.btn_add_uav = QPushButton(texts.ADD_UAV)
+        self.btn_add_plane = QPushButton(texts.ADD_PLANE)
         row1.addWidget(self.btn_add_uav)
         row1.addWidget(self.btn_add_plane)
 
         row2 = QHBoxLayout()
-        self.btn_add_cylinder = QPushButton("➕ Додати циліндр")
-        self.btn_add_sphere = QPushButton("➕ Додати сферу")
+        self.btn_add_cylinder = QPushButton(texts.ADD_CYLINDER)
+        self.btn_add_sphere = QPushButton(texts.ADD_SPHERE)
         row2.addWidget(self.btn_add_cylinder)
         row2.addWidget(self.btn_add_sphere)
 
         layout.addLayout(row1)
         layout.addLayout(row2)
 
-        self.btn_delete = QPushButton("🗑 Видалити модель")
+        self.btn_delete = QPushButton(texts.DELETE_MODEL)
         self.btn_delete.setEnabled(False)
         self.btn_delete.setStyleSheet("color: gray;")
         layout.addWidget(self.btn_delete)
@@ -52,7 +54,6 @@ class ModelBrowser(QWidget):
         # Ініціалізуємо список на старті
         self.refresh_list()
 
-    # ------------------------------------------------------------------
     def refresh_list(self):
         """Оновити список моделей з поточної сцени."""
         self.list.blockSignals(True)
@@ -73,19 +74,18 @@ class ModelBrowser(QWidget):
                     border: 1px solid #555;
                 }
             """)
-            self.btn_add_uav.setToolTip("UAV вже існує у сцені — не можна створити другий.")
+            self.btn_add_uav.setToolTip(texts.SECOND_UAV_HINT)
         else:
             self.btn_add_uav.setEnabled(True)
             self.btn_add_uav.setStyleSheet("")
-            self.btn_add_uav.setToolTip("Додати безпілотник (UAV) до сцени.")
+            self.btn_add_uav.setToolTip(texts.ADD_UAV_HINT)
 
-    # ------------------------------------------------------------------
     def on_model_selected(self, name):
         """Коли користувач вибрав модель у списку."""
         if not name:
             self.btn_delete.setEnabled(False)
             self.btn_delete.setStyleSheet("color: gray;")
-            # 🟩 Передаємо None, якщо нічого не вибрано
+            # Передаємо None, якщо нічого не вибрано
             self.selection_changed.emit(None)
             return
 
@@ -93,7 +93,7 @@ class ModelBrowser(QWidget):
         for obj in self.scene3d.objects:
             if obj.name == name:
                 self.scene3d.select_model(obj)
-                # 🟩 Еміт сигнал вибраної моделі
+                # Еміт сигнал вибраної моделі
                 self.selection_changed.emit(obj)
                 found = True
                 break
@@ -101,12 +101,11 @@ class ModelBrowser(QWidget):
         if found:
             self.btn_delete.setEnabled(True)
             self.btn_delete.setStyleSheet("color: #ff5555;")
-            self.btn_delete.setToolTip("Видалити вибрану модель із сцени")
+            self.btn_delete.setToolTip(texts.DELETE_MODEL_HINT)
         else:
-            QMessageBox.warning(self, "Помилка", f"Модель '{name}' не знайдена у сцені.")
+            QMessageBox.warning(self, texts.ERROR, texts.MODEL_NOT_FOUND.format(name=name))
             self.selection_changed.emit(None)
 
-    # ------------------------------------------------------------------
     def add_model(self, model_type: str):
         """Додає нову модель до сцени."""
         if model_type == "UAV" and any(isinstance(o, UAV) for o in self.scene3d.objects):
@@ -117,20 +116,19 @@ class ModelBrowser(QWidget):
         if model:
             self.refresh_list()
 
-            # знайти елемент за текстом
+            # Знайти елемент за текстом
             items = self.list.findItems(model.name, Qt.MatchFlag.MatchExactly)
             if items:
                 self.list.setCurrentItem(items[0])
-                # 🟩 Вибрали й емітимо сигнал
+                # Вибрали й емітимо сигнал
                 self.selection_changed.emit(model)
         return model
 
-    # ------------------------------------------------------------------
     def delete_selected_model(self):
         """Видаляє поточно вибрану модель зі сцени."""
         selected_name = self.list.currentItem().text() if self.list.currentItem() else None
         if not selected_name:
-            QMessageBox.warning(self, "Помилка", "Не вибрано жодної моделі.")
+            QMessageBox.warning(self, texts.ERROR, texts.NO_MODEL_SELECTED)
             return
 
         for obj in self.scene3d.objects:
@@ -141,7 +139,7 @@ class ModelBrowser(QWidget):
                 self.scene3d.update()
                 break
 
-        # 🟩 Оновлення списку й сигнал
+        # Оновлення списку й сигнал
         self.refresh_list()
         self.btn_delete.setEnabled(False)
         self.btn_delete.setStyleSheet("color: gray;")

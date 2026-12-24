@@ -43,7 +43,7 @@ def generate_synthetic_dataset(num_samples=10000, danger_ratio=0.3, output_dir=D
         alt1 = np.random.uniform(0, 500)
         alt2 = alt1 + np.random.uniform(-20, 20)
 
-        # Новые признаки
+        # Похідні ознаки
         alt_diff = alt1 - alt2
         heading_diff = (heading1 - heading2 + 180) % 360 - 180
         speed_diff = v1 - v2

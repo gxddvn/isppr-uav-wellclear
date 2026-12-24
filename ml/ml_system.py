@@ -60,7 +60,7 @@ class MLSystem:
         dataset_path = os.path.join(self.dataset_dir, "synthetic_dataset.csv")
         df = pd.read_csv(dataset_path)
         X = df.drop("collision_risk", axis=1).values
-        y = df["collision_risk"].values
+        y = df["collision_risk"].to_numpy()
 
         if X.shape[1] != INPUT_DIM:
             raise ValueError(f"Dataset has {X.shape[1]} features, expected {INPUT_DIM}")

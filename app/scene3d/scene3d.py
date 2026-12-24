@@ -30,6 +30,7 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtOpenGLWidgets import QOpenGLWidget
 from PyQt6.QtWidgets import QInputDialog, QMessageBox
 
+from app import texts
 from core.paths import MAPS_DIR, MODELS_3D_DIR
 from core.risk_model import compute_collaborative_risk, compute_distance, hybrid_decision
 
@@ -109,7 +110,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         try:
             return load_gltf_model(path)
         except FileNotFoundError as e:
-            message = f"Не вдалося завантажити модель «{os.path.basename(os.path.dirname(path))}»: {e}"
+            message = texts.MODEL_LOAD_FAILED.format(name=os.path.basename(os.path.dirname(path)), error=e)
             self.load_errors.append(message)
             self.log_func(f"[Scene3D] ⚠️ {message}")
             return None
@@ -289,7 +290,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
 
     def start_simulation(self):
         if not self.can_start_simulation():
-            QMessageBox.warning(self, "Помилка", "Не всі моделі мають швидкість і висоту!")
+            QMessageBox.warning(self, texts.ERROR, texts.CANNOT_START)
             return
 
         self.apply_model_altitudes()
@@ -300,8 +301,8 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
                 if obj.altitude < min_alt:
                     QMessageBox.warning(
                         self,
-                        "Помилка",
-                        f"Модель {obj.name} знаходиться нижче мінімальної висоти району {min_alt:.1f} м!",
+                        texts.ERROR,
+                        texts.BELOW_MIN_ALTITUDE.format(name=obj.name, altitude=min_alt),
                     )
                     return
 
@@ -348,10 +349,10 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         max_iter = 20
 
         candidate_moves = [
-            {"name": "Підйом", "direction": [0, 1, 0], "base_vector": base_forward.copy()},
-            {"name": "Спуск", "direction": [0, -1, 0], "base_vector": base_forward.copy()},
-            {"name": "Вліво", "direction": [-1, 0, 0], "base_vector": base_forward.copy()},
-            {"name": "Вправо", "direction": [1, 0, 0], "base_vector": base_forward.copy()},
+            {"name": texts.CLIMB, "direction": [0, 1, 0], "base_vector": base_forward.copy()},
+            {"name": texts.DESCEND, "direction": [0, -1, 0], "base_vector": base_forward.copy()},
+            {"name": texts.LEFT, "direction": [-1, 0, 0], "base_vector": base_forward.copy()},
+            {"name": texts.RIGHT, "direction": [1, 0, 0], "base_vector": base_forward.copy()},
         ]
 
         evaluated = []
@@ -359,7 +360,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         for move in candidate_moves:
             temp_uav = copy.deepcopy(uav)
             step = 1.0
-            for i in range(max_iter):
+            for _ in range(max_iter):
                 temp_uav.altitude += move["direction"][1] * step
                 temp_uav.move_vector = [b + move["direction"][0] * step for b in move["base_vector"]]
                 temp_uav.move_vector = _normalize(temp_uav.move_vector)
@@ -410,14 +411,14 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         side_mag = 0.8
 
         candidate_moves = [
-            {"name": "Підйом", "altitude": uav.altitude + 5, "move_vector": base_forward.copy()},
+            {"name": texts.CLIMB, "altitude": uav.altitude + 5, "move_vector": base_forward.copy()},
             {
-                "name": "Спуск",
+                "name": texts.DESCEND,
                 "altitude": max(self.get_local_min_altitude_for(uav), uav.altitude - 5),
                 "move_vector": base_forward.copy(),
             },
-            {"name": "Вліво", "altitude": uav.altitude, "move_vector": [-side_mag, 0, 1]},
-            {"name": "Вправо", "altitude": uav.altitude, "move_vector": [side_mag, 0, 1]},
+            {"name": texts.LEFT, "altitude": uav.altitude, "move_vector": [-side_mag, 0, 1]},
+            {"name": texts.RIGHT, "altitude": uav.altitude, "move_vector": [side_mag, 0, 1]},
         ]
         for move in candidate_moves:
             move["move_vector"] = _normalize(move["move_vector"])
@@ -456,7 +457,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
 
             total_risk = 0.0
             total_vert_penalty = 0.0
-            for j, obs in enumerate(obstacles):
+            for obs in obstacles:
                 proj_pos = [temp_uav.position[0] + dx, temp_uav.position[1], temp_uav.position[2] + dz]
                 hor_dist = compute_distance([proj_pos[0], 0, proj_pos[2]], [obs.position[0], 0, obs.position[2]])
                 new_vert = temp_uav.altitude - obs.altitude
@@ -488,7 +489,8 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
 
             payoff_matrix[i, :] = total_risk
             self.log_func(
-                f"[DEBUG] Eval Move '{move['name']}' -> alt={move['altitude']}, total_risk={total_risk:.3f}, vert_penalty={total_vert_penalty:.3f}"
+                f"[DEBUG] Eval Move '{move['name']}' -> alt={move['altitude']}, "
+                f"total_risk={total_risk:.3f}, vert_penalty={total_vert_penalty:.3f}"
             )
 
         if len(eval_moves) == 0:
@@ -505,7 +507,8 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         uav.move_vector = _normalize(chosen_move["move_vector"])
         uav._maneuver_hold_ticks = int(1.0 / (self.timer.interval() / 1000.0))
         self.log_func(
-            f"[MANEUVER] Selected '{chosen_move['name']}' alt_target={uav.target_altitude}, vec={uav.move_vector}, strategy={strategy if 'strategy' in locals() else 'N/A'}"
+            f"[MANEUVER] Selected '{chosen_move['name']}' alt_target={uav.target_altitude}, "
+            f"vec={uav.move_vector}, strategy={strategy if 'strategy' in locals() else 'N/A'}"
         )
 
     def update_simulation_step(self):
@@ -548,9 +551,11 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
 
             evaluated = self.handle_warning_zone(uav, obstacles)
 
-            options = [f"{m['name']} (ризик {int(m['risk'] * 100)}%)" for m in evaluated]
+            options = [texts.MANEUVER_OPTION.format(name=m["name"], percent=int(m["risk"] * 100)) for m in evaluated]
 
-            choice, ok = QInputDialog.getItem(self, "Жовта зона", "Оберіть маневр:", options, 0, False)
+            choice, ok = QInputDialog.getItem(
+                self, texts.WARNING_ZONE_TITLE, texts.WARNING_ZONE_QUESTION, options, 0, False
+            )
 
             if ok:
                 idx = options.index(choice)
@@ -621,8 +626,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
 
     def get_local_min_altitude_for(self, obj: BaseModel3D):
         """
-        Возвращает минимальную высоту района под объектом.
-        Добавляет небольшой запас min_altitude_margin.
+        Мінімальна висота району під об'єктом разом із запасом min_altitude_margin.
         """
         district_min = self.kyiv_map.get_min_altitude(obj.position[0], obj.position[2])
         return district_min + self.min_altitude_margin

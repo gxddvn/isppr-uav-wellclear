@@ -6,6 +6,7 @@
 """
 
 import copy
+import itertools
 import math
 
 import pytest
@@ -127,7 +128,7 @@ def test_yellow_zone_always_means_a_yellow_alarm(distance):
 @known_bug("UW-FIX-030")
 def test_risk_grows_smoothly_as_the_plane_gets_closer():
     risks = [World([uav(), plane(z=distance)]).risk() for distance in range(95, 24, -1)]
-    assert max(b - a for a, b in zip(risks, risks[1:])) < 0.05
+    assert max(b - a for a, b in itertools.pairwise(risks)) < 0.05
 
 
 # --- карта й одиниці ---
@@ -153,10 +154,10 @@ def inner_point(world, polygon):
     z = sum(p[1] for p in polygon) / len(polygon)
     crossings = sorted(
         x1 + (z - z1) * (x2 - x1) / (z2 - z1)
-        for (x1, z1), (x2, z2) in zip(polygon, polygon[1:] + polygon[:1])
+        for (x1, z1), (x2, z2) in zip(polygon, polygon[1:] + polygon[:1], strict=True)
         if (z1 > z) != (z2 > z)
     )
-    left, right = max(zip(crossings[::2], crossings[1::2]), key=lambda pair: pair[1] - pair[0])
+    left, right = max(zip(crossings[::2], crossings[1::2], strict=True), key=lambda pair: pair[1] - pair[0])
     x = (left + right) / 2
     assert world.contains(polygon, x, z)
     return x, z
@@ -211,6 +212,6 @@ def test_saved_scene_opens_with_its_tower_and_sphere():
 def test_broken_file_leaves_the_scene_alone():
     world = World([uav()])
     before = copy.deepcopy(world.save())
-    with pytest.raises(Exception):
+    with pytest.raises(KeyError):
         world.load([{"type": "UAV", "id": "без координат"}])
     assert world.save() == before

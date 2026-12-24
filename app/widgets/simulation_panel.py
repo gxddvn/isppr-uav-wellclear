@@ -1,6 +1,8 @@
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QLabel, QPushButton, QSlider, QVBoxLayout, QWidget
 
+from app import texts
+
 
 class SimulationPanel(QWidget):
     start_clicked = pyqtSignal()
@@ -11,16 +13,16 @@ class SimulationPanel(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("Керування симуляцією"))
+        layout.addWidget(QLabel(texts.SIMULATION))
 
-        self.btn_start = QPushButton("▶ Старт")
-        self.btn_pause = QPushButton("⏸ Пауза")
-        self.btn_stop = QPushButton("⏹ Стоп")
+        self.btn_start = QPushButton(texts.START)
+        self.btn_pause = QPushButton(texts.PAUSE)
+        self.btn_stop = QPushButton(texts.STOP)
         layout.addWidget(self.btn_start)
         layout.addWidget(self.btn_pause)
         layout.addWidget(self.btn_stop)
 
-        layout.addWidget(QLabel("Швидкість симуляції"))
+        layout.addWidget(QLabel(texts.SIMULATION_SPEED))
         self.speed_slider = QSlider(Qt.Orientation.Horizontal)
         self.speed_slider.setRange(1, 10)
         self.speed_slider.setValue(5)

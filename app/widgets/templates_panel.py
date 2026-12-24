@@ -4,6 +4,7 @@ from datetime import datetime
 
 from PyQt6.QtWidgets import QFileDialog, QLabel, QListWidget, QMessageBox, QPushButton, QVBoxLayout, QWidget
 
+from app import texts
 from core.paths import TEMPLATES_DIR
 
 
@@ -20,14 +21,14 @@ class TemplatesPanel(QWidget):
 
         # --- UI ---
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("Шаблони симуляцій"))
+        layout.addWidget(QLabel(texts.TEMPLATES))
 
         self.list = QListWidget()
         layout.addWidget(self.list)
 
-        self.btn_load = QPushButton("Завантажити шаблон")
-        self.btn_save = QPushButton("Зберегти шаблон")
-        self.btn_refresh = QPushButton("🔄 Оновити список")
+        self.btn_load = QPushButton(texts.LOAD_TEMPLATE)
+        self.btn_save = QPushButton(texts.SAVE_TEMPLATE)
+        self.btn_refresh = QPushButton(texts.REFRESH_TEMPLATES)
         layout.addWidget(self.btn_save)
         layout.addWidget(self.btn_load)
         layout.addWidget(self.btn_refresh)
@@ -52,7 +53,7 @@ class TemplatesPanel(QWidget):
 
         files = [f for f in os.listdir(self.templates_dir) if f.endswith(".json")]
         if not files:
-            self.list.addItem("— Немає збережених шаблонів —")
+            self.list.addItem(texts.NO_TEMPLATES)
             self.list.setEnabled(False)
         else:
             self.list.setEnabled(True)
@@ -66,7 +67,7 @@ class TemplatesPanel(QWidget):
     def save_template(self):
         # 🔸 Пропонуємо користувачу вибрати шлях, але дефолтно відкриваємо templates/
         path, _ = QFileDialog.getSaveFileName(
-            self, "Зберегти шаблон", os.path.join(self.templates_dir, "New_Template.json"), "Template Files (*.json)"
+            self, texts.SAVE_TEMPLATE, os.path.join(self.templates_dir, "New_Template.json"), texts.TEMPLATE_FILTER
         )
         if not path:
             return
@@ -77,16 +78,16 @@ class TemplatesPanel(QWidget):
         try:
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(template, f, indent=4, ensure_ascii=False)
-            QMessageBox.information(self, "Успішно", f"Шаблон збережено у:\n{path}")
+            QMessageBox.information(self, texts.SUCCESS, texts.TEMPLATE_SAVED.format(path=path))
             self.refresh_list()
         except Exception as e:
-            QMessageBox.critical(self, "Помилка", f"Не вдалося зберегти шаблон:\n{e}")
+            QMessageBox.critical(self, texts.ERROR, texts.TEMPLATE_SAVE_FAILED.format(error=e))
 
     # ---------------------------------------------------------
     # 📂 Завантаження шаблону через діалог (вибір вручну)
     # ---------------------------------------------------------
     def load_template_dialog(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Завантажити шаблон", self.templates_dir, "Template Files (*.json)")
+        path, _ = QFileDialog.getOpenFileName(self, texts.LOAD_TEMPLATE, self.templates_dir, texts.TEMPLATE_FILTER)
         if not path:
             return
         self._load_template_from_path(path)
@@ -98,7 +99,7 @@ class TemplatesPanel(QWidget):
         filename = item.text()
         path = os.path.join(self.templates_dir, filename)
         if not os.path.exists(path):
-            QMessageBox.warning(self, "Помилка", "Файл шаблону не знайдено!")
+            QMessageBox.warning(self, texts.ERROR, texts.TEMPLATE_FILE_MISSING)
             return
         self._load_template_from_path(path)
 
@@ -111,7 +112,7 @@ class TemplatesPanel(QWidget):
                 template = json.load(f)
 
             self.scene3d.load_objects_from_template(template["objects"])
-            QMessageBox.information(self, "Готово", f"Шаблон '{template['name']}' завантажено!")
+            QMessageBox.information(self, texts.DONE, texts.TEMPLATE_LOADED.format(name=template["name"]))
             print(f"[TemplatesPanel] ✅ Завантажено шаблон: {path}")
         except Exception as e:
-            QMessageBox.critical(self, "Помилка", f"Не вдалося завантажити шаблон:\n{e}")
+            QMessageBox.critical(self, texts.ERROR, texts.TEMPLATE_LOAD_FAILED.format(error=e))

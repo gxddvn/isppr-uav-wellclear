@@ -2,13 +2,15 @@ import os
 
 import trimesh
 
+from app import texts
+
 
 def load_gltf_model(path: str, scale_target=50.0):
     """
     Завантажує модель .gltf або .glb, центрує її в (0,0,0) і масштабує.
     """
     if not os.path.exists(path):
-        raise FileNotFoundError(f"Модель не знайдено: {path}")
+        raise FileNotFoundError(texts.MODEL_FILE_MISSING.format(path=path))
 
     mesh = trimesh.load(path)
     if isinstance(mesh, trimesh.Scene):

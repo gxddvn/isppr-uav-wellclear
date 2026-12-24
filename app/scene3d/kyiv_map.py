@@ -89,7 +89,7 @@ class KyivMapLayer:
         ]
 
     # ---------------------------
-    # TEXTURE
+    # ТЕКСТУРА
     # ---------------------------
     def load_texture_qt(self):
         try:
@@ -109,7 +109,7 @@ class KyivMapLayer:
             print("[KyivMap] ❌ Texture load failed:", e)
 
     # ---------------------------
-    # GEOJSON
+    # РАЙОНИ (GEOJSON)
     # ---------------------------
     def _load_geojson(self):
         try:
@@ -140,7 +140,7 @@ class KyivMapLayer:
             print("[KyivMap] ❌ Failed to load GeoJSON:", e)
 
     # ---------------------------
-    # COORDS CONVERSION
+    # ПЕРЕВЕДЕННЯ КООРДИНАТ
     # ---------------------------
     def _convert_polygon(self, poly):
         out = []
@@ -154,7 +154,7 @@ class KyivMapLayer:
         return out
 
     # ---------------------------
-    # DRAW MAP (texture + borders)
+    # КАРТА: ТЕКСТУРА Й МЕЖІ
     # ---------------------------
     def draw(self):
         if not self.texture:
@@ -198,21 +198,21 @@ class KyivMapLayer:
         glEnable(GL_LIGHTING)
 
     # ---------------------------
-    # TESSELLATION (GLU) helpers
+    # ТЕСЕЛЯЦІЯ (GLU)
     # ---------------------------
     def _glu_tess_begin(self, mode):
-        # mode will be GL_TRIANGLES or similar
+        # mode — GL_TRIANGLES або подібний
         glBegin(mode)
 
     def _glu_tess_end(self):
         glEnd()
 
     def _glu_tess_vertex(self, vertex_data):
-        # vertex_data is the same object we passed to gluTessVertex (a tuple)
+        # vertex_data — той самий кортеж, який передали в gluTessVertex
         glVertex3f(vertex_data[0], vertex_data[1], vertex_data[2])
 
     def _glu_tess_combine(self, coords, vertex_data, weight):
-        # coords is a tuple of 3 floats; just return it as a new vertex
+        # coords — три числа, повертаємо їх як нову вершину
         return (coords[0], coords[1], coords[2])
 
     def tessellate_polygon(self, poly, y):
@@ -221,23 +221,19 @@ class KyivMapLayer:
         poly: list of (x,z)
         y: height (float)
         """
-        # Create tessellator
         tess = gluNewTess()
 
-        # Register callbacks
         gluTessCallback(tess, GLU_TESS_BEGIN, self._glu_tess_begin)
         gluTessCallback(tess, GLU_TESS_END, self._glu_tess_end)
         gluTessCallback(tess, GLU_TESS_VERTEX, self._glu_tess_vertex)
         gluTessCallback(tess, GLU_TESS_COMBINE, self._glu_tess_combine)
-        # Optional: error callback
-        # gluTessCallback(tess, GLU_TESS_ERROR, lambda err: print("Tess error:", err))
 
         gluTessBeginPolygon(tess, None)
         gluTessBeginContour(tess)
 
         for x, z in poly:
             v = (x, y, z)
-            # Note: PyOpenGL will pass this tuple back to vertex callback
+            # PyOpenGL поверне цей кортеж у _glu_tess_vertex
             gluTessVertex(tess, v, v)
 
         gluTessEndContour(tess)
@@ -246,20 +242,20 @@ class KyivMapLayer:
         gluDeleteTess(tess)
 
     # ---------------------------
-    # EXTRUDE & DRAW (used inside display list build)
+    # ПРИЗМА РАЙОНУ (для списків OpenGL)
     # ---------------------------
     def _draw_extruded_polygon_immediate(self, poly, height):
         """
         Малює екструдований полігон у immediate mode.
         Використовується при побудові display list.
         """
-        # Top (tessellated)
+        # Верх
         self.tessellate_polygon(poly, height)
 
-        # Bottom (tessellated)
+        # Низ
         self.tessellate_polygon(poly, 0.0)
 
-        # Walls
+        # Стіни
         glBegin(GL_QUADS)
         n = len(poly)
         for i in range(n):
@@ -273,7 +269,7 @@ class KyivMapLayer:
         glEnd()
 
     # ---------------------------
-    # DISPLAY LISTS (building, invalidation)
+    # СПИСКИ OPENGL
     # ---------------------------
     def invalidate_display_lists(self):
         """Позначити, що DL не валідні та потрібно пересоздати."""
@@ -323,7 +319,7 @@ class KyivMapLayer:
         self.dl_valid = True
 
     # ---------------------------
-    # DRAW ALTITUDE BOXES (CALLLISTS)
+    # МАЛЮВАННЯ ПРИЗМ
     # ---------------------------
     def draw_min_altitude_boxes(self):
         """
@@ -346,13 +342,13 @@ class KyivMapLayer:
         glEnable(GL_LIGHTING)
 
     # ---------------------------
-    # HELPERS
+    # ДОПОМІЖНЕ
     # ---------------------------
     def mirror_polygon_x(self, poly, center_x=0.0):
         return [(2 * center_x - x, z) for x, z in poly]
 
     # ---------------------------
-    # ALTITUDE MANAGEMENT (invalidate DL on change)
+    # МІНІМАЛЬНІ ВИСОТИ
     # ---------------------------
     def set_min_altitude_for_district_by_name(self, name: str, min_alt: float):
         for d in self.districts:
@@ -387,7 +383,7 @@ class KyivMapLayer:
             return False
 
     # ---------------------------
-    # POINT-IN-POLYGON
+    # ПОШУК РАЙОНУ
     # ---------------------------
     def point_in_polygon(self, x, z, poly):
         inside = False
@@ -410,7 +406,7 @@ class KyivMapLayer:
         return None
 
     # ---------------------------
-    # CLEANUP
+    # ЗВІЛЬНЕННЯ
     # ---------------------------
     def __del__(self):
         try:
