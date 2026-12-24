@@ -1,3 +1,4 @@
+import logging
 import os
 
 import joblib
@@ -9,40 +10,35 @@ from core.data_generator import generate_synthetic_dataset
 from core.paths import DATASET_DIR, ML_MODELS_DIR, MODEL_SCALER_PATH, MODEL_WEIGHTS_PATH
 from ml.models import CollisionModel
 
+logger = logging.getLogger(__name__)
+
 INPUT_DIM = 10
 
 
 class MLSystem:
-    def __init__(self, dataset_dir=DATASET_DIR, model_dir=ML_MODELS_DIR, log_func=print):
+    def __init__(self, dataset_dir=DATASET_DIR, model_dir=ML_MODELS_DIR):
         self.dataset_dir = dataset_dir
         self.model_dir = model_dir
         self.model_path = os.path.join(self.model_dir, MODEL_WEIGHTS_PATH.name)
         self.scaler_path = os.path.join(self.model_dir, MODEL_SCALER_PATH.name)
-        self.log = log_func
         self.model = None
         self.scaler = None
 
-        self.log("🧠 Initializing ML System (PyTorch)...")
+        logger.info("Готую нейромережу")
         self.setup()
 
     def setup(self):
         dataset_file = os.path.join(self.dataset_dir, "synthetic_dataset.csv")
         if not os.path.exists(dataset_file):
-            self.log("📊 Dataset not found, generating synthetic dataset...")
+            logger.info("Набору даних немає, генерую новий")
             generate_synthetic_dataset(num_samples=5000, output_dir=self.dataset_dir)
-            self.log("✅ Dataset generated")
-        else:
-            self.log("✅ Dataset found")
 
         if not os.path.exists(self.model_path):
-            self.log("🤖 Model not found, starting training...")
+            logger.info("Ваг немає, починаю навчання")
             self.train_and_save()
-            self.log("✅ Training complete")
-        else:
-            self.log("✅ Pre-trained model found")
 
         self.model, self.scaler = self.load_model_and_scaler()
-        self.log("✅ ML System ready")
+        logger.info("Нейромережа готова")
 
     def load_model_and_scaler(self):
         if not os.path.exists(self.model_path):
@@ -83,7 +79,7 @@ class MLSystem:
             loss.backward()
             optimizer.step()
             if (epoch + 1) % 10 == 0:
-                self.log(f"Epoch {epoch + 1}/50, Loss: {loss.item():.4f}")
+                logger.info("Епоха %d/50, похибка %.4f", epoch + 1, loss.item())
 
         torch.save(model.state_dict(), self.model_path)
         self.model = model

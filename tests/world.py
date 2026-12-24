@@ -7,6 +7,7 @@
 
 import copy
 import json
+import logging
 import math
 import re
 from unittest import mock
@@ -20,6 +21,17 @@ MANEUVERS = ("Підйом", "Спуск", "Вліво", "Вправо")
 ML_RISK = 0.04  # так мережа відповідає на швидкостях зі сцени, тому тестам PyTorch не потрібен
 
 _app = QApplication.instance() or QApplication([])
+
+
+def _program_log():
+    """Список, куди потрапляє кожен рядок логу сцени."""
+    lines = []
+    handler = logging.Handler()
+    handler.emit = lambda record: lines.append(record.getMessage())
+    logger = logging.getLogger(scene_module.__name__)
+    logger.setLevel(logging.DEBUG)
+    logger.handlers = [handler]
+    return lines
 
 
 class FixedModel:
@@ -66,9 +78,9 @@ def template(name):
 class World:
     def __init__(self, objects, ml_risk=ML_RISK, min_altitude=0.0, sim_speed=1.0):
         self.model = FixedModel(ml_risk)
-        self.log = []
+        self.log = _program_log()
         with mock.patch.object(scene_module, "load_gltf_model", lambda path: None):
-            self.scene = scene_module.Scene3D(ml_system=self.model, log_func=self.log.append)
+            self.scene = scene_module.Scene3D(ml_system=self.model)
         self.scene.sim_speed = sim_speed
         for district in self.scene.kyiv_map.districts:
             district["min_altitude"] = float(min_altitude)
@@ -112,10 +124,9 @@ class World:
     def danger_decision(self):
         """Маневр, який у червоній зоні обирає програма, і оцінки варіантів."""
         start = len(self.log)
-        self.scene.timer.setInterval(50)
         self.scene.handle_danger_zone(self.uav, self._threats())
         lines = self.log[start:]
-        scores = [re.search(r"Eval Move '(.+?)'.*total_risk=(-?[\d.]+)", line) for line in lines]
+        scores = [re.search(r"Оцінка «(.+?)».*ризик (-?[\d.]+)", line) for line in lines]
         return {
             "choice": self._chosen(lines)[-1],
             "scores": {m.group(1): float(m.group(2)) for m in scores if m},
@@ -124,7 +135,7 @@ class World:
 
     @staticmethod
     def _chosen(lines):
-        return [m.group(1) for m in (re.search(r"Selected '(.+?)'", line) for line in lines) if m]
+        return [m.group(1) for m in (re.search(r"Маневр «(.+?)»", line) for line in lines) if m]
 
     # --- політ ---
     def start(self):

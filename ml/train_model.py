@@ -1,3 +1,5 @@
+import logging
+
 import joblib
 import pandas as pd
 import torch
@@ -5,6 +7,8 @@ from sklearn.preprocessing import StandardScaler
 
 from core.paths import DATASET_PATH, ML_MODELS_DIR, MODEL_SCALER_PATH, MODEL_WEIGHTS_PATH
 from ml.models import CollisionModel
+
+logger = logging.getLogger(__name__)
 
 
 def load_data():
@@ -20,7 +24,7 @@ def train_and_save():
     scaler = StandardScaler()
     X_scaled = scaler.fit_transform(X)
     joblib.dump(scaler, MODEL_SCALER_PATH)
-    print("✅ Scaler saved")
+    logger.info("Нормалізатор збережено")
 
     X_tensor = torch.tensor(X_scaled, dtype=torch.float32)
     y_tensor = torch.tensor(y.reshape(-1, 1), dtype=torch.float32)
@@ -36,11 +40,12 @@ def train_and_save():
         loss.backward()
         optimizer.step()
         if (epoch + 1) % 5 == 0:
-            print(f"Epoch {epoch + 1}/15, Loss: {loss.item():.4f}")
+            logger.info("Епоха %d/15, похибка %.4f", epoch + 1, loss.item())
 
     torch.save(model.state_dict(), MODEL_WEIGHTS_PATH)
-    print(f"✅ Model weights saved to {MODEL_WEIGHTS_PATH}")
+    logger.info("Ваги збережено: %s", MODEL_WEIGHTS_PATH)
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     train_and_save()

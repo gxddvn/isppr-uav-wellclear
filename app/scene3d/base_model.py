@@ -1,5 +1,7 @@
 from OpenGL.GL import glCallList, glPopMatrix, glPushMatrix, glRotatef, glScalef, glTranslatef
 
+from core import config
+
 from .draw_utils import draw_axis_gizmo, draw_outline, draw_trajectory
 
 
@@ -11,7 +13,7 @@ class BaseModel3D:
         position=(0.0, 0.0, 0.0),
         rotation=(0, 0, 0),
         speed=0.0,
-        altitude=50.0,
+        altitude=config.DEFAULT_ALTITUDE,
         scale=1.0,
         move_vector=(0, 0, 1),
     ):

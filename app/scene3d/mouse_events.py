@@ -1,6 +1,8 @@
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QMouseEvent, QWheelEvent
 
+from core import config
+
 
 class SceneMouseHandler:
     """
@@ -49,7 +51,7 @@ class SceneMouseHandler:
             dx = mx - self.drag_start_pos[0]
             dz = my - self.drag_start_pos[1]  # використовуємо Y миші як вісь Z
 
-            factor = 0.5  # масштаб перетворення пікселів у координати сцени
+            factor = config.DRAG_UNITS_PER_PIXEL
 
             new_pos = list(self.start_model_pos)
             new_pos[0] = self.start_model_pos[0] - dx * factor
@@ -64,7 +66,7 @@ class SceneMouseHandler:
         # === Обертання моделі через Shift+ЛКМ ===
         if getattr(self, "is_rotating_model", False) and self.selected:
             dx = cur.x() - self.last_mouse_pos.x()
-            yaw_delta = dx * 0.5 * getattr(self, "rotate_sensitivity", 1.0)
+            yaw_delta = dx * config.ROTATE_DEG_PER_PIXEL
             self.selected.rotation[1] += yaw_delta  # змінюємо yaw (кут навколо Y)
             self.update()
             self.last_mouse_pos = cur
@@ -74,9 +76,9 @@ class SceneMouseHandler:
         if getattr(self, "is_rotating_camera", False):
             dx = cur.x() - self.last_mouse_pos.x()
             dy = cur.y() - self.last_mouse_pos.y()
-            self.camera_yaw += dx * 0.5 * getattr(self, "rotate_sensitivity", 1.0)
-            self.camera_pitch -= dy * 0.5 * getattr(self, "rotate_sensitivity", 1.0)
-            self.camera_pitch = max(-89, min(89, self.camera_pitch))
+            self.camera_yaw += dx * config.ROTATE_DEG_PER_PIXEL
+            self.camera_pitch -= dy * config.ROTATE_DEG_PER_PIXEL
+            self.camera_pitch = max(-config.CAMERA_PITCH_MAX, min(config.CAMERA_PITCH_MAX, self.camera_pitch))
             self.update()
             self.last_mouse_pos = cur
 
@@ -98,10 +100,10 @@ class SceneMouseHandler:
     # -------------------------------------------------------------------------
     def wheelEvent(self, event: QWheelEvent):
         delta = event.angleDelta().y() / 120
-        zoom_factor = 0.9 if delta > 0 else 1.1
+        zoom_factor = config.ZOOM_IN if delta > 0 else config.ZOOM_OUT
 
         # Масштабування камери
-        self.camera_distance *= zoom_factor ** getattr(self, "pan_sensitivity", 1.0)
-        self.camera_distance = max(20.0, min(5000.0, self.camera_distance))
-        print(f"[Zoom] camera_distance = {self.camera_distance:.2f}")
+        self.camera_distance *= zoom_factor
+        nearest, farthest = config.CAMERA_DISTANCE_RANGE
+        self.camera_distance = min(max(self.camera_distance, nearest), farthest)
         self.update()

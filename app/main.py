@@ -1,3 +1,4 @@
+import logging
 import os
 import sys
 
@@ -20,6 +21,8 @@ from PyQt6.QtWidgets import (
 )
 
 from app import texts
+from app.logs import ConsoleHandler
+from app.logs import configure as configure_logging
 from app.scene3d.scene3d import Scene3D
 from app.widgets.console_panel import ConsolePanel
 from app.widgets.district_heights_panel import DistrictHeightsPanel
@@ -29,6 +32,8 @@ from app.widgets.simulation_panel import SimulationPanel
 from app.widgets.templates_panel import TemplatesPanel
 from core.paths import STYLE_PATH
 from ml.ml_system import MLSystem
+
+logger = logging.getLogger("app.main")  # не __name__: під час запуску це «__main__»
 
 
 class MainWindow(QMainWindow):
@@ -50,10 +55,13 @@ class MainWindow(QMainWindow):
 
         self.console = ConsolePanel()
         main_layout.addWidget(self.console, stretch=2)
+        log_handler = ConsoleHandler(self.console.log)
+        log_handler.attach()
+        self.console.destroyed.connect(lambda: log_handler.detach())
 
-        self.ml_system = ml_system or MLSystem(log_func=self.console.log)
+        self.ml_system = ml_system or MLSystem()
 
-        self.scene3d = Scene3D(self, ml_system=self.ml_system, log_func=self.console.log)
+        self.scene3d = Scene3D(self, ml_system=self.ml_system)
         splitter.addWidget(self.scene3d)
 
         left_tabs = QTabWidget()
@@ -102,7 +110,7 @@ class MainWindow(QMainWindow):
 
     def on_speed_changed(self, speed_factor: float):
         self.scene3d.sim_speed = speed_factor
-        self.console.log(f"[Simulation] 🔧 Швидкість ×{speed_factor:.1f}")
+        logger.info("Швидкість ×%.1f", speed_factor)
 
     def on_model_updated(self, model):
         model.position[1] = model.altitude
@@ -151,19 +159,19 @@ class MainWindow(QMainWindow):
             if hasattr(self.model_browser, "refresh_list"):
                 self.model_browser.refresh_list()
 
-            self.console.log("[Файл] Створено новий порожній проєкт")
+            logger.info("Створено новий порожній проєкт")
             self.status_bar.showMessage(texts.STATUS_NEW_PROJECT)
 
     def open_project(self):
         path, _ = QFileDialog.getOpenFileName(self, texts.OPEN_PROJECT_TITLE, "", texts.JSON_OR_ANY_FILTER)
         if path:
-            self.console.log(f"[Файл] Відкрито файл: {path}")
+            logger.info("Відкрито файл: %s", path)
             self.status_bar.showMessage(texts.STATUS_OPENED.format(path=path))
 
     def save_project(self):
         path, _ = QFileDialog.getSaveFileName(self, texts.SAVE_PROJECT_TITLE, "", texts.JSON_FILTER)
         if path:
-            self.console.log(f"[Файл] Збережено проєкт: {path}")
+            logger.info("Збережено проєкт: %s", path)
             self.status_bar.showMessage(texts.STATUS_SAVED)
 
     def toggle_console(self, visible: bool):
@@ -175,6 +183,7 @@ class MainWindow(QMainWindow):
 
 
 if __name__ == "__main__":
+    configure_logging()
     ml_system = MLSystem()
 
     app = QApplication(sys.argv)

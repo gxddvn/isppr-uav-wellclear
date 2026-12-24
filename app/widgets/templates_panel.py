@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 from datetime import datetime
 
@@ -6,6 +7,8 @@ from PyQt6.QtWidgets import QFileDialog, QLabel, QListWidget, QMessageBox, QPush
 
 from app import texts
 from core.paths import TEMPLATES_DIR
+
+logger = logging.getLogger(__name__)
 
 
 class TemplatesPanel(QWidget):
@@ -59,7 +62,7 @@ class TemplatesPanel(QWidget):
             self.list.setEnabled(True)
             for f in sorted(files):
                 self.list.addItem(f)
-        print(f"[TemplatesPanel] 🔄 Оновлено список шаблонів ({len(files)} знайдено)")
+        logger.debug("Шаблонів у теці: %d", len(files))
 
     # ---------------------------------------------------------
     # 💾 Збереження шаблону
@@ -113,6 +116,6 @@ class TemplatesPanel(QWidget):
 
             self.scene3d.load_objects_from_template(template["objects"])
             QMessageBox.information(self, texts.DONE, texts.TEMPLATE_LOADED.format(name=template["name"]))
-            print(f"[TemplatesPanel] ✅ Завантажено шаблон: {path}")
+            logger.info("Відкрито шаблон %s", path)
         except Exception as e:
             QMessageBox.critical(self, texts.ERROR, texts.TEMPLATE_LOAD_FAILED.format(error=e))

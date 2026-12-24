@@ -8,7 +8,7 @@ from ml.ml_system import MLSystem  # noqa: E402
 
 @pytest.fixture(scope="module")
 def system():
-    return MLSystem(log_func=lambda message: None)
+    return MLSystem()
 
 
 @pytest.mark.parametrize(

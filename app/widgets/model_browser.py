@@ -1,9 +1,13 @@
+import logging
+
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QVBoxLayout, QWidget
 
 from app import texts
 
 from ..scene3d.uav import UAV
+
+logger = logging.getLogger(__name__)
 
 
 class ModelBrowser(QWidget):
@@ -109,7 +113,7 @@ class ModelBrowser(QWidget):
     def add_model(self, model_type: str):
         """Додає нову модель до сцени."""
         if model_type == "UAV" and any(isinstance(o, UAV) for o in self.scene3d.objects):
-            print("[Scene3D] ⚠️ Неможливо створити другий UAV — уже існує.")
+            logger.warning("Другий БПЛА додати не можна: один уже є")
             return None
 
         model = self.scene3d.add_model(model_type)

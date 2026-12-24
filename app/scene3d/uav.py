@@ -1,5 +1,7 @@
 from OpenGL.GL import glCallList, glPopMatrix, glPushMatrix, glRotatef, glScalef, glTranslatef
 
+from core import config
+
 from .base_model import BaseModel3D
 from .draw_utils import draw_axis_gizmo, draw_outline, draw_ring
 
@@ -13,15 +15,11 @@ class UAV(BaseModel3D):
         rotation=(0, 0, 0),
         speed=0.0,
         altitude=0.0,
-        scale=0.2,
+        scale=config.AIRCRAFT_SCALE,
         move_vector=(0, 0, 1),
     ):
         super().__init__(name, mesh, position, rotation, speed, altitude, scale, move_vector)
-        self.safe_zones = {
-            "red": 150,
-            "yellow": 450,
-            "green": 1450,
-        }
+        self.safe_zones = dict(config.ZONE_RADIUS)
 
     def draw(self, selected=False):
         glPushMatrix()

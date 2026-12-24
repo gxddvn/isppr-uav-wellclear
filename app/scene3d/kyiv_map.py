@@ -1,4 +1,5 @@
 import json
+import logging
 
 from OpenGL.GL import (
     GL_BLEND,
@@ -42,6 +43,10 @@ from OpenGL.GLU import (
 from PyQt6.QtGui import QImage
 from PyQt6.QtOpenGL import QOpenGLTexture
 
+from core import config
+
+logger = logging.getLogger(__name__)
+
 
 def load_map_bounds(path: str):
     """Межі карти (захід, південь, схід, північ), записані генератором поруч із картинкою."""
@@ -65,7 +70,7 @@ class KyivMapLayer:
 
         self.west, self.south, self.east, self.north = bounds
 
-        self.scale = 1000.0
+        self.scale = config.MAP_HALF_SIZE
 
         self.texture = None
         self.districts = []
@@ -95,7 +100,7 @@ class KyivMapLayer:
         try:
             img = QImage(self.texture_path).mirrored(True, True)
             if img.isNull():
-                print("[KyivMap] ❌ QImage failed to load texture")
+                logger.error("Карту не прочитано: %s", self.texture_path)
                 return
 
             self.texture = QOpenGLTexture(QOpenGLTexture.Target.Target2D)
@@ -104,9 +109,9 @@ class KyivMapLayer:
             self.texture.setMagnificationFilter(QOpenGLTexture.Filter.Linear)
             self.texture.setWrapMode(QOpenGLTexture.WrapMode.ClampToEdge)
 
-            print("[KyivMap] ✔ Texture loaded via QOpenGLTexture")
+            logger.info("Карту завантажено")
         except Exception as e:
-            print("[KyivMap] ❌ Texture load failed:", e)
+            logger.error("Карту не завантажено: %s", e)
 
     # ---------------------------
     # РАЙОНИ (GEOJSON)
@@ -135,9 +140,9 @@ class KyivMapLayer:
                 self.districts.append({"name": name, "min_altitude": float(min_alt), "polygons": polys})
 
             self.invalidate_display_lists()
-            print("[KyivMap] ✔ GeoJSON loaded:", len(self.districts), "districts")
+            logger.info("Районів завантажено: %d", len(self.districts))
         except Exception as e:
-            print("[KyivMap] ❌ Failed to load GeoJSON:", e)
+            logger.error("Райони не завантажено: %s", e)
 
     # ---------------------------
     # ПЕРЕВЕДЕННЯ КООРДИНАТ
@@ -379,7 +384,7 @@ class KyivMapLayer:
             self.invalidate_display_lists()
             return True
         except Exception as e:
-            print("[KyivMap] ❌ import_min_altitudes failed:", e)
+            logger.error("Мінімальні висоти не імпортовано: %s", e)
             return False
 
     # ---------------------------

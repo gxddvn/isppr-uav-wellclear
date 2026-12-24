@@ -1,9 +1,12 @@
+import logging
 import os
 
 import numpy as np
 import pandas as pd
 
 from core.paths import DATASET_DIR
+
+logger = logging.getLogger(__name__)
 
 
 def generate_synthetic_dataset(num_samples=10000, danger_ratio=0.3, output_dir=DATASET_DIR):
@@ -75,10 +78,11 @@ def generate_synthetic_dataset(num_samples=10000, danger_ratio=0.3, output_dir=D
 
     output_path = os.path.join(output_dir, "synthetic_dataset.csv")
     df.to_csv(output_path, index=False)
-    print(f"✅ Generated {num_samples} samples → {output_path}")
+    logger.info("Згенеровано рядків: %d, файл %s", num_samples, output_path)
 
     return df
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     generate_synthetic_dataset()

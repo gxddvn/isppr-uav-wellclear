@@ -9,12 +9,15 @@
 """
 
 import json
+import logging
 
 import matplotlib.pyplot as plt
 import osmnx as ox
 from PIL import Image
 
 from core.paths import MAPS_DIR
+
+logger = logging.getLogger(__name__)
 
 
 def generate_kyiv_map_png(output_path="kyiv_map.png"):
@@ -74,7 +77,7 @@ def load_kyiv_districts(output_path):
     gdf = gdf[["name", "admin_level", "geometry"]].drop_duplicates(subset="name").reset_index(drop=True)
 
     if len(gdf) != 10:
-        print(f"Warning: знайдено {len(gdf)} елементів, очікувано 10 районів")
+        logger.warning("Знайдено районів: %d, очікувано 10", len(gdf))
 
     gdf.to_file(output_path, driver="GeoJSON")
 
@@ -89,8 +92,9 @@ def main():
         f.write("\n")
 
     districts = load_kyiv_districts(MAPS_DIR / "kyiv_districts_clean.geojson")
-    print(f"Карту оновлено: {MAPS_DIR}, районів: {len(districts)}")
+    logger.info("Карту оновлено: %s, районів: %d", MAPS_DIR, len(districts))
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     main()
