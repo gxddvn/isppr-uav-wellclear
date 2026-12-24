@@ -119,6 +119,15 @@ def test_typed_speed_is_used_even_without_apply(window):
     assert window.flight.uav.speed == 77
 
 
+@pytest.mark.parametrize("typed", ["inf", "1e400", "nan", "швидко"])
+def test_not_a_number_is_not_accepted(window, typed):
+    """Нескінченність записалась би у файл проєкту, а відкрити його вже не вдалося б."""
+    before = scene_state(window)
+    window.properties_panel.edit_altitude.setText(typed)
+    window.properties_panel.btn_apply.click()
+    assert scene_state(window) == before
+
+
 def test_second_start_does_not_restart_the_flight(window):
     window.sim_panel.btn_start.click()
     window.scene3d.update_simulation_step()
