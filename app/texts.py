@@ -25,7 +25,14 @@ ABOUT = (
     "<b>ISPPR-BPLA</b><br>Система підтримки прийняття рішень оператора БПЛА.<br><br>"
     "Розробник: Грищенко В.С.<br>"
     "Ліцензія: Apache 2.0<br>"
-    "© 2025"
+    "© 2025<br><br>"
+    "<b>3D-моделі й карта</b> (ліцензія Apache на них не поширюється)<br>"
+    "Літак: "
+    '<a href="https://sketchfab.com/3d-models/mwt-f-22-raptor-220f64e56c5a4474a61d3f6c9e6a4cfb">[MWT] F-22 Raptor</a>, '
+    'автор xlisov, <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a><br>'
+    'БПЛА: <a href="https://sketchfab.com/3d-models/uav-e39be240a697462c945e96a9a0f5d9d3">UAV</a>, '
+    'автор dread_comrade, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a><br>'
+    'Карта: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>, ODbL 1.0'
 )
 
 # --- проєкт ---
