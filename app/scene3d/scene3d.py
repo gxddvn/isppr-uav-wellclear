@@ -25,13 +25,13 @@ from OpenGL.GL import (
 )
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtOpenGLWidgets import QOpenGLWidget
-from PyQt6.QtWidgets import QInputDialog, QMessageBox
+from PyQt6.QtWidgets import QMessageBox
 
 from app import texts
 from app.scene_files import SceneFiles
 from core import config
-from core.flight import Flight
-from core.maneuvers import Option
+from core.flight import Control, Flight
+from core.maneuvers import Maneuver, Option
 from core.objects import UAV
 
 from .camera import apply_camera, set_projection
@@ -56,7 +56,8 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
     """
 
     editing_allowed = pyqtSignal(bool)  # політ закінчився чи почався
-    scene_replaced = pyqtSignal()  # на сцені все нове: об'єкти, висоти районів, швидкість програвання
+    scene_replaced = pyqtSignal()  # на сцені все нове: об'єкти, висоти районів, швидкість програвання, режим
+    stepped = pyqtSignal(list)  # зроблено крок; список UavStep
 
     def __init__(self, flight: Flight, files: SceneFiles, parent=None):
         super().__init__(parent)
@@ -77,6 +78,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
 
         # --- Симуляція ---
         self.is_simulating = False
+        self._answers: dict[str, Maneuver] = {}  # ім'я БПЛА → маневр, який щойно обрав оператор
         self.timer = QTimer(self)
         self.timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.timer.timeout.connect(self.update_simulation_step)
@@ -148,12 +150,12 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         self.update()
         return model
 
-    def load_objects(self, objects, min_altitudes=None, speed_factor=None):
+    def load_objects(self, objects, min_altitudes=None, speed_factor=None, control=Control.ADVISE):
         """
         Замінює сцену на записану у файлі, і політ на цьому закінчується.
         Якщо файл зламано, кидає помилку: сцена лишається, політ триває.
         """
-        self.flight.load(objects, min_altitudes, speed_factor)
+        self.flight.load(objects, min_altitudes, speed_factor, control)
         self._end_simulation()
         self.selected = None
         self.update()
@@ -228,16 +230,18 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         logger.info("Симуляцію зупинено")
 
     def _end_simulation(self):
+        self._answers.clear()
         self.is_simulating = False
         self.timer.stop()
         self.editing_allowed.emit(True)
 
     def update_simulation_step(self):
         try:
-            steps = self.flight.step(self.ask_operator)
+            steps = self.flight.step(self._operator_answer)
         except Exception:
             self.pause_simulation()  # інакше та сама помилка повторюватиметься кожні 50 мс
             raise
+        self._answers.clear()  # відповідь стосується лише тієї поради, яку оператор бачив
         if not steps:
             logger.warning("На сцені немає БПЛА")
             self.pause_simulation()
@@ -252,17 +256,13 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
                     option.altitude,
                     strategy,
                 )
+        self.stepped.emit(steps)
         self.update()
 
-    def ask_operator(self, uav: UAV, options: list[Option]) -> Option | None:
-        """Жовта зона: симуляція чекає, доки оператор обере маневр. Скасував — лишається на паузі."""
-        self.pause_simulation()
-        labels = [
-            texts.MANEUVER_OPTION.format(name=texts.MANEUVERS[o.maneuver], percent=int(o.risk * 100)) for o in options
-        ]
-        title = texts.WARNING_ZONE_TITLE.format(name=uav.name)
-        choice, ok = QInputDialog.getItem(self, title, texts.WARNING_ZONE_QUESTION, labels, 0, False)
-        if not ok:
-            return None
-        self.resume_simulation()
-        return options[labels.index(choice)]
+    def answer(self, name: str, maneuver: Maneuver):
+        """Оператор обрав маневр. БПЛА почне його на наступному кроці, а на паузі — після «Старту»."""
+        self._answers[name] = maneuver
+
+    def _operator_answer(self, uav: UAV, options: list[Option]) -> Option | None:
+        maneuver = self._answers.get(uav.name)
+        return next((option for option in options if option.maneuver == maneuver), None)

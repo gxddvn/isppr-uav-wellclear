@@ -96,20 +96,20 @@
     },
     "flights": {
       "Підйом": {
-        "closest": 92.45,
-        "max_risk": 0.704,
+        "closest": 24.36,
+        "max_risk": 0.78,
         "decisions": [
           "оператор: Підйом",
-          "програма: Вправо"
+          "оператор: Підйом",
+          "оператор: Підйом"
         ],
-        "end_altitude": 50.0
+        "end_altitude": 95.0
       },
       "Спуск": {
         "closest": 29.05,
         "max_risk": 0.71,
         "decisions": [
           "оператор: Спуск",
-          "програма: Вправо",
           "оператор: Спуск"
         ],
         "end_altitude": 15.0
@@ -127,6 +127,22 @@
         "max_risk": 0.699,
         "decisions": [
           "оператор: Вправо"
+        ],
+        "end_altitude": 50.0
+      }
+    },
+    "silent operator": {
+      "програма лише радить": {
+        "closest": 6.23,
+        "max_risk": 0.938,
+        "decisions": [],
+        "end_altitude": 50.0
+      },
+      "програма маневрує сама": {
+        "closest": 65.21,
+        "max_risk": 0.791,
+        "decisions": [
+          "програма: Вправо"
         ],
         "end_altitude": 50.0
       }

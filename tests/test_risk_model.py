@@ -158,12 +158,13 @@ def test_second_uav_is_not_asked_when_the_first_one_solved_the_conflict():
     assert asked == ["UAV #1"]
 
 
-def test_cancelled_choice_ends_the_questions_of_this_step():
+def test_every_uav_gets_its_own_advice_until_somebody_maneuvers():
     asked = []
     world = World([uav(), uav(z=300, course=180, name="UAV #2")])
     world.start()
-    world.flight.step(lambda uav, options: asked.append(uav.name))  # нічого не обрав
-    assert asked == ["UAV #1"]
+    world.flight.step(lambda uav, options: asked.append(uav.name))  # поки нічого не обрав
+    assert asked == ["UAV #1", "UAV #2"]
+    assert set(world.flight.advice) == {"UAV #1", "UAV #2"}
 
 
 def test_obstacles_do_not_move():

@@ -5,7 +5,7 @@ import copy
 import pytest
 from PyQt6.QtCore import QEvent, QPointF, Qt
 from PyQt6.QtGui import QMouseEvent
-from PyQt6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMessageBox
+from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from core.scenario import read_scenario
 from tests.ui import open_window
@@ -217,10 +217,9 @@ def test_template_saved_during_the_flight_has_the_starting_scene(window, monkeyp
     assert window.scene3d.timer.isActive()  # вікно закрито, політ триває далі
 
 
-def test_model_stays_locked_after_the_operator_cancelled_the_choice(window, monkeypatch):
-    monkeypatch.setattr(QInputDialog, "getItem", lambda *args: ("", False))
+def test_model_stays_locked_while_the_advice_waits_for_an_answer(window):
     window.scene3d.load_objects([uav(), plane(z=400)])
     window.sim_panel.btn_start.click()
     window.scene3d.update_simulation_step()
-    assert not window.scene3d.is_simulating
+    assert window.flight.advice
     assert not window.model_browser.btn_add_uav.isEnabled()

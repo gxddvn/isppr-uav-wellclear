@@ -55,6 +55,7 @@ BROKEN_FILES = {
     "невідомі райони": broken(min_altitudes={"Атлантида": 5}),
     "швидкість словом": broken(speed_factor="швидко"),
     "швидкість нульова": broken(speed_factor=0),
+    "невідомо, хто маневрує": broken(control="autopilot"),
 }
 
 

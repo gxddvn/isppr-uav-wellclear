@@ -28,13 +28,14 @@ from app.logs import configure as configure_logging
 from app.project import Project
 from app.scene3d.scene3d import MODEL_CLASSES, Scene3D
 from app.scene_files import load_scene_files
+from app.widgets.advice_panel import AdvicePanel
 from app.widgets.console_panel import ConsolePanel
 from app.widgets.district_heights_panel import DistrictHeightsPanel
 from app.widgets.model_browser import ModelBrowser
 from app.widgets.properties_panel import PropertiesPanel
 from app.widgets.simulation_panel import SimulationPanel
 from app.widgets.templates_panel import TemplatesPanel
-from core.flight import Flight
+from core.flight import Control, Flight, UavStep
 from core.paths import DEMO_PATH, STYLE_PATH
 from ml.ml_system import LOAD_ERRORS, MLSystem
 
@@ -87,7 +88,9 @@ class MainWindow(QMainWindow):
         side = QWidget()
         side_layout = QVBoxLayout(side)
         side_layout.setContentsMargins(0, 0, 0, 0)
-        side_layout.addWidget(left_tabs)
+        side_layout.addWidget(left_tabs, stretch=1)
+        self.advice_panel = AdvicePanel()
+        side_layout.addWidget(self.advice_panel)
         self.locked_hint = QLabel(texts.EDITING_LOCKED)
         self.locked_hint.setWordWrap(True)
         self.locked_hint.hide()
@@ -101,6 +104,8 @@ class MainWindow(QMainWindow):
         self.model_browser.selection_changed.connect(self.properties_panel.set_model)
         self.properties_panel.model_updated.connect(self.on_model_updated)
         self.scene3d.editing_allowed.connect(self.set_editable)
+        self.scene3d.stepped.connect(self.on_step)
+        self.advice_panel.chosen.connect(self.scene3d.answer)
 
         self.sim_panel = SimulationPanel()
         splitter.addWidget(self.sim_panel)
@@ -122,6 +127,8 @@ class MainWindow(QMainWindow):
 
         self.sim_panel.speed_changed.connect(self.on_speed_changed)
         self.scene3d.scene_replaced.connect(lambda: self.sim_panel.show_speed(self.flight.speed_factor))
+        self.sim_panel.control_changed.connect(self.on_control_changed)
+        self.scene3d.scene_replaced.connect(lambda: self.sim_panel.show_control(self.flight.control))
 
         self.load_errors += self.scene3d.load_errors
         self._open_demo()
@@ -152,12 +159,21 @@ class MainWindow(QMainWindow):
         self.properties_panel.setEnabled(editable)
         if editable:  # у полях ще числа з польоту: показати ті, що повернув «Стоп»
             self.properties_panel.set_model(self.properties_panel.current_model)
+            self.advice_panel.clear()
         self.district_heights_panel.setEnabled(editable)
         self.locked_hint.setVisible(not editable)
 
     def on_speed_changed(self, speed_factor: float):
         self.scene3d.set_speed_factor(speed_factor)
         logger.info("Швидкість ×%.1f", speed_factor)
+
+    def on_control_changed(self, control: Control):
+        self.flight.control = control
+        logger.info("%s %s", texts.CONTROL, texts.CONTROL_MODES[control])
+
+    def on_step(self, steps: list[UavStep]):
+        self.advice_panel.show_decisions(steps)
+        self.advice_panel.show_advice(list(self.flight.advice.values()))
 
     def on_model_updated(self, model):
         model.position[1] = model.altitude

@@ -69,6 +69,16 @@ CONSOLE = "Консоль:"
 # --- симуляція ---
 SIMULATION = "Керування симуляцією"
 SIMULATION_SPEED = "Швидкість симуляції"
+CONTROL = "Під час загрози програма"
+CONTROL_MODES = {  # ключі — core.flight.Control
+    "advise": "лише радить",
+    "act": "маневрує сама",
+}
+CONTROL_HINT = (
+    "Лише радить: маневр завжди обирає оператор.\n"
+    "Маневрує сама: програма спершу радить, а якщо оператор мовчить {answer:.0f}\u00a0с "
+    "(у червоній зоні {in_danger:.0f}\u00a0с), обирає маневр сама."
+)
 START = "▶ Старт"
 PAUSE = "⏸ Пауза"
 STOP = "⏹ Стоп"
@@ -90,9 +100,15 @@ MANEUVERS = {
     "left": "Вліво",
     "right": "Вправо",
 }  # ключі — core.maneuvers.Maneuver
-WARNING_ZONE_TITLE = "Жовта зона: {name}"
-WARNING_ZONE_QUESTION = "Оберіть маневр:"
-MANEUVER_OPTION = "{name} (ризик {percent}%)"
+WARNING_ZONE = "Жовта зона: {name}"
+DANGER_ZONE = "Червона зона: {name}"
+ADVICE = "Радимо «{maneuver}»: під час маневру найближче буде {closest:.0f}\u00a0м."
+MANEUVER_OPTION = "{name}\n{closest:.0f}\u00a0м, ризик {risk:.0%}"
+MANEUVER_IMPOSSIBLE = "{name}\nнемає куди"
+PROGRAM_ACTS_IN = "Без відповіді програма маневруватиме сама через {seconds}\u00a0с."
+ALSO_WAITING = "Ще чекають на відповідь: {names}."
+CHOSEN_BY_OPERATOR = "{name}: обрано «{maneuver}», під час маневру найближче буде {closest:.0f}\u00a0м."
+CHOSEN_BY_PROGRAM = "{name}: програма сама обрала «{maneuver}», під час маневру найближче буде {closest:.0f}\u00a0м."
 
 # --- список моделей ---
 MODEL_LIST = "Список моделей:"

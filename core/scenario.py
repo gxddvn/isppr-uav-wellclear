@@ -1,4 +1,4 @@
-"""Файл сцени (JSON): ім'я, час створення, об'єкти, мінімальні висоти районів і швидкість програвання."""
+"""Файл сцени (JSON): ім'я, час створення, об'єкти, мінімальні висоти районів, швидкість програвання й хто маневрує."""
 
 import json
 import os
@@ -10,11 +10,14 @@ def read_scenario(path: str) -> dict:
         return json.load(f)
 
 
-def write_scenario(path: str, objects: list[dict], min_altitudes: dict[str, float], speed_factor: float) -> None:
+def write_scenario(
+    path: str, objects: list[dict], min_altitudes: dict[str, float], speed_factor: float, control: str
+) -> None:
     scenario = {
         "name": os.path.basename(path),
         "created_at": datetime.now().isoformat(),
         "speed_factor": speed_factor,
+        "control": control,
         "min_altitudes": min_altitudes,
         "objects": objects,
     }

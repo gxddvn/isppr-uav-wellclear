@@ -43,6 +43,7 @@ CHANGES = {
     "додати": lambda w: w.model_browser.btn_add_sphere.click(),
     "видалити": lambda w: w.model_browser.btn_delete.click(),
     "висота району": lambda w: w.district_heights_panel.table.cellWidget(0, 1).setValue(77),
+    "хто маневрує": lambda w: w.sim_panel.control.setCurrentIndex(1),
     "введено, але не застосовано": lambda w: w.properties_panel.edit_speed.setText("77"),
 }
 

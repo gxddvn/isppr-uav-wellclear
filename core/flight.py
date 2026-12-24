@@ -18,7 +18,25 @@ from core.risk_model import Network, Threat, ask_network, find_threats, risk_at,
 
 logger = logging.getLogger(__name__)
 
-AskOperator = Callable[[UAV, list[Option]], Option | None]  # None — оператор нічого не обрав
+AskOperator = Callable[[UAV, list[Option]], Option | None]  # None — оператор ще не відповів
+
+
+class Control(StrEnum):
+    """Хто маневрує, коли є загроза. Так режим записано й у файлі."""
+
+    ADVISE = "advise"  # програма лише радить, маневр завжди обирає оператор
+    ACT = "act"  # спершу радить, а якщо оператор не відповів за ANSWER_S, маневрує програма
+
+
+@dataclass
+class Advice:
+    """Порада, на яку оператор ще не відповів."""
+
+    uav: UAV
+    options: list[Option]  # найбезпечніший маневр перший
+    risk: float = 0.0
+    act_in_s: float | None = None  # через скільки секунд польоту програма маневруватиме сама; None — не буде
+    age: int = 0  # скільки кроків тому пораховано варіанти
 
 
 class Reason(StrEnum):
@@ -44,12 +62,16 @@ class UavStep:
     uav: UAV
     threats: list[Threat]  # найнебезпечніша перша
     by_operator: Option | None = None
-    cancelled: bool = False  # оператор закрив вікно вибору
     by_program: Decision | None = None
 
     @property
     def risk(self) -> float:
         return total_risk(self.threats)
+
+
+def needs_maneuver(threats: list[Threat]) -> bool:
+    """Чи є тривога. Від тих, хто вже розходиться з БПЛА, ухилятися нема потреби."""
+    return any(threat.risk >= config.WARNING_RISK and not threat.leaving for threat in threats)
 
 
 def describe_threats(threats: list[Threat]) -> str:
@@ -67,6 +89,8 @@ class Flight:
         self.classes = classes  # app підставляє класи, які вміють себе малювати
         self.objects: list[SceneObject] = []
         self.speed_factor = 1.0  # у скільки разів швидше програвати політ; на сам політ не впливає
+        self.control = Control.ADVISE
+        self.advice: dict[str, Advice] = {}  # ім'я БПЛА → порада, яка чекає на відповідь
         self._start: list[tuple[SceneObject, dict[str, Any]]] | None = None  # сцена на мить «Старту»
         self._forecasts: dict[tuple, np.ndarray] = {}  # пораховані прогнози: за крок той самий потрібен багато разів
 
@@ -119,9 +143,11 @@ class Flight:
         objects: Iterable[dict],
         min_altitudes: Mapping[str, float] | None = None,
         speed_factor: float | None = None,
+        control: str = Control.ADVISE,
     ) -> None:
         """
-        Замінює сцену на записану у файлі; чого у файлі немає, те лишається, як було. Політ на цьому закінчено.
+        Замінює сцену на записану у файлі. Висоти районів і швидкість, яких у файлі немає, лишаються, як були.
+        А сама програма маневрує, лише якщо так сказано у файлі. Політ на цьому закінчено.
         Якщо файл зламано, кидає помилку й нічого не міняє: спершу читає все, а вже потім замінює.
         """
         loaded = [self._read_object(data) for data in objects]
@@ -130,11 +156,14 @@ class Flight:
         speed_factor = self.speed_factor if speed_factor is None else to_number(speed_factor)
         if speed_factor <= 0:
             raise ValueError(f"швидкість {speed_factor}")
+        control = Control(control)
         if min_altitudes and self.kyiv_map.districts:  # районів немає, якщо не прочитано карту
             self.kyiv_map.set_min_altitudes(min_altitudes)
 
         self._start = None
+        self.advice.clear()
         self.speed_factor = speed_factor
+        self.control = control
         self.objects[:] = loaded
         self.apply_altitudes()
         logger.info("Сцену відкрито, об'єктів: %d", len(self.objects))
@@ -171,6 +200,7 @@ class Flight:
         for obj, snapshot in self._start:
             obj.restore(snapshot)
         self._start = None
+        self.advice.clear()
 
     def apply_altitudes(self) -> None:
         """Ставить об'єкти на задану висоту: далі їм нікуди підійматися чи спускатися."""
@@ -230,13 +260,17 @@ class Flight:
     def warning_options(self, uav: UAV) -> list[Option]:
         return warning_options(uav, self.others(uav), self.forecast, self.min_altitude_for(uav))
 
-    def decide_in_danger(self, uav: UAV) -> Decision:
+    def decide(self, uav: UAV) -> Decision:
         """Програма обирає маневр і одразу починає його."""
-        floor = self.min_altitude_for(uav)
-        decision = danger_decision(uav, self.others(uav), self.forecast, floor, self.risk_of(uav))
-        start_maneuver(uav, decision.option.altitude, decision.option.turn)
-        uav.maneuver_hold_ticks = int(config.MANEUVER_HOLD_S / config.STEP_S)
+        risk = self.risk_of(uav)
+        decision = danger_decision(uav, self.others(uav), self.forecast, self.min_altitude_for(uav), risk)
+        self._maneuver(uav, decision.option, risk)
         return decision
+
+    def _maneuver(self, uav: UAV, option: Option, risk: float) -> None:
+        start_maneuver(uav, option.altitude, option.turn)
+        uav.maneuver_in_progress = True
+        uav.maneuver_hold_ticks = round(config.MANEUVER_HOLD_S / config.STEP_S) if risk >= config.DANGER_RISK else 0
 
     # --- крок ---
     def step(self, ask_operator: AskOperator) -> list[UavStep]:
@@ -250,9 +284,7 @@ class Flight:
             # рахуємо по черзі: наступний БПЛА вже бачить маневр попереднього
             step = UavStep(uav, self.threats_to(uav))
             logger.info("%s, ризик %.3f: %s", uav.name, step.risk, describe_threats(step.threats))
-            # скасував — симуляція вже на паузі, про інші БПЛА цього разу не питаємо
-            may_ask = not any(earlier.cancelled for earlier in steps)
-            self._decide(step, ask_operator if may_ask else None)
+            self._decide(step, ask_operator)
             steps.append(step)
         if steps:
             self._forecasts.clear()  # зараз усі зрушать, і старі прогнози вже не знадобляться
@@ -260,32 +292,58 @@ class Flight:
                 if obj.moves:
                     self._move(obj)
         for uav in flying_maneuver:
-            if not config.WARNING_RISK <= self.risk_of(uav) < config.DANGER_RISK:
-                uav.maneuver_in_progress = False
+            self._check_maneuver(uav)
         for uav in self.uavs:
             if uav.mode == Mode.MANEUVER:
                 self._head_back(uav)
         return steps
 
-    def _decide(self, step: UavStep, ask_operator: AskOperator | None) -> None:
-        """Середній ризик — маневр обирає оператор, великий — програма."""
+    def _decide(self, step: UavStep, ask_operator: AskOperator) -> None:
+        """Є тривога — радимо маневр. Політ не чекає: доки оператор не відповів, БПЛА летить, як летів."""
         uav = step.uav
-        dangerous = [threat for threat in step.threats if threat.risk >= config.WARNING_RISK]
-        # від тих, хто вже розходиться з БПЛА, ухилятися нема потреби
-        if uav.maneuver_in_progress or all(threat.leaving for threat in dangerous):
+        if not needs_maneuver(step.threats):
+            uav.unanswered_ticks = 0
+        if uav.maneuver_in_progress or not needs_maneuver(step.threats):
+            self.advice.pop(uav.name, None)
             return
-        if step.risk < config.DANGER_RISK:
-            if ask_operator is None:
-                return
-            step.by_operator = ask_operator(uav, self.warning_options(uav))
-            step.cancelled = step.by_operator is None
-            if step.by_operator:
-                start_maneuver(uav, step.by_operator.altitude, step.by_operator.turn)
-                uav.maneuver_in_progress = True
-        elif uav.maneuver_hold_ticks > 0:
-            uav.maneuver_hold_ticks -= 1
+
+        advice = self._advise(uav, step.risk)
+        step.by_operator = ask_operator(uav, advice.options)
+        if step.by_operator:
+            self._maneuver(uav, step.by_operator, step.risk)
+            uav.unanswered_ticks = 0
+        elif advice.act_in_s == 0:
+            # лічильник не скидаємо: якщо маневр не допоміг, удруге на того самого оператора не чекаємо
+            step.by_program = self.decide(uav)
         else:
-            step.by_program = self.decide_in_danger(uav)
+            uav.unanswered_ticks += 1
+            return
+        del self.advice[uav.name]
+
+    def _advise(self, uav: UAV, risk: float) -> Advice:
+        """Порада для БПЛА. Варіанти перераховуємо не щокроку: інакше чисел на екрані не прочитати."""
+        advice = self.advice.get(uav.name)
+        if advice is None or advice.age >= round(config.ADVICE_REFRESH_S / config.STEP_S):
+            advice = self.advice[uav.name] = Advice(uav, self.warning_options(uav))
+        advice.age += 1
+        advice.risk = risk
+        if self.control == Control.ACT:
+            wait_s = config.ANSWER_IN_DANGER_S if risk >= config.DANGER_RISK else config.ANSWER_S
+            advice.act_in_s = max(0, round(wait_s / config.STEP_S) - uav.unanswered_ticks) * config.STEP_S
+        else:
+            advice.act_in_s = None
+        return advice
+
+    def _check_maneuver(self, uav: UAV) -> None:
+        """Чи потрібна нова порада: загроза минула або, навпаки, маневр не допоміг."""
+        risk = self.risk_of(uav)
+        if risk < config.WARNING_RISK:
+            uav.maneuver_in_progress = False
+        elif risk >= config.DANGER_RISK:
+            if uav.maneuver_hold_ticks > 0:
+                uav.maneuver_hold_ticks -= 1
+            else:
+                uav.maneuver_in_progress = False
 
     def _move(self, obj: SceneObject) -> None:
         step = np.array([config.STEP_S])

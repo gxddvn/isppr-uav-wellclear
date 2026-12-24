@@ -42,6 +42,7 @@ def full_scene():
     sphere.position[:], sphere.altitude, sphere.diameter = [-80.0, 70.0, 650.0], 70.0, 25.0
     window.district_heights_panel.table.cellWidget(2, 1).setValue(41)
     window.sim_panel.speed_slider.setValue(8)
+    window.sim_panel.control.setCurrentIndex(1)
     window.project.mark_saved()
     return window
 
@@ -51,4 +52,5 @@ def contents(window):
         (type(o), o.name, o.position, o.rotation, o.altitude, o.speed, [getattr(o, size) for size in o.sizes])
         for o in window.flight.objects
     ]
-    return copy.deepcopy((objects, window.flight.kyiv_map.min_altitudes(), window.flight.speed_factor))
+    flight = window.flight
+    return copy.deepcopy((objects, flight.kyiv_map.min_altitudes(), flight.speed_factor, flight.control))

@@ -5,7 +5,7 @@ import math
 
 import pytest
 from PyQt6 import sip
-from PyQt6.QtWidgets import QApplication, QInputDialog
+from PyQt6.QtWidgets import QApplication
 
 from app import main as main_module
 from app import texts
@@ -22,10 +22,9 @@ def test_window_opens_without_arguments():
     assert window.ml_system is window.flight.network
 
 
-def test_first_start_shows_a_flight_and_an_alarm(monkeypatch):
-    """Програму щойно відкрито: «Старт» без жодних налаштувань."""
+def test_first_start_shows_a_flight_and_an_alarm():
+    """Програму щойно відкрито: «Старт» без жодних налаштувань. Оператор одразу погоджується з порадою."""
     asked = []
-    monkeypatch.setattr(QInputDialog, "getItem", lambda *args: (asked.append(args[1]), (args[3][0], True))[1])
     window = MainWindow()
     scene = window.scene3d
     uav, plane = scene.objects
@@ -36,6 +35,9 @@ def test_first_start_shows_a_flight_and_an_alarm(monkeypatch):
     for step in range(25 * 20):  # 25 секунд польоту
         scene.update_simulation_step()
         closest = min(closest, math.dist(uav.position, plane.position))
+        for advice in window.flight.advice.values():
+            asked.append(window.advice_panel.title.text())
+            window.advice_panel.buttons[advice.options[0].maneuver].click()
         if asked and alarm_at is None:
             alarm_at = step / 20
     assert 1 < alarm_at < 5  # спершу видно політ, а довго чекати на тривогу не треба

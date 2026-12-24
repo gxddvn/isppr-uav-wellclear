@@ -70,6 +70,7 @@ class UAV(SceneObject):
         "closest",
         "maneuver_in_progress",
         "maneuver_hold_ticks",
+        "unanswered_ticks",
     )
 
     def __init__(
@@ -80,8 +81,9 @@ class UAV(SceneObject):
         self.mode = Mode.ROUTE
         self.route_start = list(self.position)  # точка, з якої починається маршрут
         self.closest: dict[str, float] = {}  # найменша відстань до кожного об'єкта від початку маневру, метри
-        self.maneuver_in_progress = False  # летить маневром, який обрав оператор
-        self.maneuver_hold_ticks = 0  # стільки кроків програма ще тримає свій маневр
+        self.maneuver_in_progress = False  # летить обраним маневром, нової поради поки не треба
+        self.maneuver_hold_ticks = 0  # стільки кроків маневр, обраний у червоній зоні, ще тримають
+        self.unanswered_ticks = 0  # стільки кроків триває тривога, на яку оператор не відповів
 
 
 class Obstacle(SceneObject):

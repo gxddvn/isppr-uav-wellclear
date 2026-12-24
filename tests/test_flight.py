@@ -14,12 +14,13 @@ def state(world):
 
 
 # --- «Стоп» ---
-@pytest.mark.parametrize("plane_at, decided_by", [(400, "оператор"), (60, "програма")])
-@pytest.mark.parametrize("operator", MANEUVERS)
-def test_stop_returns_everything_as_it_was(operator, plane_at, decided_by):
-    world = World([uav(), plane(x=10, y=58, z=plane_at)])
+@pytest.mark.parametrize("plane_at", [400, 150])
+@pytest.mark.parametrize("operator", [*MANEUVERS, None])  # None — оператор мовчить, маневрує програма
+def test_stop_returns_everything_as_it_was(operator, plane_at):
+    world = World([uav(), plane(x=10, y=58, z=plane_at)], control="act")
     world.add("Cylinder", x=80, z=300)
     before = state(world)
+    decided_by = "оператор" if operator else "програма"
     assert any(decision.startswith(decided_by) for decision in world.fly(operator)["decisions"])
     assert state(world) != before
     world.stop()
@@ -109,10 +110,10 @@ def test_uav_returns_to_its_altitude_and_route():
 
 
 def test_uav_returns_after_the_maneuver_of_the_program():
-    world = World([uav(), plane(z=60)])
-    assert "програма: Вправо" in world.fly()["decisions"]
+    world = World([uav(), plane(z=150)], control="act")
+    assert "програма: Вправо" in world.fly(None)["decisions"]
     for _ in range(400):
-        world.step()
+        world.step(None)
     assert on_route(world.uav)
 
 
