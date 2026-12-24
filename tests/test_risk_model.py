@@ -284,10 +284,9 @@ def test_uav_is_high_enough_when_it_enters_a_higher_district(course, speed, heig
     world = World([uav(y=45, course=course, speed=speed)], min_altitude=25)
     world.set_min_altitude(centre, height)
     x, z = world.flight.kyiv_map.to_scene(30.5573, 50.4346)  # Лавра
-    flown = speed / 3.6 * config.STEP_S  # метрів за крок
-    back = next(n for n in itertools.count() if world.min_altitude_at(*behind(x, z, course, n * flown)) < height)
+    outside = next(n for n in itertools.count(step=20) if world.min_altitude_at(*behind(x, z, course, n)) < height)
     climb = (height + 5 - 45) / 20  # секунди
-    x, z = behind(x, z, course, back * flown + speed / 3.6 * (climb + 1))
+    x, z = behind(x, z, course, outside + speed / 3.6 * (climb + 1))
     world.uav.position[0], world.uav.position[2] = x, z
     world.start()
 
@@ -312,7 +311,7 @@ def test_uav_climbs_in_time_when_it_returns_to_its_route():
     world = World([uav(y=45, speed=60)], min_altitude=25)
     world.set_min_altitude("Печерський район", 45)
     x, z = world.flight.kyiv_map.to_scene(30.5573, 50.4346)
-    edge = next(n for n in itertools.count() if world.min_altitude_at(x, z - n) < 45)
+    edge = next(n for n in itertools.count(step=20) if world.min_altitude_at(x, z - n) < 45)
     world.uav.position[0], world.uav.position[2] = x, z - edge - 100
     world.start()
     world.uav.position[0] += 60
