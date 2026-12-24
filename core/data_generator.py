@@ -99,6 +99,13 @@ def create(path: Path) -> None:
     logger.info("%s: зустрічей %d, небезпечних %.1f %%", path.name, count, rows[:, -1].mean() * 100)
 
 
+def open_or_create(path: Path) -> tuple[np.ndarray, np.ndarray]:
+    """Те саме, що load, але якщо файлу ще немає, спершу створює його."""
+    if not path.exists():
+        create(path)
+    return load(path)
+
+
 def main() -> None:
     for path in DATASETS:
         create(path)

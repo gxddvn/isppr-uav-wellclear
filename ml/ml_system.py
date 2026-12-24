@@ -4,80 +4,29 @@ import pickle
 
 import joblib
 import torch
-from sklearn.preprocessing import StandardScaler
 
 from core import config
-from core.data_generator import create, load
 from core.features import FEATURES
-from core.paths import ML_MODELS_DIR, MODEL_SCALER_PATH, MODEL_WEIGHTS_PATH, TRAINING_DATA_PATH
+from core.paths import ML_MODELS_DIR, MODEL_SCALER_PATH, MODEL_WEIGHTS_PATH
 from ml.models import CollisionModel
 
 logger = logging.getLogger(__name__)
 
-INPUT_DIM = len(FEATURES)
-
-# Так PyTorch і joblib реагують на зламані файли ваг, нормалізатора й набору даних.
+# Так PyTorch і joblib реагують на зламані файли ваг і нормалізатора. OSError — коли файлу немає.
 LOAD_ERRORS = (OSError, ValueError, LookupError, RuntimeError, EOFError, pickle.UnpicklingError)
 
 
 class MLSystem:
+    """Готова нейромережа. Програма її лише читає, а вчить окрема команда: python -m ml.train_model."""
+
     def __init__(self, model_dir=ML_MODELS_DIR):
-        self.model_dir = model_dir
-        self.model_path = os.path.join(self.model_dir, MODEL_WEIGHTS_PATH.name)
-        self.scaler_path = os.path.join(self.model_dir, MODEL_SCALER_PATH.name)
-        self.model = None
-        self.scaler = None
-
         logger.info("Готую нейромережу")
-        self.setup()
-
-    def setup(self):
-        if not os.path.exists(self.model_path):
-            logger.info("Ваг немає, починаю навчання")
-            self.train_and_save()
-
-        self.model, self.scaler = self.load_model_and_scaler()
+        self.model = CollisionModel(len(FEATURES))
+        weights_path = os.path.join(model_dir, MODEL_WEIGHTS_PATH.name)
+        self.model.load_state_dict(torch.load(weights_path, map_location=torch.device("cpu")))
+        self.model.eval()
+        self.scaler = joblib.load(os.path.join(model_dir, MODEL_SCALER_PATH.name))
         logger.info("Нейромережа готова")
-
-    def load_model_and_scaler(self):
-        if not os.path.exists(self.model_path):
-            raise FileNotFoundError("Модель не знайдена. Виконай train_and_save().")
-
-        model = CollisionModel(INPUT_DIM)
-        state_dict = torch.load(self.model_path, map_location=torch.device("cpu"))
-        model.load_state_dict(state_dict)
-        model.eval()
-
-        scaler = joblib.load(self.scaler_path) if os.path.exists(self.scaler_path) else StandardScaler()
-        return model, scaler
-
-    def train_and_save(self):
-        if not TRAINING_DATA_PATH.exists():
-            create(TRAINING_DATA_PATH)
-        X, y = load(TRAINING_DATA_PATH)
-
-        self.scaler = StandardScaler()
-        X_scaled = self.scaler.fit_transform(X)
-        joblib.dump(self.scaler, self.scaler_path)
-
-        X_tensor = torch.tensor(X_scaled, dtype=torch.float32)
-        y_tensor = torch.tensor(y.reshape(-1, 1), dtype=torch.float32)
-
-        model = CollisionModel(INPUT_DIM)
-        criterion = torch.nn.BCELoss()
-        optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
-
-        for epoch in range(50):
-            optimizer.zero_grad()
-            outputs = model(X_tensor)
-            loss = criterion(outputs, y_tensor)
-            loss.backward()
-            optimizer.step()
-            if (epoch + 1) % 10 == 0:
-                logger.info("Епоха %d/50, похибка %.4f", epoch + 1, loss.item())
-
-        torch.save(model.state_dict(), self.model_path)
-        self.model = model
 
     @staticmethod
     def knows(row):
@@ -95,9 +44,6 @@ class MLSystem:
 
     def _ask(self, rows):
         """Сто рядків разом коштують майже стільки ж, скільки один."""
-        if self.model is None or self.scaler is None:
-            raise RuntimeError("ML System is not initialized correctly")
-        features_scaled = self.scaler.transform(rows)
-        X_tensor = torch.tensor(features_scaled, dtype=torch.float32)
+        features = torch.tensor(self.scaler.transform(rows), dtype=torch.float32)
         with torch.no_grad():
-            return self.model(X_tensor)[:, 0].tolist()
+            return self.model(features)[:, 0].tolist()

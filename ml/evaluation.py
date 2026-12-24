@@ -1,44 +1,50 @@
+"""
+Перевіряє нейромережу на зустрічах, яких вона під час навчання не бачила.
+
+    python -m ml.evaluation
+"""
+
 import logging
 
-import joblib
-import torch
-from sklearn.metrics import accuracy_score, roc_auc_score
+import numpy as np
 
-from core.data_generator import load
-from core.paths import CHECK_DATA_PATH, MODEL_SCALER_PATH, MODEL_WEIGHTS_PATH
-from ml.models import CollisionModel
+from core.data_generator import open_or_create
+from core.paths import CHECK_DATA_PATH
+from ml.ml_system import MLSystem
 
 logger = logging.getLogger(__name__)
 
 
-def evaluate_model():
-    if not MODEL_WEIGHTS_PATH.exists() or not MODEL_SCALER_PATH.exists():
-        raise FileNotFoundError("Модель або scaler не знайдено. Спершу виконай train_and_save().")
+def squared_error(risk: np.ndarray, danger: np.ndarray) -> float:
+    """Середній квадрат помилки: 0 — ризик щоразу вгадано точно. Для «завжди 50 %» це 0,25."""
+    return float(np.mean((risk - danger) ** 2))
 
-    scaler = joblib.load(MODEL_SCALER_PATH)
 
-    input_dim = None
-    X, y = load(CHECK_DATA_PATH)
-    input_dim = X.shape[1]
-    model = CollisionModel(input_dim)
-    state_dict = torch.load(MODEL_WEIGHTS_PATH, map_location=torch.device("cpu"))
-    model.load_state_dict(state_dict)
-    model.eval()
+def ranking(risk: np.ndarray, danger: np.ndarray) -> float:
+    """
+    Як часто небезпечна зустріч має більший ризик, ніж безпечна (ROC AUC): 1 — завжди, 0,5 — навмання.
+    Рівний ризик рахуємо за половину.
+    """
+    values, place, count = np.unique(risk, return_inverse=True, return_counts=True)
+    ranks = (np.cumsum(count) - (count - 1) / 2)[place]  # у рівних — спільне середнє місце
+    dangerous = danger == 1
+    n, others = dangerous.sum(), (~dangerous).sum()
+    return float((ranks[dangerous].sum() - n * (n + 1) / 2) / (n * others))
 
-    X_scaled = scaler.transform(X)
-    X_tensor = torch.tensor(X_scaled, dtype=torch.float32)
 
-    with torch.no_grad():
-        y_pred = model(X_tensor).numpy().flatten()
+def network_risk(network: MLSystem, features: np.ndarray) -> np.ndarray:
+    """Відповіді мережі. Де вона нічого не каже, ризику не додає, тобто 0: так само в програмі."""
+    return np.array([risk or 0.0 for risk in network.predict_many(features.tolist())])
 
-    y_pred_label = (y_pred >= 0.5).astype(int)
-    acc = accuracy_score(y, y_pred_label)
-    auc = roc_auc_score(y, y_pred)
 
-    logger.info("Accuracy: %.4f", acc)
-    logger.info("ROC AUC: %.4f", auc)
+def main() -> None:
+    features, danger = open_or_create(CHECK_DATA_PATH)
+    risk = network_risk(MLSystem(), features)
+    logger.info("Зустрічей %d, небезпечних %.1f %%", len(danger), danger.mean() * 100)
+    logger.info("Квадрат помилки: %.4f", squared_error(risk, danger))
+    logger.info("ROC AUC: %.3f", ranking(risk, danger))
 
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    evaluate_model()
+    main()
