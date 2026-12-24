@@ -1,0 +1,50 @@
+"""Правильна частина core/risk_model.py: межі ризику й критерії рішень на матриці виграшів (більше — краще)."""
+import numpy as np
+import pytest
+
+from core.risk_model import hurwicz, hybrid_decision, laplace, wald
+from tests.world import World, plane, uav
+
+#            стовпці — можливі обставини
+PAYOFFS = np.array([
+    [5.0, 5.0, 5.0],   # 0: завжди добре
+    [0.0, 20.0, 1.0],  # 1: або найкраще, або найгірше
+    [4.0, 9.0, 9.0],   # 2: найкраще в середньому
+])
+
+
+def test_no_aircraft_nearby_means_no_risk():
+    assert World([uav()]).risk() == 0.0
+
+
+@pytest.mark.parametrize("ml_risk", [0.0, 0.5, 1.0])
+@pytest.mark.parametrize("distance", [1, 29, 31, 89, 91, 289, 291])
+def test_risk_stays_between_zero_and_one(distance, ml_risk):
+    assert 0.0 <= World([uav(), plane(z=distance)], ml_risk=ml_risk).risk() <= 1.0
+
+
+def test_network_is_one_fifth_of_the_risk():
+    calm, alarmed = (World([uav(), plane(z=200)], ml_risk=r).risk() for r in (0.0, 1.0))
+    assert alarmed - calm == pytest.approx(0.2)
+
+
+def test_wald_picks_the_best_worst_case():
+    assert wald(PAYOFFS) == 0
+
+
+def test_laplace_picks_the_best_average():
+    assert laplace(PAYOFFS) == 2
+
+
+@pytest.mark.parametrize("alpha, expected", [(1.0, 0), (0.7, 1), (0.0, 1)])
+def test_hurwicz_balances_worst_and_best(alpha, expected):
+    assert hurwicz(PAYOFFS, alpha=alpha) == expected
+
+
+@pytest.mark.parametrize("risk, strategy, expected", [
+    (0.1, "Laplace", 2), (0.3, "Laplace", 2), (0.31, "Hurwicz", 1), (0.7, "Hurwicz", 1), (0.71, "Wald", 0),
+])
+def test_higher_risk_makes_the_strategy_more_careful(risk, strategy, expected):
+    decision, name = hybrid_decision(PAYOFFS, risk)
+    assert name.startswith(strategy)
+    assert decision == expected
