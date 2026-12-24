@@ -1,49 +1,60 @@
 import logging
-import os
-import pickle
+import zipfile
+from os import PathLike
 
-import joblib
+import numpy as np
 import torch
 
 from core import config
 from core.features import FEATURES
-from core.paths import ML_MODELS_DIR, MODEL_SCALER_PATH, MODEL_WEIGHTS_PATH
+from core.paths import NETWORK_PATH
 from ml.models import CollisionModel
 
 logger = logging.getLogger(__name__)
 
-# Так PyTorch і joblib реагують на зламані файли ваг і нормалізатора. OSError — коли файлу немає.
-LOAD_ERRORS = (OSError, ValueError, LookupError, RuntimeError, EOFError, pickle.UnpicklingError)
+# Так закінчується читання зламаного файлу мережі. OSError — коли файлу немає.
+LOAD_ERRORS = (OSError, ValueError, LookupError, RuntimeError, EOFError, zipfile.BadZipFile)
 
 
 class MLSystem:
     """Готова нейромережа. Програма її лише читає, а вчить окрема команда: python -m ml.train_model."""
 
-    def __init__(self, model_dir=ML_MODELS_DIR):
+    def __init__(self, path: str | PathLike[str] = NETWORK_PATH):
         logger.info("Готую нейромережу")
+        # у файлі самі числа: запустити з нього код numpy не дозволяє
+        with np.load(path, allow_pickle=False) as file:
+            saved = {name: file[name] for name in file.files}
+        if saved.pop("features").tolist() != list(FEATURES):
+            raise ValueError(f"{path}: мережу вчили на інших ознаках, ніж у core/features.py")
+        self.mean, self.std, self.low, self.high = (saved.pop(name) for name in ("mean", "std", "low", "high"))
         self.model = CollisionModel(len(FEATURES))
-        weights_path = os.path.join(model_dir, MODEL_WEIGHTS_PATH.name)
-        self.model.load_state_dict(torch.load(weights_path, map_location=torch.device("cpu")))
+        self.model.load_state_dict({name: torch.from_numpy(weights) for name, weights in saved.items()})
         self.model.eval()
-        self.scaler = joblib.load(os.path.join(model_dir, MODEL_SCALER_PATH.name))
         logger.info("Нейромережа готова")
-
-    @staticmethod
-    def knows(row):
-        """Чи вчилась мережа на таких числах. Поза ними вона лише вгадує."""
-        return all(low <= row[FEATURES.index(name)] <= high for name, (low, high) in config.NETWORK_RANGE.items())
 
     def predict(self, features):
         return self.predict_many([features])[0]
 
     def predict_many(self, rows):
-        """Ризик для кожного рядка ознак, None — такого мережа не вчила."""
-        known = [row for row in rows if self.knows(row)]
-        answers = iter(self._ask(known) if known else [])
-        return [next(answers) if self.knows(row) else None for row in rows]
-
-    def _ask(self, rows):
-        """Сто рядків разом коштують майже стільки ж, скільки один."""
-        features = torch.tensor(self.scaler.transform(rows), dtype=torch.float32)
+        """
+        Ризик для кожного рядка ознак, None — такого мережа не вчила: поза межами навчання вона лише вгадує.
+        Сто рядків разом коштують майже стільки ж, скільки один.
+        """
+        features = np.asarray(rows, dtype=float)
+        known = ((features >= self.low) & (features <= self.high)).all(axis=1)
         with torch.no_grad():
-            return self.model(features)[:, 0].tolist()
+            risks = self.model(normalize(features, self.mean, self.std))[:, 0].tolist()
+        return [risk if is_known else None for risk, is_known in zip(risks, known, strict=True)]
+
+
+def normalize(features: np.ndarray, mean: np.ndarray, std: np.ndarray) -> torch.Tensor:
+    """Мережі зручніші числа одного розміру: і швидкість, і відстань у середньому 0 з розкидом 1."""
+    return torch.tensor((features - mean) / std, dtype=torch.float32)
+
+
+def save_network(path: str | PathLike[str], model: CollisionModel, mean: np.ndarray, std: np.ndarray) -> None:
+    """Усе, що потрібно для відповіді, в одному файлі: ваги й межі з різних навчань не змішати."""
+    ranges = [config.NETWORK_RANGE.get(name, (-np.inf, np.inf)) for name in FEATURES]
+    low, high = zip(*ranges, strict=True)
+    weights = {name: value.numpy() for name, value in model.state_dict().items()}
+    np.savez(path, features=np.array(FEATURES), mean=mean, std=std, low=low, high=high, **weights)

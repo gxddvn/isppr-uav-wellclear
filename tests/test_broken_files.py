@@ -2,10 +2,12 @@
 
 import json
 import logging
+import pickle
 import shutil
 import sys
 from unittest import mock
 
+import numpy as np
 import pytest
 from PyQt6.QtCore import QEventLoop, QTimer
 from PyQt6.QtWidgets import QApplication, QFileDialog
@@ -14,7 +16,7 @@ from app import errors, scene_files, texts
 from app import main as main_module
 from app.project import Project
 from app.widgets.district_heights_panel import DistrictHeightsPanel
-from core.paths import MAPS_DIR, ML_MODELS_DIR, MODEL_SCALER_PATH, MODEL_WEIGHTS_PATH, MODELS_3D_DIR, TEMPLATES_DIR
+from core.paths import MAPS_DIR, MODELS_3D_DIR, NETWORK_PATH, TEMPLATES_DIR
 from ml.ml_system import LOAD_ERRORS, MLSystem
 from tests.ui import open_scene
 from tests.world import kyiv_map, plane, uav
@@ -109,14 +111,36 @@ def test_window_opens_and_lists_everything_broken(maps, models, messages):
         assert part in text
 
 
-@pytest.mark.parametrize("path", [MODEL_WEIGHTS_PATH, MODEL_SCALER_PATH], ids=["weights", "scaler"])
-@pytest.mark.parametrize("content", [b"", b"hello world"])
-def test_broken_network_files_are_expected_errors(tmp_path, path, content):
-    folder = tmp_path / "models"
-    shutil.copytree(ML_MODELS_DIR, folder)
-    (folder / path.name).write_bytes(content)
+@pytest.mark.parametrize(
+    "content",
+    [b"", b"hello world", NETWORK_PATH.read_bytes()[:3000], pickle.dumps({"net.0.weight": 1})],
+    ids=["empty", "text", "cut", "pickle"],
+)
+def test_broken_network_file_is_an_expected_error(tmp_path, content):
+    (tmp_path / "network.npz").write_bytes(content)
     with pytest.raises(LOAD_ERRORS):
-        MLSystem(model_dir=str(folder))
+        MLSystem(tmp_path / "network.npz")
+
+
+@pytest.mark.parametrize("change", [{"features": np.array(["speed", "color"])}, {"mean": None}, {"net.0.weight": None}])
+def test_network_file_with_other_contents_is_an_expected_error(tmp_path, change):
+    with np.load(NETWORK_PATH) as file:
+        saved = {**file, **change}
+    np.savez(tmp_path / "network.npz", **{name: value for name, value in saved.items() if value is not None})
+    with pytest.raises(LOAD_ERRORS):
+        MLSystem(tmp_path / "network.npz")
+
+
+def test_code_hidden_in_the_network_file_is_not_run(tmp_path):
+    class Trap:
+        def __reduce__(self):
+            return (tmp_path / "trap").mkdir, ()
+
+    with np.load(NETWORK_PATH) as file:
+        np.savez(tmp_path / "network.npz", **{**file, "mean": np.array([Trap()], dtype=object)})
+    with pytest.raises(LOAD_ERRORS):
+        MLSystem(tmp_path / "network.npz")
+    assert not (tmp_path / "trap").exists()
 
 
 # --- шаблон і висоти ---

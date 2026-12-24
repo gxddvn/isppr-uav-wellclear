@@ -15,6 +15,4 @@ DEMO_PATH = TEMPLATES_DIR / "Demo.json"  # сценарій, з яким від�
 DATASETS_DIR = ROOT / "ml" / "datasets"
 TRAINING_DATA_PATH = DATASETS_DIR / "training.csv"
 CHECK_DATA_PATH = DATASETS_DIR / "check.csv"  # на ньому перевіряємо, як мережа навчилась
-ML_MODELS_DIR = ROOT / "ml" / "models"
-MODEL_WEIGHTS_PATH = ML_MODELS_DIR / "collision_model_weights.pt"
-MODEL_SCALER_PATH = ML_MODELS_DIR / "collision_model_scaler.pkl"
+NETWORK_PATH = ROOT / "ml" / "models" / "collision_model.npz"

@@ -8,13 +8,12 @@
 
 import logging
 
-import joblib
 import numpy as np
 import torch
-from sklearn.preprocessing import StandardScaler
 
 from core.data_generator import open_or_create
-from core.paths import ML_MODELS_DIR, MODEL_SCALER_PATH, MODEL_WEIGHTS_PATH, TRAINING_DATA_PATH
+from core.paths import NETWORK_PATH, TRAINING_DATA_PATH
+from ml.ml_system import normalize, save_network
 from ml.models import CollisionModel
 
 logger = logging.getLogger(__name__)
@@ -25,11 +24,10 @@ BATCH = 128  # зустрічей за один крок навчання
 LEARNING_RATE = 0.001
 
 
-def train(features: np.ndarray, danger: np.ndarray, epochs: int = EPOCHS) -> tuple[CollisionModel, StandardScaler]:
+def train(features: np.ndarray, danger: np.ndarray, epochs: int = EPOCHS) -> CollisionModel:
     torch.manual_seed(SEED)
     torch.set_num_threads(1)  # кілька потоків додають числа в різному порядку, і ваги трохи різні
-    scaler = StandardScaler().fit(features)
-    inputs = torch.tensor(scaler.transform(features), dtype=torch.float32)
+    inputs = normalize(features, features.mean(axis=0), features.std(axis=0))
     answers = torch.tensor(danger, dtype=torch.float32)[:, None]
 
     model = CollisionModel(features.shape[1])
@@ -44,15 +42,15 @@ def train(features: np.ndarray, danger: np.ndarray, epochs: int = EPOCHS) -> tup
             total += loss.item() * len(batch)
         if epoch % 10 == 0:
             logger.info("Епоха %d/%d, похибка %.4f", epoch, epochs, total / len(inputs))
-    return model.eval(), scaler
+    return model.eval()
 
 
 def main() -> None:
-    model, scaler = train(*open_or_create(TRAINING_DATA_PATH))
-    ML_MODELS_DIR.mkdir(parents=True, exist_ok=True)
-    joblib.dump(scaler, MODEL_SCALER_PATH)
-    torch.save(model.state_dict(), MODEL_WEIGHTS_PATH)
-    logger.info("Ваги збережено: %s", MODEL_WEIGHTS_PATH)
+    features, danger = open_or_create(TRAINING_DATA_PATH)
+    model = train(features, danger)
+    NETWORK_PATH.parent.mkdir(parents=True, exist_ok=True)
+    save_network(NETWORK_PATH, model, features.mean(axis=0), features.std(axis=0))
+    logger.info("Мережу збережено: %s", NETWORK_PATH)
 
 
 if __name__ == "__main__":

@@ -21,10 +21,9 @@ def clean_clone(tmp_path, monkeypatch):
     monkeypatch.setattr(data_generator, "DATASETS", small)
     monkeypatch.setattr(train_model, "TRAINING_DATA_PATH", training)
     monkeypatch.setattr(evaluation, "CHECK_DATA_PATH", check)
-    for name in ("ML_MODELS_DIR", "MODEL_WEIGHTS_PATH", "MODEL_SCALER_PATH"):
-        path = getattr(train_model, name)
-        monkeypatch.setattr(train_model, name, tmp_path / "models" / path.name if path.suffix else tmp_path / "models")
-    monkeypatch.setattr(evaluation, "MLSystem", lambda: MLSystem(tmp_path / "models"))
+    network = tmp_path / "models" / "network.npz"
+    monkeypatch.setattr(train_model, "NETWORK_PATH", network)
+    monkeypatch.setattr(evaluation, "MLSystem", lambda: MLSystem(network))
     return tmp_path
 
 
@@ -38,13 +37,13 @@ def test_both_commands_work_on_a_clean_clone(clean_clone, caplog):
 
 def test_program_does_not_train_the_network_itself(tmp_path):
     with pytest.raises(FileNotFoundError):
-        MLSystem(tmp_path)
+        MLSystem(tmp_path / "network.npz")
     assert list(tmp_path.iterdir()) == []
 
 
 def test_training_twice_gives_the_same_network():
     rows = generate(300, seed=1)
-    (first, _), (second, _) = (train_model.train(rows[:, :-1], rows[:, -1], epochs=2) for _ in range(2))
+    first, second = (train_model.train(rows[:, :-1], rows[:, -1], epochs=2) for _ in range(2))
     for a, b in zip(first.parameters(), second.parameters(), strict=True):
         assert a.equal(b)
 
