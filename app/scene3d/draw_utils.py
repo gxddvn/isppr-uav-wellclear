@@ -1,10 +1,32 @@
+import math
+
 from OpenGL.GL import (
-    GL_BLEND, GL_COMPILE, GL_LIGHTING, GL_LINES, GL_ONE_MINUS_SRC_ALPHA, GL_SRC_ALPHA, GL_TRIANGLES,
-    GL_TRIANGLE_STRIP, glBegin, glBlendFunc, glCallList, glColor3f, glColor4f, glDisable, glEnable,
-    glEnd, glEndList, glGenLists, glLineWidth, glNewList, glPopMatrix, glPushMatrix, glTranslatef,
+    GL_BLEND,
+    GL_COMPILE,
+    GL_LIGHTING,
+    GL_LINES,
+    GL_ONE_MINUS_SRC_ALPHA,
+    GL_SRC_ALPHA,
+    GL_TRIANGLE_STRIP,
+    GL_TRIANGLES,
+    glBegin,
+    glBlendFunc,
+    glCallList,
+    glColor3f,
+    glColor4f,
+    glDisable,
+    glEnable,
+    glEnd,
+    glEndList,
+    glGenLists,
+    glLineWidth,
+    glNewList,
+    glPopMatrix,
+    glPushMatrix,
+    glTranslatef,
     glVertex3f,
 )
-import math
+
 
 def draw_grid(step=500):
     glDisable(GL_LIGHTING)
@@ -12,7 +34,7 @@ def draw_grid(step=500):
 
     size = 500
     glBegin(GL_LINES)
-    for i in range(-size, size+1, step):
+    for i in range(-size, size + 1, step):
         x = float(i)
         glVertex3f(x, 0, -size)
         glVertex3f(x, 0, size)
@@ -20,7 +42,6 @@ def draw_grid(step=500):
         glVertex3f(size, 0, x)
     glEnd()
     glEnable(GL_LIGHTING)
-
 
 
 def draw_outline(display_list):
@@ -33,7 +54,6 @@ def draw_outline(display_list):
     glCallList(display_list)
     glLineWidth(1.0)
     glDisable(GL_BLEND)
-
 
 
 def draw_axis_gizmo(length=50.0):
@@ -55,8 +75,7 @@ def draw_axis_gizmo(length=50.0):
     glLineWidth(1.0)
 
 
-
-def draw_trajectory(pos, yaw, color=(1.0,1.0,1.0), length=50.0, forward_vector=(0,0,1), width=3.0):
+def draw_trajectory(pos, yaw, color=(1.0, 1.0, 1.0), length=50.0, forward_vector=(0, 0, 1), width=3.0):
     x, y, z = pos
     fx, fy, fz = forward_vector
 
@@ -92,6 +111,7 @@ def create_display_list(mesh):
     glEnd()
     glEndList()
     return list_id
+
 
 def draw_ring(position, outer_radius=100.0, inner_radius=None, color=(0.2, 0.8, 0.2), alpha=0.3, segments=64):
     if inner_radius is None:

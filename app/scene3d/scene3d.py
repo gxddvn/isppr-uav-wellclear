@@ -1,38 +1,57 @@
+import copy
+import math
 import os
-from PyQt6.QtOpenGLWidgets import QOpenGLWidget
-from PyQt6.QtCore import Qt, QTimer
-from OpenGL.GL import (
-    GL_AMBIENT, GL_BLEND, GL_COLOR_BUFFER_BIT, GL_COLOR_MATERIAL, GL_DEPTH_BUFFER_BIT,
-    GL_DEPTH_TEST, GL_DIFFUSE, GL_LIGHT0, GL_LIGHTING, GL_NORMALIZE, GL_ONE_MINUS_SRC_ALPHA,
-    GL_POSITION, GL_SMOOTH, GL_SRC_ALPHA, glBlendFunc, glClear, glClearColor, glEnable, glLightfv,
-    glLoadIdentity, glShadeModel,
-)
-from PyQt6.QtWidgets import QMessageBox
-from PyQt6.QtWidgets import QInputDialog
 
+import numpy as np
+from OpenGL.GL import (
+    GL_AMBIENT,
+    GL_BLEND,
+    GL_COLOR_BUFFER_BIT,
+    GL_COLOR_MATERIAL,
+    GL_DEPTH_BUFFER_BIT,
+    GL_DEPTH_TEST,
+    GL_DIFFUSE,
+    GL_LIGHT0,
+    GL_LIGHTING,
+    GL_NORMALIZE,
+    GL_ONE_MINUS_SRC_ALPHA,
+    GL_POSITION,
+    GL_SMOOTH,
+    GL_SRC_ALPHA,
+    glBlendFunc,
+    glClear,
+    glClearColor,
+    glEnable,
+    glLightfv,
+    glLoadIdentity,
+    glShadeModel,
+)
+from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtOpenGLWidgets import QOpenGLWidget
+from PyQt6.QtWidgets import QInputDialog, QMessageBox
+
+from core.paths import MAPS_DIR, MODELS_3D_DIR
+from core.risk_model import compute_collaborative_risk, compute_distance, hybrid_decision
+
+from .base_model import BaseModel3D
 from .camera import apply_camera, set_projection
-from .draw_utils import draw_grid, create_display_list
+from .draw_utils import create_display_list, draw_grid
+from .kyiv_map import KyivMapLayer, load_map_bounds
 from .model_loader import load_gltf_model
 from .mouse_events import SceneMouseHandler
-from .base_model import BaseModel3D
-from .uav import UAV
 from .obstacle import Obstacle
-from core.risk_model import compute_distance, compute_collaborative_risk, hybrid_decision
-import math
-import numpy as np
-import copy
-from core.paths import MAPS_DIR, MODELS_3D_DIR
-from .kyiv_map import KyivMapLayer, load_map_bounds
 from .static_obstacle import CylinderModel, SphereModel
+from .uav import UAV
+
 
 class Scene3D(QOpenGLWidget, SceneMouseHandler):
     def __init__(self, parent=None, ml_system=None, log_func=print):
         super().__init__(parent)
-        
+
         self.kyiv_map = KyivMapLayer(
             texture_path=str(MAPS_DIR / "kyiv_map.png"),
             geojson_path=str(MAPS_DIR / "kyiv_districts_clean.geojson"),
-            bounds=load_map_bounds(str(MAPS_DIR / "kyiv_map_bounds.json"))
+            bounds=load_map_bounds(str(MAPS_DIR / "kyiv_map_bounds.json")),
         )
 
         self.setMinimumSize(800, 600)
@@ -57,9 +76,19 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         # --- Масив моделей у сцені ---
         self.objects = []
         if self.mesh_uav:
-            self.objects.append(UAV("UAV #1", self.mesh_uav,))
+            self.objects.append(
+                UAV(
+                    "UAV #1",
+                    self.mesh_uav,
+                )
+            )
         if self.mesh_plane:
-            self.objects.append(Obstacle("Plane #1", self.mesh_plane,))
+            self.objects.append(
+                Obstacle(
+                    "Plane #1",
+                    self.mesh_plane,
+                )
+            )
 
         # --- Ініціалізація стартових координат ---
         for obj in self.objects:
@@ -115,7 +144,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
 
         self.kyiv_map.load_texture_qt()
-        
+
         for obj in self.objects:
             if obj.mesh:
                 obj.display_list = create_display_list(obj.mesh)
@@ -180,15 +209,17 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         """Отримує дані про всі об’єкти на сцені."""
         data = []
         for obj in self.objects:
-            data.append({
-                "id": obj.name,
-                "type": obj.__class__.__name__,
-                "position": list(obj.position),
-                "rotation": list(obj.rotation),
-                "altitude": getattr(obj, "altitude", 0),
-                "speed": getattr(obj, "speed", 0),
-                "move_vector": list(getattr(obj, "move_vector", [0,0,0]))
-            })
+            data.append(
+                {
+                    "id": obj.name,
+                    "type": obj.__class__.__name__,
+                    "position": list(obj.position),
+                    "rotation": list(obj.rotation),
+                    "altitude": getattr(obj, "altitude", 0),
+                    "speed": getattr(obj, "speed", 0),
+                    "move_vector": list(getattr(obj, "move_vector", [0, 0, 0])),
+                }
+            )
         return data
 
     def load_objects_from_template(self, objects_data):
@@ -237,7 +268,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         self.update()
 
         # ✅ Оновлення списку у ModelBrowser
-        if hasattr(self, 'model_browser') and self.model_browser:
+        if hasattr(self, "model_browser") and self.model_browser:
             self.model_browser.refresh_list()
             if self.model_browser.list.count() > 0:
                 self.model_browser.list.setCurrentRow(0)
@@ -256,7 +287,6 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         self.initial_states[obj.name] = (obj.position.copy(), obj.rotation.copy())
         print(f"[STATE] updated initial state for {obj.name}: pos={obj.position}, alt={obj.altitude}")
 
-
     def start_simulation(self):
         if not self.can_start_simulation():
             QMessageBox.warning(self, "Помилка", "Не всі моделі мають швидкість і висоту!")
@@ -271,7 +301,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
                     QMessageBox.warning(
                         self,
                         "Помилка",
-                        f"Модель {obj.name} знаходиться нижче мінімальної висоти району {min_alt:.1f} м!"
+                        f"Модель {obj.name} знаходиться нижче мінімальної висоти району {min_alt:.1f} м!",
                     )
                     return
 
@@ -308,10 +338,10 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
             if obj.speed <= 0 or obj.altitude <= 0:
                 return False
         return True
-    
+
     def handle_warning_zone(self, uav, obstacles):
         def _normalize(v):
-            norm = math.sqrt(sum(c*c for c in v))
+            norm = math.sqrt(sum(c * c for c in v))
             return [c / norm if norm > 0 else 0.0 for c in v]
 
         base_forward = [0, 0, 1]
@@ -335,28 +365,34 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
                 temp_uav.move_vector = _normalize(temp_uav.move_vector)
 
                 risk = compute_collaborative_risk(
-                    temp_uav, obstacles, self.ml_system,
-                    gamma=2.0, min_altitude=self.get_local_min_altitude_for(temp_uav)
+                    temp_uav,
+                    obstacles,
+                    self.ml_system,
+                    gamma=2.0,
+                    min_altitude=self.get_local_min_altitude_for(temp_uav),
                 )
 
                 if risk < 0.3:
-                    evaluated.append({
+                    evaluated.append(
+                        {
+                            "name": move["name"],
+                            "altitude": temp_uav.altitude,
+                            "move_vector": temp_uav.move_vector,
+                            "risk": round(risk, 3),
+                        }
+                    )
+                    break
+            else:
+                evaluated.append(
+                    {
                         "name": move["name"],
                         "altitude": temp_uav.altitude,
                         "move_vector": temp_uav.move_vector,
-                        "risk": round(risk, 3)
-                    })
-                    break
-            else:
-                evaluated.append({
-                    "name": move["name"],
-                    "altitude": temp_uav.altitude,
-                    "move_vector": temp_uav.move_vector,
-                    "risk": round(risk, 3)
-                })
+                        "risk": round(risk, 3),
+                    }
+                )
 
         return evaluated
-
 
     def handle_danger_zone(self, uav, obstacles):
         """
@@ -365,6 +401,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         Інакше застосовуємо звичайну оцінку, але з жорсткою пеналізацією за зменшення вертикального розриву.
         Замість миттєвої зміни висоти задаємо uav.target_altitude (плавне наближення робиться в move_model).
         """
+
         def _normalize(v):
             norm = math.sqrt(sum(c * c for c in v))
             return [c / norm if norm > 0 else 0.0 for c in v]
@@ -374,7 +411,11 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
 
         candidate_moves = [
             {"name": "Підйом", "altitude": uav.altitude + 5, "move_vector": base_forward.copy()},
-            {"name": "Спуск", "altitude": max(self.get_local_min_altitude_for(uav), uav.altitude - 5), "move_vector": base_forward.copy()},
+            {
+                "name": "Спуск",
+                "altitude": max(self.get_local_min_altitude_for(uav), uav.altitude - 5),
+                "move_vector": base_forward.copy(),
+            },
             {"name": "Вліво", "altitude": uav.altitude, "move_vector": [-side_mag, 0, 1]},
             {"name": "Вправо", "altitude": uav.altitude, "move_vector": [side_mag, 0, 1]},
         ]
@@ -421,11 +462,13 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
                 new_vert = temp_uav.altitude - obs.altitude
                 orig_vert = uav.altitude - obs.altitude
 
-                risk = compute_collaborative_risk(uav, obstacles, self.ml_system, gamma=2.0, min_altitude=self.get_local_min_altitude_for(uav))
+                risk = compute_collaborative_risk(
+                    uav, obstacles, self.ml_system, gamma=2.0, min_altitude=self.get_local_min_altitude_for(uav)
+                )
 
                 vert_delta = abs(new_vert) - abs(orig_vert)
                 if vert_delta < 0:
-                    total_vert_penalty += (-vert_delta)
+                    total_vert_penalty += -vert_delta
 
                 vert_change_toward_obs = max(0.0, abs(orig_vert) - abs(new_vert))
                 risk += vert_change_toward_obs * 0.08
@@ -444,12 +487,16 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
                 total_risk += total_vert_penalty * 5.0
 
             payoff_matrix[i, :] = total_risk
-            self.log_func(f"[DEBUG] Eval Move '{move['name']}' -> alt={move['altitude']}, total_risk={total_risk:.3f}, vert_penalty={total_vert_penalty:.3f}")
+            self.log_func(
+                f"[DEBUG] Eval Move '{move['name']}' -> alt={move['altitude']}, total_risk={total_risk:.3f}, vert_penalty={total_vert_penalty:.3f}"
+            )
 
         if len(eval_moves) == 0:
             chosen_move = candidate_moves[0]
         else:
-            current_risk = compute_collaborative_risk(uav, obstacles, self.ml_system, gamma=2.0, min_altitude=self.get_local_min_altitude_for(uav))
+            current_risk = compute_collaborative_risk(
+                uav, obstacles, self.ml_system, gamma=2.0, min_altitude=self.get_local_min_altitude_for(uav)
+            )
             self.log_func(f"[DEBUG] Current risk: {current_risk:.3f}")
             decision_index, strategy = hybrid_decision(payoff_matrix, current_risk)
             chosen_move = eval_moves[int(decision_index)]
@@ -457,8 +504,9 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         uav.target_altitude = max(self.get_local_min_altitude_for(uav), chosen_move["altitude"])
         uav.move_vector = _normalize(chosen_move["move_vector"])
         uav._maneuver_hold_ticks = int(1.0 / (self.timer.interval() / 1000.0))
-        self.log_func(f"[MANEUVER] Selected '{chosen_move['name']}' alt_target={uav.target_altitude}, vec={uav.move_vector}, strategy={strategy if 'strategy' in locals() else 'N/A'}")
-
+        self.log_func(
+            f"[MANEUVER] Selected '{chosen_move['name']}' alt_target={uav.target_altitude}, vec={uav.move_vector}, strategy={strategy if 'strategy' in locals() else 'N/A'}"
+        )
 
     def update_simulation_step(self):
         if self.ml_system is None:
@@ -471,8 +519,9 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
             print("[STEP] ❌ UAV не знайдено — вихід")
             return
 
-        risk = compute_collaborative_risk(uav, obstacles, self.ml_system,
-                                        gamma=2.0, min_altitude=self.get_local_min_altitude_for(uav))
+        risk = compute_collaborative_risk(
+            uav, obstacles, self.ml_system, gamma=2.0, min_altitude=self.get_local_min_altitude_for(uav)
+        )
         self.log_func(f"[STEP] Risk={risk:.3f}")
         print(f"[STEP] Risk={risk:.3f}")
 
@@ -480,8 +529,9 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
             for obj in self.objects:
                 self.move_model(obj)
             self.update()
-            current_risk = compute_collaborative_risk(uav, obstacles, self.ml_system,
-                                                    gamma=2.0, min_altitude=self.get_local_min_altitude_for(uav))
+            current_risk = compute_collaborative_risk(
+                uav, obstacles, self.ml_system, gamma=2.0, min_altitude=self.get_local_min_altitude_for(uav)
+            )
             if current_risk < 0.3 or current_risk >= 0.7:
                 uav._maneuver_in_progress = False
             return
@@ -498,16 +548,9 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
 
             evaluated = self.handle_warning_zone(uav, obstacles)
 
-            options = [f"{m['name']} (ризик {int(m['risk']*100)}%)" for m in evaluated]
+            options = [f"{m['name']} (ризик {int(m['risk'] * 100)}%)" for m in evaluated]
 
-            choice, ok = QInputDialog.getItem(
-                self,
-                "Жовта зона",
-                "Оберіть маневр:",
-                options,
-                0,
-                False
-            )
+            choice, ok = QInputDialog.getItem(self, "Жовта зона", "Оберіть маневр:", options, 0, False)
 
             if ok:
                 idx = options.index(choice)
@@ -539,7 +582,6 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         fz = math.sin(yaw_rad) * lx + math.cos(yaw_rad) * lz
         fy = ly
         return [fx, fy, fz]
-
 
     def move_model(self, obj):
         """

@@ -1,14 +1,43 @@
 import json
+
 from OpenGL.GL import (
-    GL_BLEND, GL_COMPILE, GL_LIGHTING, GL_LINE_LOOP, GL_ONE_MINUS_SRC_ALPHA, GL_QUADS, GL_SRC_ALPHA,
-    GL_TEXTURE_2D, glBegin, glBlendFunc, glCallList, glColor3f, glColor4f,
-    glDeleteLists, glDisable, glEnable, glEnd, glEndList, glGenLists, glLineWidth, glNewList,
-    glTexCoord2f, glVertex3f,
+    GL_BLEND,
+    GL_COMPILE,
+    GL_LIGHTING,
+    GL_LINE_LOOP,
+    GL_ONE_MINUS_SRC_ALPHA,
+    GL_QUADS,
+    GL_SRC_ALPHA,
+    GL_TEXTURE_2D,
+    glBegin,
+    glBlendFunc,
+    glCallList,
+    glColor3f,
+    glColor4f,
+    glDeleteLists,
+    glDisable,
+    glEnable,
+    glEnd,
+    glEndList,
+    glGenLists,
+    glLineWidth,
+    glNewList,
+    glTexCoord2f,
+    glVertex3f,
 )
 from OpenGL.GLU import (
-    GLU_TESS_BEGIN, GLU_TESS_COMBINE, GLU_TESS_END, GLU_TESS_VERTEX, gluDeleteTess,
-    gluNewTess, gluTessBeginContour, gluTessBeginPolygon, gluTessCallback, gluTessEndContour,
-    gluTessEndPolygon, gluTessVertex,
+    GLU_TESS_BEGIN,
+    GLU_TESS_COMBINE,
+    GLU_TESS_END,
+    GLU_TESS_VERTEX,
+    gluDeleteTess,
+    gluNewTess,
+    gluTessBeginContour,
+    gluTessBeginPolygon,
+    gluTessCallback,
+    gluTessEndContour,
+    gluTessEndPolygon,
+    gluTessVertex,
 )
 from PyQt6.QtGui import QImage
 from PyQt6.QtOpenGL import QOpenGLTexture
@@ -16,7 +45,7 @@ from PyQt6.QtOpenGL import QOpenGLTexture
 
 def load_map_bounds(path: str):
     """Межі карти (захід, південь, схід, північ), записані генератором поруч із картинкою."""
-    with open(path, "r", encoding="utf-8") as f:
+    with open(path, encoding="utf-8") as f:
         data = json.load(f)
     return tuple(float(data[side]) for side in ("west", "south", "east", "north"))
 
@@ -56,7 +85,7 @@ class KyivMapLayer:
             (0.8, 0.4, 0),
             (0.5, 0, 0.5),
             (0.3, 0.7, 0.3),
-            (0.9, 0.5, 0.2)
+            (0.9, 0.5, 0.2),
         ]
 
     # ---------------------------
@@ -84,7 +113,7 @@ class KyivMapLayer:
     # ---------------------------
     def _load_geojson(self):
         try:
-            with open(self.geojson_path, "r", encoding="utf-8") as f:
+            with open(self.geojson_path, encoding="utf-8") as f:
                 data = json.load(f)
 
             self.districts = []
@@ -103,11 +132,7 @@ class KyivMapLayer:
                         for ring in mp:
                             polys.append(self._convert_polygon(ring))
 
-                self.districts.append({
-                    "name": name,
-                    "min_altitude": float(min_alt),
-                    "polygons": polys
-                })
+                self.districts.append({"name": name, "min_altitude": float(min_alt), "polygons": polys})
 
             self.invalidate_display_lists()
             print("[KyivMap] ✔ GeoJSON loaded:", len(self.districts), "districts")
@@ -140,10 +165,14 @@ class KyivMapLayer:
         self.texture.bind()
 
         glBegin(GL_QUADS)
-        glTexCoord2f(0, 0); glVertex3f(-self.scale, 0, -self.scale)
-        glTexCoord2f(1, 0); glVertex3f(self.scale, 0, -self.scale)
-        glTexCoord2f(1, 1); glVertex3f(self.scale, 0, self.scale)
-        glTexCoord2f(0, 1); glVertex3f(-self.scale, 0, self.scale)
+        glTexCoord2f(0, 0)
+        glVertex3f(-self.scale, 0, -self.scale)
+        glTexCoord2f(1, 0)
+        glVertex3f(self.scale, 0, -self.scale)
+        glTexCoord2f(1, 1)
+        glVertex3f(self.scale, 0, self.scale)
+        glTexCoord2f(0, 1)
+        glVertex3f(-self.scale, 0, self.scale)
         glEnd()
 
         self.texture.release()
@@ -346,7 +375,7 @@ class KyivMapLayer:
 
     def import_min_altitudes(self, path: str):
         try:
-            with open(path, "r", encoding="utf-8") as f:
+            with open(path, encoding="utf-8") as f:
                 data = json.load(f)
             for d in self.districts:
                 if d["name"] in data:
@@ -369,8 +398,7 @@ class KyivMapLayer:
             x1, z1 = poly[i]
             x2, z2 = poly[(i + 1) % n]
 
-            if ((z1 > pz) != (z2 > pz)) and \
-               (px < (x2 - x1) * (pz - z1) / (z2 - z1 + 1e-9) + x1):
+            if ((z1 > pz) != (z2 > pz)) and (px < (x2 - x1) * (pz - z1) / (z2 - z1 + 1e-9) + x1):
                 inside = not inside
         return inside
 

@@ -1,4 +1,5 @@
 """Шляхи до файлів програми. Рахуються від місця коду, тому не залежать від поточної теки."""
+
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent

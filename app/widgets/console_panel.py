@@ -1,7 +1,9 @@
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QTextEdit, QLabel
+from PyQt6.QtWidgets import QLabel, QTextEdit, QVBoxLayout, QWidget
+
 
 class ConsolePanel(QWidget):
     """Нижня консоль для логів."""
+
     def __init__(self, parent=None):
         super().__init__(parent)
         layout = QVBoxLayout(self)

@@ -6,6 +6,7 @@
 
     python -m tests.golden
 """
+
 import json
 from pathlib import Path
 

@@ -1,5 +1,7 @@
-import trimesh
 import os
+
+import trimesh
+
 
 def load_gltf_model(path: str, scale_target=50.0):
     """

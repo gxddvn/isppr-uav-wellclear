@@ -1,13 +1,16 @@
 import os
-import torch
+
 import joblib
 import pandas as pd
+import torch
 from sklearn.preprocessing import StandardScaler
-from ml.models import CollisionModel
+
 from core.data_generator import generate_synthetic_dataset
 from core.paths import DATASET_DIR, ML_MODELS_DIR, MODEL_SCALER_PATH, MODEL_WEIGHTS_PATH
+from ml.models import CollisionModel
 
 INPUT_DIM = 10
+
 
 class MLSystem:
     def __init__(self, dataset_dir=DATASET_DIR, model_dir=ML_MODELS_DIR, log_func=print):
@@ -44,7 +47,7 @@ class MLSystem:
     def load_model_and_scaler(self):
         if not os.path.exists(self.model_path):
             raise FileNotFoundError("Модель не знайдена. Виконай train_and_save().")
-        
+
         model = CollisionModel(INPUT_DIM)
         state_dict = torch.load(self.model_path, map_location=torch.device("cpu"))
         model.load_state_dict(state_dict)
@@ -79,8 +82,8 @@ class MLSystem:
             loss = criterion(outputs, y_tensor)
             loss.backward()
             optimizer.step()
-            if (epoch+1) % 10 == 0:
-                self.log(f"Epoch {epoch+1}/50, Loss: {loss.item():.4f}")
+            if (epoch + 1) % 10 == 0:
+                self.log(f"Epoch {epoch + 1}/50, Loss: {loss.item():.4f}")
 
         torch.save(model.state_dict(), self.model_path)
         self.model = model

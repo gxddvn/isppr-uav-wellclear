@@ -4,6 +4,7 @@
 Коли помилку виправлено, тест проходить, і strict робить прогін червоним:
 прибери позначку known_bug і перезапиши золоті сценарії (python -m tests.golden).
 """
+
 import copy
 import math
 
@@ -26,6 +27,7 @@ def heading_change(move_vector):
 
 
 # --- порада маневру ---
+
 
 @known_bug("UW-FIX-004")
 def test_two_planes_above_and_below_mean_a_sideways_maneuver():
@@ -68,6 +70,7 @@ def test_no_maneuver_goes_below_the_minimum_altitude():
 
 
 # --- ризик ---
+
 
 @known_bug("UW-FIX-006")
 def test_tower_ahead_raises_the_alarm():
@@ -129,6 +132,7 @@ def test_risk_grows_smoothly_as_the_plane_gets_closer():
 
 # --- карта й одиниці ---
 
+
 @known_bug("UW-FIX-008")
 def test_point_over_a_drawn_district_gets_its_altitude():
     world = World([uav()])
@@ -147,8 +151,11 @@ def test_point_over_a_drawn_district_gets_its_altitude():
 def inner_point(world, polygon):
     """Точка всередині контуру: середина найдовшого відрізка на рівні центру мас вершин."""
     z = sum(p[1] for p in polygon) / len(polygon)
-    crossings = sorted(x1 + (z - z1) * (x2 - x1) / (z2 - z1)
-                       for (x1, z1), (x2, z2) in zip(polygon, polygon[1:] + polygon[:1]) if (z1 > z) != (z2 > z))
+    crossings = sorted(
+        x1 + (z - z1) * (x2 - x1) / (z2 - z1)
+        for (x1, z1), (x2, z2) in zip(polygon, polygon[1:] + polygon[:1])
+        if (z1 > z) != (z2 > z)
+    )
     left, right = max(zip(crossings[::2], crossings[1::2]), key=lambda pair: pair[1] - pair[0])
     x = (left + right) / 2
     assert world.contains(polygon, x, z)
@@ -166,6 +173,7 @@ def test_flight_time_matches_the_speed():
 
 
 # --- політ і файли ---
+
 
 @known_bug("UW-FIX-013")
 def test_stop_and_start_repeat_the_same_flight():

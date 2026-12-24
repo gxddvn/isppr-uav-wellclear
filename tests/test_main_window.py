@@ -1,4 +1,5 @@
 """Вікно програми складається зі справжніх частин: мережі, моделей, карти й панелей."""
+
 from app.main import MainWindow
 from tests import world  # noqa: F401  створює QApplication
 

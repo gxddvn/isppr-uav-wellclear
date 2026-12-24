@@ -7,13 +7,15 @@
     pip install -r requirements-map.txt
     python -m core.map_generator
 """
+
 import json
 
-import osmnx as ox
 import matplotlib.pyplot as plt
+import osmnx as ox
 from PIL import Image
 
 from core.paths import MAPS_DIR
+
 
 def generate_kyiv_map_png(output_path="kyiv_map.png"):
     """
@@ -24,14 +26,7 @@ def generate_kyiv_map_png(output_path="kyiv_map.png"):
     G = ox.graph_from_place("Kyiv, Ukraine", network_type="drive")
 
     fig, ax = ox.plot_graph(
-        G,
-        bgcolor="white",
-        node_size=0,
-        edge_color="black",
-        edge_linewidth=0.5,
-        dpi=800,
-        show=False,
-        close=False
+        G, bgcolor="white", node_size=0, edge_color="black", edge_linewidth=0.5, dpi=800, show=False, close=False
     )
     temp_path = "temp_kyiv_map.png"
     fig.savefig(temp_path, dpi=800, bbox_inches="tight", pad_inches=0)
@@ -44,6 +39,7 @@ def generate_kyiv_map_png(output_path="kyiv_map.png"):
     west, south, east, north = nodes_gdf.total_bounds
 
     return (west, south, east, north)
+
 
 def load_kyiv_districts(output_path):
     """
@@ -71,7 +67,7 @@ def load_kyiv_districts(output_path):
         "Оболонський район",
         "Подільський район",
         "Печерський район",
-        "Шевченківський район"
+        "Шевченківський район",
     ]
     gdf = gdf[gdf["name"].isin(district_names)]
 
@@ -84,6 +80,7 @@ def load_kyiv_districts(output_path):
 
     return gdf
 
+
 def main():
     west, south, east, north = generate_kyiv_map_png(MAPS_DIR / "kyiv_map.png")
     bounds = {"west": float(west), "south": float(south), "east": float(east), "north": float(north)}
@@ -93,6 +90,7 @@ def main():
 
     districts = load_kyiv_districts(MAPS_DIR / "kyiv_districts_clean.geojson")
     print(f"Карту оновлено: {MAPS_DIR}, районів: {len(districts)}")
+
 
 if __name__ == "__main__":
     main()

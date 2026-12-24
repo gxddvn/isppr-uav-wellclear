@@ -1,21 +1,24 @@
-import numpy as np
 import math
+
+import numpy as np
+
 
 def compute_distance(obj1_pos, obj2_pos):
     return np.linalg.norm(np.array(obj1_pos) - np.array(obj2_pos))
+
 
 def compute_collaborative_risk(uav, obstacles, ml_system, gamma=2.0, min_altitude=0.0):
     if not obstacles:
         return 0.0
 
-    red_R    = uav.safe_zones["red"]    * uav.scale
+    red_R = uav.safe_zones["red"] * uav.scale
     yellow_R = uav.safe_zones["yellow"] * uav.scale
-    green_R  = uav.safe_zones["green"]  * uav.scale
+    green_R = uav.safe_zones["green"] * uav.scale
 
     zone_coefficients = {
-        "green":  (0.0, 0.3),
+        "green": (0.0, 0.3),
         "yellow": (0.3, 0.7),
-        "red":    (0.7, 1.0),
+        "red": (0.7, 1.0),
     }
 
     risks = []
@@ -58,9 +61,16 @@ def compute_collaborative_risk(uav, obstacles, ml_system, gamma=2.0, min_altitud
             geo_risk = np.clip(geo_risk, min_risk, max_risk)
 
         features = [
-            uav.speed, obs.speed, uav.rotation[1], obs.rotation[1],
-            dist, uav.altitude, obs.altitude,
-            alt_diff, heading_diff, speed_diff
+            uav.speed,
+            obs.speed,
+            uav.rotation[1],
+            obs.rotation[1],
+            dist,
+            uav.altitude,
+            obs.altitude,
+            alt_diff,
+            heading_diff,
+            speed_diff,
         ]
 
         ml_risk = float(ml_system.predict(features))
@@ -69,14 +79,14 @@ def compute_collaborative_risk(uav, obstacles, ml_system, gamma=2.0, min_altitud
             risk = 0.7
         risks.append(np.clip(risk, 0.0, 1.0))
 
-    avg_risk = (sum(r ** gamma for r in risks) / len(risks)) ** (1.0 / gamma)
+    avg_risk = (sum(r**gamma for r in risks) / len(risks)) ** (1.0 / gamma)
     return np.clip(avg_risk, 0.0, 1.0)
-
 
 
 def wald(payoff_matrix):
     min_values = np.min(payoff_matrix, axis=1)
     return np.argmax(min_values)
+
 
 def hurwicz(payoff_matrix, alpha=0.7):
     min_values = np.min(payoff_matrix, axis=1)
@@ -84,9 +94,11 @@ def hurwicz(payoff_matrix, alpha=0.7):
     H = alpha * min_values + (1 - alpha) * max_values
     return np.argmax(H)
 
+
 def laplace(payoff_matrix):
     avg_values = np.mean(payoff_matrix, axis=1)
     return np.argmax(avg_values)
+
 
 def hybrid_decision(payoff_matrix, current_risk):
     if current_risk > 0.7:

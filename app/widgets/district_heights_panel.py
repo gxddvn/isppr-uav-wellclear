@@ -1,8 +1,16 @@
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QWidget, QVBoxLayout, QTableWidget, QTableWidgetItem, QPushButton, QHBoxLayout,
-    QSpinBox, QFileDialog, QMessageBox
+    QFileDialog,
+    QHBoxLayout,
+    QMessageBox,
+    QPushButton,
+    QSpinBox,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
 )
-from PyQt6.QtCore import pyqtSignal, Qt
+
 
 class DistrictHeightsPanel(QWidget):
     heights_updated = pyqtSignal(dict)
@@ -51,6 +59,7 @@ class DistrictHeightsPanel(QWidget):
             self.kyiv.set_min_altitude_for_district_by_name(name, float(val))
             mapping = {d["name"]: d["min_altitude"] for d in self.kyiv.districts}
             self.heights_updated.emit(mapping)
+
         return handler
 
     def on_export(self):

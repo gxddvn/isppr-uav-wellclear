@@ -1,5 +1,6 @@
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QPushButton, QLabel, QSlider
 from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtWidgets import QLabel, QPushButton, QSlider, QVBoxLayout, QWidget
+
 
 class SimulationPanel(QWidget):
     start_clicked = pyqtSignal()
@@ -29,6 +30,4 @@ class SimulationPanel(QWidget):
         self.btn_start.clicked.connect(lambda: self.start_clicked.emit())
         self.btn_pause.clicked.connect(lambda: self.pause_clicked.emit())
         self.btn_stop.clicked.connect(lambda: self.stop_clicked.emit())
-        self.speed_slider.valueChanged.connect(
-            lambda val: self.speed_changed.emit(val / 5.0)
-        )
+        self.speed_slider.valueChanged.connect(lambda val: self.speed_changed.emit(val / 5.0))

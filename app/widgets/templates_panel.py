@@ -1,15 +1,15 @@
-import os
 import json
+import os
 from datetime import datetime
-from PyQt6.QtWidgets import (
-    QWidget, QVBoxLayout, QLabel, QListWidget,
-    QPushButton, QFileDialog, QMessageBox
-)
+
+from PyQt6.QtWidgets import QFileDialog, QLabel, QListWidget, QMessageBox, QPushButton, QVBoxLayout, QWidget
 
 from core.paths import TEMPLATES_DIR
 
+
 class TemplatesPanel(QWidget):
     """Панель керування шаблонами симуляцій."""
+
     def __init__(self, scene3d, parent=None):
         super().__init__(parent)
         self.scene3d = scene3d
@@ -66,20 +66,13 @@ class TemplatesPanel(QWidget):
     def save_template(self):
         # 🔸 Пропонуємо користувачу вибрати шлях, але дефолтно відкриваємо templates/
         path, _ = QFileDialog.getSaveFileName(
-            self,
-            "Зберегти шаблон",
-            os.path.join(self.templates_dir, "New_Template.json"),
-            "Template Files (*.json)"
+            self, "Зберегти шаблон", os.path.join(self.templates_dir, "New_Template.json"), "Template Files (*.json)"
         )
         if not path:
             return
 
         scene_objects = self.scene3d.get_objects_data()
-        template = {
-            "name": os.path.basename(path),
-            "created_at": datetime.now().isoformat(),
-            "objects": scene_objects
-        }
+        template = {"name": os.path.basename(path), "created_at": datetime.now().isoformat(), "objects": scene_objects}
 
         try:
             with open(path, "w", encoding="utf-8") as f:
@@ -93,12 +86,7 @@ class TemplatesPanel(QWidget):
     # 📂 Завантаження шаблону через діалог (вибір вручну)
     # ---------------------------------------------------------
     def load_template_dialog(self):
-        path, _ = QFileDialog.getOpenFileName(
-            self,
-            "Завантажити шаблон",
-            self.templates_dir,
-            "Template Files (*.json)"
-        )
+        path, _ = QFileDialog.getOpenFileName(self, "Завантажити шаблон", self.templates_dir, "Template Files (*.json)")
         if not path:
             return
         self._load_template_from_path(path)
@@ -119,7 +107,7 @@ class TemplatesPanel(QWidget):
     # ---------------------------------------------------------
     def _load_template_from_path(self, path):
         try:
-            with open(path, "r", encoding="utf-8") as f:
+            with open(path, encoding="utf-8") as f:
                 template = json.load(f)
 
             self.scene3d.load_objects_from_template(template["objects"])

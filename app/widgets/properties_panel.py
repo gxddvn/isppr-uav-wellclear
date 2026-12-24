@@ -1,8 +1,10 @@
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QLabel, QFormLayout, QLineEdit, QPushButton
-from PyQt6.QtCore import pyqtSignal, QTimer
+from PyQt6.QtCore import QTimer, pyqtSignal
+from PyQt6.QtWidgets import QFormLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
+
 
 class PropertiesPanel(QWidget):
     """Редактор параметрів вибраної моделі з двостороннім зв'язуванням."""
+
     model_updated = pyqtSignal(object)
 
     def __init__(self, parent=None):

@@ -1,9 +1,21 @@
-from .base_model import BaseModel3D
 from OpenGL.GL import glCallList, glPopMatrix, glPushMatrix, glRotatef, glScalef, glTranslatef
-from .draw_utils import draw_ring, draw_outline, draw_axis_gizmo
+
+from .base_model import BaseModel3D
+from .draw_utils import draw_axis_gizmo, draw_outline, draw_ring
+
 
 class UAV(BaseModel3D):
-    def __init__(self, name, mesh, position=[0.0, 0.0, 0.0], rotation=[0, 0, 0], speed=0.0, altitude=0.0, scale=0.2, move_vector=(0,0,1)):
+    def __init__(
+        self,
+        name,
+        mesh,
+        position=[0.0, 0.0, 0.0],
+        rotation=[0, 0, 0],
+        speed=0.0,
+        altitude=0.0,
+        scale=0.2,
+        move_vector=(0, 0, 1),
+    ):
         super().__init__(name, mesh, position, rotation, speed, altitude, scale, move_vector)
         self.safe_zones = {
             "red": 150,
@@ -29,7 +41,7 @@ class UAV(BaseModel3D):
                 inner_radius=prev_radius * visual_scale,
                 outer_radius=radius * visual_scale,
                 color=colors[name],
-                alpha=0.25
+                alpha=0.25,
             )
             prev_radius = radius
 

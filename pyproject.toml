@@ -1,3 +1,26 @@
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+# E, W — стиль; F — невикористане й невизначене; I — порядок імпортів;
+# B — типові пастки, зокрема змінювані значення за замовчуванням; UP — сучасний синтаксис; C4 — зайві списки.
+select = ["E", "W", "F", "I", "B", "UP", "C4"]
+
+[tool.ruff.lint.per-file-ignores]
+"app/main.py" = ["E402"] # корінь проєкту треба додати до sys.path раніше за імпорти
+
+[tool.mypy]
+python_version = "3.12"
+files = ["core", "ml"]
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+
+[[tool.mypy.overrides]]
+module = ["joblib", "sklearn.*", "osmnx", "matplotlib.*", "PIL"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]

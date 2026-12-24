@@ -4,6 +4,7 @@
 Тести не звертаються до класів програми напряму. Коли логіка переїжджає в інше місце,
 міняється лише цей файл, а сценарії й очікувані числа лишаються.
 """
+
 import copy
 import json
 import math
@@ -34,14 +35,28 @@ class FixedModel:
 
 
 def uav(x=0.0, y=50.0, z=0.0, course=0.0, speed=120.0, name="UAV #1"):
-    return {"id": name, "type": "UAV", "position": [float(x), float(y), float(z)], "rotation": [0, course, 0],
-            "altitude": float(y), "speed": speed, "move_vector": [0, 0, 1]}
+    return {
+        "id": name,
+        "type": "UAV",
+        "position": [float(x), float(y), float(z)],
+        "rotation": [0, course, 0],
+        "altitude": float(y),
+        "speed": speed,
+        "move_vector": [0, 0, 1],
+    }
 
 
 def plane(x=0.0, y=50.0, z=0.0, course=180.0, speed=180.0, name="Plane #1"):
     """course — справжній напрям польоту. Модель літака в програмі повернуто відносно нього на 90°."""
-    return {"id": name, "type": "Obstacle", "position": [float(x), float(y), float(z)], "rotation": [0, course + 90, 0],
-            "altitude": float(y), "speed": speed, "move_vector": [-1, 0, 0]}
+    return {
+        "id": name,
+        "type": "Obstacle",
+        "position": [float(x), float(y), float(z)],
+        "rotation": [0, course + 90, 0],
+        "altitude": float(y),
+        "speed": speed,
+        "move_vector": [-1, 0, 0],
+    }
 
 
 def template(name):
@@ -136,8 +151,10 @@ class World:
         """Найменша відстань від БПЛА до інших апаратів."""
         others = [other] if other else self.others
         a = self.uav
-        return min(math.dist((a.position[0], a.altitude, a.position[2]), (o.position[0], o.altitude, o.position[2]))
-                   for o in others)
+        return min(
+            math.dist((a.position[0], a.altitude, a.position[2]), (o.position[0], o.altitude, o.position[2]))
+            for o in others
+        )
 
     def fly(self, operator="Підйом", max_steps=3000):
         """Летить, доки апарати не розійдуться. Оператор щоразу обирає той самий маневр."""
@@ -149,8 +166,12 @@ class World:
             closest = min(closest, self.distance())
             if self.distance() > closest + 40:
                 break
-        return {"closest": round(closest, 2), "max_risk": round(max_risk, 3), "decisions": decisions,
-                "end_altitude": round(self.uav.altitude, 2)}
+        return {
+            "closest": round(closest, 2),
+            "max_risk": round(max_risk, 3),
+            "decisions": decisions,
+            "end_altitude": round(self.uav.altitude, 2),
+        }
 
     # --- карта ---
     def drawn_districts(self):

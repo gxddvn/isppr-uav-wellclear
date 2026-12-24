@@ -1,25 +1,34 @@
-import sys, os
+import os
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(__file__))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
+from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtWidgets import (
+    QApplication,
+    QFileDialog,
+    QMainWindow,
+    QMenuBar,
+    QMessageBox,
+    QSplitter,
+    QStatusBar,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from app.scene3d.scene3d import Scene3D
+from app.widgets.console_panel import ConsolePanel
+from app.widgets.district_heights_panel import DistrictHeightsPanel
+from app.widgets.model_browser import ModelBrowser
+from app.widgets.properties_panel import PropertiesPanel
+from app.widgets.simulation_panel import SimulationPanel
+from app.widgets.templates_panel import TemplatesPanel
 from core.paths import STYLE_PATH
 from ml.ml_system import MLSystem
 
-from PyQt6.QtWidgets import (
-    QApplication, QMainWindow, QWidget, QVBoxLayout,
-    QTabWidget, QSplitter, QMenuBar, QStatusBar, QFileDialog, QMessageBox
-)
-from PyQt6.QtCore import Qt, QTimer
-
-from app.widgets.model_browser import ModelBrowser
-from app.widgets.properties_panel import PropertiesPanel
-from app.widgets.templates_panel import TemplatesPanel
-from app.widgets.console_panel import ConsolePanel
-from app.widgets.simulation_panel import SimulationPanel
-from app.scene3d.scene3d import Scene3D
-from app.widgets.district_heights_panel import DistrictHeightsPanel
 
 class MainWindow(QMainWindow):
     def __init__(self, ml_system=None):
@@ -45,7 +54,7 @@ class MainWindow(QMainWindow):
 
         self.scene3d = Scene3D(self, ml_system=self.ml_system, log_func=self.console.log)
         splitter.addWidget(self.scene3d)
-        
+
         left_tabs = QTabWidget()
         self.model_browser = ModelBrowser(self.scene3d)
         self.properties_panel = PropertiesPanel()
@@ -58,7 +67,9 @@ class MainWindow(QMainWindow):
         splitter.addWidget(left_tabs)
         self.scene3d.model_browser = self.model_browser
 
-        self.district_heights_panel.heights_updated.connect(lambda mapping: self.scene3d.on_district_heights_updated(mapping))
+        self.district_heights_panel.heights_updated.connect(
+            lambda mapping: self.scene3d.on_district_heights_updated(mapping)
+        )
         self.model_browser.selection_changed.connect(self.properties_panel.set_model)
         self.properties_panel.model_updated.connect(self.scene3d.update_initial_state)
 
@@ -122,14 +133,13 @@ class MainWindow(QMainWindow):
 
         about_action = help_menu.addAction("Про програму")
         about_action.triggered.connect(self.show_about)
-    
+
     def new_project(self):
         confirm = QMessageBox.question(
             self,
             "Новий проєкт",
-            "Ви впевнені, що хочете створити новий проєкт?\n"
-            "Усі поточні моделі та налаштування сцени буде втрачено.",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+            "Ви впевнені, що хочете створити новий проєкт?\nУсі поточні моделі та налаштування сцени буде втрачено.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
 
         if confirm == QMessageBox.StandardButton.Yes:
@@ -144,7 +154,6 @@ class MainWindow(QMainWindow):
 
             self.console.log("[Файл] Створено новий порожній проєкт")
             self.status_bar.showMessage("Новий проєкт створено")
-
 
     def open_project(self):
         path, _ = QFileDialog.getOpenFileName(self, "Відкрити файл проєкту", "", "JSON Files (*.json);;All Files (*)")
@@ -169,7 +178,7 @@ class MainWindow(QMainWindow):
             "<b>ISPPR-BPLA</b><br>Система підтримки прийняття рішень оператора БПЛА.<br><br>"
             "Розробник: Грищенко В.С.<br>"
             "Ліцензія: Apache 2.0<br>"
-            "© 2025"
+            "© 2025",
         )
 
 
