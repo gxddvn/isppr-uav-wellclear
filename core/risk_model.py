@@ -1,5 +1,6 @@
 import math
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Protocol
 
 import numpy as np
@@ -16,21 +17,21 @@ class Network(Protocol):
     def predict(self, features: list[float]) -> float: ...
 
 
-def compute_collaborative_risk(
-    uav: UAV,
-    obstacles: Sequence[SceneObject],
-    ml_system: Network,
-    gamma: float = config.RISK_GAMMA,
-    min_altitude: float = 0.0,
-) -> float:
-    if not obstacles:
-        return 0.0
+@dataclass
+class Threat:
+    """Один з об'єктів навколо БПЛА і наскільки він небезпечний."""
 
+    other: SceneObject
+    risk: float  # від 0 до 1
+
+
+def find_threats(uav: UAV, obstacles: Sequence[SceneObject], ml_system: Network) -> list[Threat]:
+    """Ризик від кожного об'єкта окремо, найнебезпечніший перший."""
     red_R = uav.safe_zones["red"]
     yellow_R = uav.safe_zones["yellow"]
     green_R = uav.safe_zones["green"]
 
-    risks = []
+    threats = []
 
     for obs in obstacles:
         dist = np.linalg.norm(np.array(uav.position) - np.array(obs.position))
@@ -83,10 +84,17 @@ def compute_collaborative_risk(
         risk = config.FORMULA_WEIGHT * geo_risk + config.NETWORK_WEIGHT * ml_risk
         if zone == "red" and risk < config.DANGER_RISK:
             risk = config.DANGER_RISK
-        risks.append(np.clip(risk, 0.0, 1.0))
+        threats.append(Threat(obs, float(np.clip(risk, 0.0, 1.0))))
 
-    avg_risk = (sum(r**gamma for r in risks) / len(risks)) ** (1.0 / gamma)
-    return np.clip(avg_risk, 0.0, 1.0)
+    return sorted(threats, key=lambda threat: threat.risk, reverse=True)
+
+
+def total_risk(threats: Sequence[Threat]) -> float:
+    """
+    Загальний ризик — це ризик найнебезпечнішого об'єкта. Не середнє: воно меншало б від кожного далекого апарата.
+    І не сума: тоді кілька далеких разом давали б тривогу, хоча поруч нікого немає.
+    """
+    return max((threat.risk for threat in threats), default=0.0)
 
 
 def wald(payoff_matrix: np.ndarray) -> np.intp:

@@ -10,7 +10,7 @@ from core import config
 from core.kyiv_map import KyivMap
 from core.maneuvers import Decision, Option, danger_decision, warning_options
 from core.objects import CLASSES, UAV, Cylinder, ObjectClasses, Obstacle, SceneObject, Sphere, turn_of
-from core.risk_model import Network, compute_collaborative_risk
+from core.risk_model import Network, Threat, find_threats, total_risk
 
 logger = logging.getLogger(__name__)
 
@@ -37,9 +37,13 @@ class StartProblem:
 class Step:
     """Що сталося за один крок. Рішення є, лише якщо його ухвалили саме на цьому кроці."""
 
-    risk: float
+    threats: list[Threat]  # найнебезпечніша перша
     by_operator: Option | None = None
     by_program: Decision | None = None
+
+    @property
+    def risk(self) -> float:
+        return total_risk(self.threats)
 
 
 class Flight:
@@ -146,10 +150,13 @@ class Flight:
         """Мінімальна висота району під об'єктом разом із запасом."""
         return self.kyiv_map.min_altitude_at(obj.position[0], obj.position[2]) + config.MIN_ALTITUDE_MARGIN
 
-    def risk_of(self, uav: UAV) -> float:
+    def threats_to(self, uav: UAV) -> list[Threat]:
         if self.network is None:
             raise RuntimeError("ризик не порахувати без нейромережі")
-        return compute_collaborative_risk(uav, self.others, self.network, min_altitude=self.min_altitude_for(uav))
+        return find_threats(uav, self.others, self.network)
+
+    def risk_of(self, uav: UAV) -> float:
+        return total_risk(self.threats_to(uav))
 
     def warning_options(self, uav: UAV) -> list[Option]:
         return warning_options(uav, self.risk_of)
@@ -168,8 +175,8 @@ class Flight:
         uav = self.uav
         if uav is None:
             return None
-        step = Step(risk=self.risk_of(uav))
-        logger.info("Ризик %.3f", step.risk)
+        step = Step(self.threats_to(uav))
+        logger.info("Ризик %.3f: %s", step.risk, ", ".join(f"{t.other.name} {t.risk:.3f}" for t in step.threats))
 
         if uav.maneuver_in_progress:
             self._move(self.objects)

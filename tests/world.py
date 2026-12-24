@@ -101,6 +101,9 @@ class World:
     def risk(self):
         return float(self.flight.risk_of(self.uav))
 
+    def threats(self):
+        return self.flight.threats_to(self.uav)
+
     def warning_options(self):
         """Що бачить оператор у жовтій зоні."""
         return {texts.MANEUVERS[o.maneuver]: vars(o) for o in self.flight.warning_options(self.uav)}

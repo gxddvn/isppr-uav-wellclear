@@ -76,3 +76,13 @@ def test_saved_course_is_the_direction_of_flight():
     saved = World([uav(), plane(z=600, course=130)]).save()[1]
     assert saved["rotation"] == [0, 130, 0]
     assert "move_vector" not in saved
+
+
+# --- кілька загроз ---
+def test_every_threat_is_listed_with_its_own_risk():
+    world = World([uav(), plane(z=200, name="Plane #1"), plane(z=40, name="Plane #2")])
+    assert [t.other.name for t in world.threats()] == ["Plane #2", "Plane #1"]
+    for name, z in (("Plane #1", 200), ("Plane #2", 40)):
+        [threat] = [t for t in world.threats() if t.other.name == name]
+        assert threat.risk == World([uav(), plane(z=z)]).risk()
+    assert world.risk() == world.threats()[0].risk

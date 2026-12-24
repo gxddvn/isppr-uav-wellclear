@@ -102,11 +102,17 @@ def test_tower_stands_on_the_ground():
     assert tower.position[1] == 0
 
 
-@known_bug("UW-FIX-007")
 def test_distant_plane_does_not_lower_the_risk():
     near = plane(z=10)
     alone = World([uav(), near]).risk()
     assert World([uav(), near, plane(z=2000, name="Plane #2")]).risk() >= alone
+
+
+@pytest.mark.parametrize("near", [10, 60, 200, 600])
+def test_crowd_of_distant_planes_changes_nothing(near):
+    alone = World([uav(), plane(z=near)]).risk()
+    crowd = [plane(x=x, z=2000, name=f"Plane #{n}") for n, x in enumerate(range(-1000, 1001, 250), start=2)]
+    assert World([uav(), plane(z=near), *crowd]).risk() == pytest.approx(alone)
 
 
 def test_head_on_is_riskier_than_the_same_course():
