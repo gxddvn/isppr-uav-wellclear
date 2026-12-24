@@ -25,8 +25,13 @@ def load_risk_cases():
     return json.loads(RISK_CASES_PATH.read_text(encoding="utf-8"))
 
 
+def world(objects, **options):
+    """Сцена з тими самими налаштуваннями, що й у програмі: без нейромережі."""
+    return World(objects, ml_risk=None, **options)
+
+
 def risk_of(case):
-    return round(World([uav(**case["uav"]), plane(**case["plane"])]).risk(), 4)
+    return round(world([uav(**case["uav"]), plane(**case["plane"])]).risk(), 4)
 
 
 def objects_of(scenario):
@@ -36,16 +41,16 @@ def objects_of(scenario):
 def observe(scenario):
     """Усе, що знімок пам'ятає про сценарій: ризик, порада, вибір програми й політ із кожною відповіддю оператора."""
     objects = objects_of(scenario)
-    options = World(objects).warning_options()
-    danger = World(objects).danger_decision()
+    options = world(objects).warning_options()
+    danger = world(objects).danger_decision()
     return {
-        "risk": round(World(objects).risk(), 4),
+        "risk": round(world(objects).risk(), 4),
         "warning": {n: {"risk": round(o["risk"], 3), "altitude": round(o["altitude"], 2)} for n, o in options.items()},
         "danger": {"choice": danger["choice"], "scores": danger["scores"]},
-        "flights": {name: World(objects).fly(operator=name) for name in MANEUVERS},
+        "flights": {name: world(objects).fly(operator=name) for name in MANEUVERS},
         "silent operator": {
-            "програма лише радить": World(objects).fly(operator=None),
-            "програма маневрує сама": World(objects, control=Control.ACT).fly(operator=None),
+            "програма лише радить": world(objects).fly(operator=None),
+            "програма маневрує сама": world(objects, control=Control.ACT).fly(operator=None),
         },
     }
 

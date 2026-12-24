@@ -48,7 +48,7 @@ def risk_at(distance: np.ndarray, zones: Mapping[str, float]) -> np.ndarray:
     return np.interp(distance, borders, (1.0, config.DANGER_RISK, config.WARNING_RISK, 0.0))
 
 
-def find_threats(uav: UAV, others: Sequence[SceneObject], network: Network, forecast: Forecast) -> list[Threat]:
+def find_threats(uav: UAV, others: Sequence[SceneObject], network: Network | None, forecast: Forecast) -> list[Threat]:
     """
     Ризик від кожного об'єкта окремо, найнебезпечніший перший.
 
@@ -63,7 +63,7 @@ def find_threats(uav: UAV, others: Sequence[SceneObject], network: Network, fore
     distances = np.array([other.surface_distance(uav_path - forecast(other)) for other in others])
     risks = (risk_at(distances, uav.safe_zones) * urgency).max(axis=1).tolist()
     closest = distances.argmin(axis=1).tolist()
-    opinions = ask_network(uav, others, network)
+    opinions = ask_network(uav, others, network) if network else {}
     threats = []
     for other, distance, risk, when in zip(others, distances, risks, closest, strict=True):
         risk = with_network(risk, opinions.get(other.name, 0.0))
@@ -75,7 +75,7 @@ def find_threats(uav: UAV, others: Sequence[SceneObject], network: Network, fore
                 closest=float(distance[when]),
                 closest_in=when / (len(distance) - 1) * config.FORECAST_S,
                 leaving=when == 0 and float(distance[-1]) > uav.safe_zones["yellow"],
-                unknown_to_network=other.moves and other.name not in opinions,
+                unknown_to_network=network is not None and other.moves and other.name not in opinions,
             )
         )
     return sorted(threats, key=lambda threat: threat.risk, reverse=True)

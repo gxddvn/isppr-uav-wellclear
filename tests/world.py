@@ -19,7 +19,7 @@ from core.kyiv_map import KyivMap, point_in_polygon
 from core.paths import MAPS_DIR, TEMPLATES_DIR
 
 MANEUVERS = tuple(texts.MANEUVERS.values())
-ML_RISK = 0.04  # так мережа відповідає на швидкостях зі сцени, тому тестам PyTorch не потрібен
+ML_RISK = 0.04  # відповідь мережі, коли небезпеки немає
 
 
 class FixedModel:
@@ -70,7 +70,7 @@ def kyiv_map(min_altitude=0.0):
 
 class World:
     def __init__(self, objects, ml_risk=ML_RISK, min_altitude=0.0, sim_speed=1.0, control=Control.ADVISE):
-        self.model = FixedModel(ml_risk)
+        self.model = None if ml_risk is None else FixedModel(ml_risk)  # None — мережу вимкнено, як у програмі
         self.flight = Flight(kyiv_map(min_altitude), self.model)
         self.flight.speed_factor = sim_speed
         self.load(objects)

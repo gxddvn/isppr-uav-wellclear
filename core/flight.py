@@ -43,7 +43,6 @@ class Advice:
 class Reason(StrEnum):
     """Чому політ не можна почати."""
 
-    NO_NETWORK = "no_network"
     NO_UAV = "no_uav"
     NOT_SET_UP = "not_set_up"
     TOO_LOW = "too_low"
@@ -86,7 +85,7 @@ def describe_threats(threats: list[Threat]) -> str:
 class Flight:
     def __init__(self, kyiv_map: KyivMap, network: Network | None, classes: ObjectClasses = CLASSES) -> None:
         self.kyiv_map = kyiv_map
-        self.network = network
+        self.network = network  # None — ризик рахує лише формула
         self.classes = classes  # app підставляє класи, які вміють себе малювати
         self.objects: list[SceneObject] = []
         self.speed_factor = 1.0  # у скільки разів швидше програвати політ; на сам політ не впливає
@@ -216,8 +215,6 @@ class Flight:
         """
         if self.in_progress:
             return None
-        if self.network is None:
-            return StartProblem(Reason.NO_NETWORK)
         if self.uav is None:
             return StartProblem(Reason.NO_UAV)
         for obj in self.objects:
@@ -271,8 +268,6 @@ class Flight:
         return self._forecasts[key]
 
     def threats_to(self, uav: UAV) -> list[Threat]:
-        if self.network is None:
-            raise RuntimeError("ризик не порахувати без нейромережі")
         return find_threats(uav, self.others(uav), self.network, self.forecast)
 
     def risk_of(self, uav: UAV) -> float:
@@ -441,7 +436,8 @@ class Flight:
 
     def _worst_opinions(self, uav: UAV) -> dict[str, float]:
         """Що мережа думає про кожен апарат. Вона зважає на курс, тож питаємо і про поворот, і про курс маршруту."""
-        assert self.network is not None  # без неї політ не почати
+        if self.network is None:
+            return {}
         straight = copy.copy(uav)
         straight.turn = 0.0
         turning, on_course = (ask_network(tried, self.others(uav), self.network) for tried in (uav, straight))
