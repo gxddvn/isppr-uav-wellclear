@@ -150,6 +150,8 @@ class MainWindow(QMainWindow):
         """Правити сцену можна лише до «Старту» й після «Стопу»."""
         self.model_browser.set_editable(editable)
         self.properties_panel.setEnabled(editable)
+        if editable:  # у полях ще числа з польоту: показати ті, що повернув «Стоп»
+            self.properties_panel.set_model(self.properties_panel.current_model)
         self.district_heights_panel.setEnabled(editable)
         self.locked_hint.setVisible(not editable)
 

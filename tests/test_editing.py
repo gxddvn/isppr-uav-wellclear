@@ -96,6 +96,19 @@ def test_models_can_be_looked_at_during_the_flight(window):
     assert not window.model_browser.btn_delete.isEnabled()
 
 
+def test_altitude_from_the_flight_is_not_taken_for_a_typed_one(window):
+    """Поля показують висоту в польоті. Одразу після «Стопу» вона не має потрапити в модель через «Старт» чи вихід."""
+    before = scene_state(window)
+    window.sim_panel.btn_start.click()
+    window.flight.uav.altitude = 63.0
+    window.properties_panel._poll_model()
+    assert window.properties_panel.edit_altitude.text() == "63.0"
+    window.sim_panel.btn_stop.click()
+    assert window.properties_panel.edit_altitude.text() == "50.0"
+    assert window.close()  # без питання про незбережені зміни
+    assert scene_state(window) == before
+
+
 def test_dragging_keeps_the_altitude(window):
     model = window.scene3d.selected
     drag(window.scene3d)
