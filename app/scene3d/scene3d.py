@@ -75,6 +75,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         self.camera_pitch = config.CAMERA_PITCH
 
         self.selected = None
+        self.display_lists: dict[str, int] = {}  # тип об'єкта → його 3D-модель, підготовлена для відеокарти
 
         # --- Симуляція ---
         self.is_simulating = False
@@ -110,7 +111,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
 
         self.kyiv_map.load_texture_qt()
-        self.display_lists = {}  # тип об'єкта → його 3D-модель, підготовлена для відеокарти
+        self.display_lists.clear()  # підготовлене для попереднього з'єднання з відеокартою вже не існує
 
     def _display_list(self, kind: str):
         """Модель готуємо, коли її вперше малюємо: лише тоді вікно вже має справу з відеокартою."""

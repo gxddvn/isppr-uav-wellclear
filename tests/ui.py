@@ -1,6 +1,8 @@
 """Сцена й вікно з PyQt для тестів. Логіку польоту перевіряють без неї, через tests/world.py."""
 
 import copy
+import itertools
+import sys
 
 from PyQt6.QtWidgets import QApplication
 
@@ -54,3 +56,33 @@ def contents(window):
     ]
     flight = window.flight
     return copy.deepcopy((objects, flight.kyiv_map.min_altitudes(), flight.speed_factor, flight.control))
+
+
+class RecordedGL:
+    """
+    Замість відеокарти: записує все, що сцена хотіла намалювати. Показувати вікно для цього не треба.
+
+    calls — (назва функції, її аргументи) у тому порядку, як їх викликано.
+    """
+
+    def __init__(self, monkeypatch):
+        self.calls: list[tuple] = []
+        self._numbers = itertools.count(1)
+        for name, module in list(sys.modules.items()):
+            if name.startswith("app.scene3d."):
+                for function in vars(module).copy():
+                    if function.startswith("gl"):
+                        monkeypatch.setattr(module, function, self._recorder(function))
+
+    def _recorder(self, name):
+        def call(*args):
+            self.calls.append((name, *args))
+            return next(self._numbers)  # номер створеного: display list, квадрик
+
+        return call
+
+    def draw(self, scene) -> list[tuple]:
+        """Один кадр."""
+        self.calls.clear()
+        scene.paintGL()
+        return list(self.calls)

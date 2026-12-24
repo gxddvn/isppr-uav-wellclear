@@ -42,5 +42,7 @@ class SphereModel(BaseModel3D, Sphere):
         x, base, z = self.position
         glTranslatef(x, base + self.diameter / 2, z)
         glColor3f(*self.color)
-        gluSphere(gluNewQuadric(), self.diameter / 2, 32, 32)
+        quad = gluNewQuadric()
+        gluSphere(quad, self.diameter / 2, 32, 32)
+        gluDeleteQuadric(quad)
         glPopMatrix()
