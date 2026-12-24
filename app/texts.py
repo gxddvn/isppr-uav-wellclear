@@ -15,6 +15,8 @@ JSON_OR_ANY_FILTER = "JSON Files (*.json);;All Files (*)"
 # --- меню ---
 MENU_FILE = "Файл"
 MENU_NEW_PROJECT = "Новий проєкт"
+MENU_OPEN_PROJECT = "Відкрити проєкт…"
+MENU_SAVE_PROJECT = "Зберегти проєкт…"
 MENU_EXIT = "Вихід"
 MENU_VIEW = "Вид"
 MENU_TOGGLE_CONSOLE = "Показати/сховати консоль"
@@ -36,11 +38,13 @@ ABOUT = (
 )
 
 # --- проєкт ---
-NEW_PROJECT_QUESTION = (
-    "Ви впевнені, що хочете створити новий проєкт?\nУсі поточні моделі та налаштування сцени буде втрачено."
-)
+UNSAVED_TITLE = "Незбережені зміни"
+UNSAVED_QUESTION = "Зберегти зміни у файл?\nЯкщо не зберегти, їх буде втрачено."
 OPEN_PROJECT_TITLE = "Відкрити файл проєкту"
 SAVE_PROJECT_TITLE = "Зберегти проєкт"
+PROJECT_FILE = "New_Project.json"
+PROJECT_LOAD_FAILED = "Не вдалося відкрити проєкт:\n{error}"
+PROJECT_SAVE_FAILED = "Не вдалося зберегти проєкт:\n{error}"
 
 # --- вкладки ---
 TAB_DISTRICT_HEIGHTS = "Мін. висоти районів"
@@ -65,9 +69,20 @@ CONSOLE = "Консоль:"
 # --- симуляція ---
 SIMULATION = "Керування симуляцією"
 SIMULATION_SPEED = "Швидкість симуляції"
+CONTROL = "Під час загрози програма"
+CONTROL_MODES = {  # ключі — core.flight.Control
+    "advise": "лише радить",
+    "act": "маневрує сама",
+}
+CONTROL_HINT = (
+    "Лише радить: маневр завжди обирає оператор.\n"
+    "Маневрує сама: програма спершу радить, а якщо оператор мовчить {answer:.0f}\u00a0с "
+    "(у червоній зоні {in_danger:.0f}\u00a0с), обирає маневр сама."
+)
 START = "▶ Старт"
 PAUSE = "⏸ Пауза"
 STOP = "⏹ Стоп"
+EDITING_LOCKED = "Під час польоту сцену не змінити. Спершу натисніть «Стоп»."
 START_PROBLEMS = {  # ключі — core.flight.Reason
     "no_network": "Нейромережу не завантажено, симуляцію не запущено.",
     "no_uav": "На сцені немає БПЛА, симуляцію не запущено.",
@@ -85,9 +100,15 @@ MANEUVERS = {
     "left": "Вліво",
     "right": "Вправо",
 }  # ключі — core.maneuvers.Maneuver
-WARNING_ZONE_TITLE = "Жовта зона: {name}"
-WARNING_ZONE_QUESTION = "Оберіть маневр:"
-MANEUVER_OPTION = "{name} (ризик {percent}%)"
+WARNING_ZONE = "Жовта зона: {name}"
+DANGER_ZONE = "Червона зона: {name}"
+ADVICE = "Радимо «{maneuver}»: під час маневру найближче буде {closest:.0f}\u00a0м."
+MANEUVER_OPTION = "{name}\n{closest:.0f}\u00a0м, ризик {risk:.0%}"
+MANEUVER_IMPOSSIBLE = "{name}\nнемає куди"
+PROGRAM_ACTS_IN = "Без відповіді програма маневруватиме сама через {seconds}\u00a0с."
+ALSO_WAITING = "Ще чекають на відповідь: {names}."
+CHOSEN_BY_OPERATOR = "{name}: обрано «{maneuver}», під час маневру найближче буде {closest:.0f}\u00a0м."
+CHOSEN_BY_PROGRAM = "{name}: програма сама обрала «{maneuver}», під час маневру найближче буде {closest:.0f}\u00a0м."
 
 # --- список моделей ---
 MODEL_LIST = "Список моделей:"
@@ -107,6 +128,7 @@ LOAD_FAILED_TITLE = "Не все завантажено"
 MAP_IMAGE_FAILED = "Не вдалося завантажити картинку карти: {error}"
 HEIGHTS_FAILED = "Не вдалося прочитати мінімальні висоти районів, тому всі вони нульові: {error}"
 DISTRICTS_FAILED = "Не вдалося завантажити райони, мінімальні висоти не діють: {error}"
+DEMO_FAILED = "Не вдалося відкрити демо-сценарій, тому сцена порожня: {error}"
 NETWORK_FAILED = "Не вдалося завантажити нейромережу, симуляція не запуститься: {error}"
 
 # --- чому файл не прочитано ---

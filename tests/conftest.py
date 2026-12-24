@@ -17,4 +17,41 @@ def close_windows():
 
         for widget in QApplication.topLevelWidgets():
             if not sip.isdeleted(widget):
+                if hasattr(widget, "flight"):  # головне вікно; без цього карти сотні вікон займають понад 4 ГБ
+                    widget.flight.kyiv_map.image = None
                 sip.delete(widget)
+
+
+@pytest.fixture(autouse=True)
+def no_unexpected_questions(monkeypatch):
+    """Справжнє вікно з питанням чекало б на відповідь вічно, тому несподіване питання — помилка тесту."""
+
+    def question(*args):
+        raise AssertionError(f"програма спитала: {args[2]}")
+
+    if sys.modules.get("PyQt6.QtWidgets"):
+        from PyQt6.QtWidgets import QMessageBox
+
+        monkeypatch.setattr(QMessageBox, "question", question)
+
+
+@pytest.fixture
+def messages(monkeypatch):
+    """Тексти вікон із повідомленнями замість самих вікон."""
+    from PyQt6.QtWidgets import QMessageBox
+
+    shown = []
+    for kind in ("information", "warning", "critical"):
+        monkeypatch.setattr(QMessageBox, kind, lambda parent, title, text, *args: shown.append(text))
+    return shown
+
+
+@pytest.fixture
+def path(monkeypatch, tmp_path):
+    """Файл, який користувач вибирає і щоб зберегти, і щоб відкрити."""
+    from PyQt6.QtWidgets import QFileDialog
+
+    path = str(tmp_path / "scene.json")
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (path, ""))
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: (path, ""))
+    return path

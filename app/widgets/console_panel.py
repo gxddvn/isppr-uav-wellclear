@@ -1,6 +1,7 @@
 from PyQt6.QtWidgets import QLabel, QTextEdit, QVBoxLayout, QWidget
 
 from app import texts
+from core import config
 
 
 class ConsolePanel(QWidget):
@@ -13,6 +14,7 @@ class ConsolePanel(QWidget):
         layout.addWidget(QLabel(texts.CONSOLE))
         self.text = QTextEdit()
         self.text.setReadOnly(True)
+        self.text.document().setMaximumBlockCount(config.CONSOLE_LINES)
         layout.addWidget(self.text)
 
     def log(self, message: str):

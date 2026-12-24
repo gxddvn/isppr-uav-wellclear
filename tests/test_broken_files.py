@@ -8,10 +8,11 @@ from unittest import mock
 
 import pytest
 from PyQt6.QtCore import QEventLoop, QTimer
-from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
+from PyQt6.QtWidgets import QApplication, QFileDialog
 
 from app import errors, scene_files, texts
 from app import main as main_module
+from app.project import Project
 from app.widgets.district_heights_panel import DistrictHeightsPanel
 from core.paths import MAPS_DIR, ML_MODELS_DIR, MODEL_SCALER_PATH, MODEL_WEIGHTS_PATH, MODELS_3D_DIR, TEMPLATES_DIR
 from ml.ml_system import LOAD_ERRORS, MLSystem
@@ -19,15 +20,6 @@ from tests.ui import open_scene
 from tests.world import kyiv_map, plane, uav
 
 NOT_JSON = "це не JSON {"
-
-
-@pytest.fixture
-def messages(monkeypatch):
-    """Тексти вікон із повідомленнями замість самих вікон."""
-    shown = []
-    for kind in ("information", "warning", "critical"):
-        monkeypatch.setattr(QMessageBox, kind, lambda parent, title, text, *args: shown.append(text))
-    return shown
 
 
 @pytest.fixture
@@ -142,7 +134,7 @@ def test_broken_template(tmp_path, messages, content, reason):
     path = tmp_path / "broken.json"
     if content is not None:
         path.write_text(content, encoding="utf-8")
-    main_module.TemplatesPanel(open_scene())._load_template_from_path(str(path))
+    main_module.TemplatesPanel(Project(open_scene()))._load_template_from_path(str(path))
     [message] = messages
     assert message.startswith("Не вдалося завантажити шаблон")
     assert reason in message
@@ -185,11 +177,11 @@ def test_missing_heights_leave_the_districts_working(maps):
 def test_template_keeps_the_district_heights(tmp_path, messages, monkeypatch):
     path = str(tmp_path / "scene.json")
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (path, ""))
-    main_module.TemplatesPanel(open_scene([uav()], min_altitude=30)).save_template()
+    main_module.TemplatesPanel(Project(open_scene([uav()], min_altitude=30))).save_template()
 
     scene = open_scene([uav()])
-    heights, templates = DistrictHeightsPanel(scene.kyiv_map), main_module.TemplatesPanel(scene)
-    templates.template_loaded.connect(heights.reload_table)
+    heights, templates = DistrictHeightsPanel(scene.kyiv_map), main_module.TemplatesPanel(Project(scene))
+    scene.scene_replaced.connect(heights.reload_table)
     templates._load_template_from_path(path)
     assert set(scene.kyiv_map.min_altitudes().values()) == {30}
     assert heights.table.cellWidget(0, 1).value() == 30
@@ -197,7 +189,7 @@ def test_template_keeps_the_district_heights(tmp_path, messages, monkeypatch):
 
 def test_template_without_heights_leaves_them_alone(messages):
     scene = open_scene([uav()], min_altitude=30)
-    main_module.TemplatesPanel(scene)._load_template_from_path(str(TEMPLATES_DIR / "Uav_Scenario_1.json"))
+    main_module.TemplatesPanel(Project(scene))._load_template_from_path(str(TEMPLATES_DIR / "Uav_Scenario_1.json"))
     assert set(scene.kyiv_map.min_altitudes().values()) == {30}
 
 
@@ -231,7 +223,7 @@ def hook(monkeypatch):
 def test_unexpected_error_in_step_is_shown_once_and_pauses(hook, messages, caplog):
     scene = open_scene([uav(), plane(z=600)])
     scene.start_simulation()
-    scene.flight.network.predict = lambda features: 1 / 0
+    scene.flight.network.predict_many = lambda rows: 1 / 0
 
     loop = QEventLoop()
     QTimer.singleShot(250, loop.quit)  # за цей час програма встигла б зробити п'ять кроків
@@ -254,7 +246,7 @@ def test_same_error_does_not_open_second_window(hook, messages):
 
 
 def test_templates_in_repository_are_fine(messages):
-    panel = main_module.TemplatesPanel(open_scene())
+    panel = main_module.TemplatesPanel(Project(open_scene()))
     for path in sorted(TEMPLATES_DIR.glob("*.json")):
         panel._load_template_from_path(str(path))
     assert messages

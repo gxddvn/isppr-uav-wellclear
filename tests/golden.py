@@ -1,8 +1,8 @@
 """
 Золоті сценарії: як програма поводиться зараз.
 
-Числа в scenarios/*.json і risk_cases.json — це знімок, а не еталон: частина з них хибна, і поле will_change каже,
-які задачі їх змінять. Після навмисної зміни логіки перезаписати й переглянути різницю в git:
+Числа в scenarios/*.json і risk_cases.json — це знімок, а не еталон. Після навмисної зміни логіки перезаписати
+й переглянути різницю в git:
 
     python -m tests.golden
 """
@@ -10,6 +10,7 @@
 import json
 from pathlib import Path
 
+from core.flight import Control
 from tests.world import MANEUVERS, World, plane, template, uav
 
 SCENARIOS_DIR = Path(__file__).parent / "scenarios"
@@ -33,7 +34,7 @@ def objects_of(scenario):
 
 
 def observe(scenario):
-    """Усе, що знімок пам'ятає про сценарій: ризик, рада оператору, вибір програми, чотири польоти."""
+    """Усе, що знімок пам'ятає про сценарій: ризик, порада, вибір програми й політ із кожною відповіддю оператора."""
     objects = objects_of(scenario)
     options = World(objects).warning_options()
     danger = World(objects).danger_decision()
@@ -42,6 +43,10 @@ def observe(scenario):
         "warning": {n: {"risk": round(o["risk"], 3), "altitude": round(o["altitude"], 2)} for n, o in options.items()},
         "danger": {"choice": danger["choice"], "scores": danger["scores"]},
         "flights": {name: World(objects).fly(operator=name) for name in MANEUVERS},
+        "silent operator": {
+            "програма лише радить": World(objects).fly(operator=None),
+            "програма маневрує сама": World(objects, control=Control.ACT).fly(operator=None),
+        },
     }
 
 

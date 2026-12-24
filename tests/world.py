@@ -14,7 +14,7 @@ import numpy as np
 
 from app import texts
 from core import config
-from core.flight import Flight
+from core.flight import Control, Flight
 from core.kyiv_map import KyivMap, point_in_polygon
 from core.paths import MAPS_DIR, TEMPLATES_DIR
 
@@ -29,9 +29,9 @@ class FixedModel:
         self.risk = risk
         self.features = []
 
-    def predict(self, features):
-        self.features.append(list(features))
-        return self.risk
+    def predict_many(self, rows):
+        self.features += [list(row) for row in rows]
+        return [self.risk] * len(rows)
 
 
 def uav(x=0.0, y=50.0, z=0.0, course=0.0, speed=120.0, name="UAV #1"):
@@ -69,11 +69,12 @@ def kyiv_map(min_altitude=0.0):
 
 
 class World:
-    def __init__(self, objects, ml_risk=ML_RISK, min_altitude=0.0, sim_speed=1.0):
+    def __init__(self, objects, ml_risk=ML_RISK, min_altitude=0.0, sim_speed=1.0, control=Control.ADVISE):
         self.model = FixedModel(ml_risk)
         self.flight = Flight(kyiv_map(min_altitude), self.model)
         self.flight.speed_factor = sim_speed
         self.load(objects)
+        self.flight.control = control
 
     # --- сцена ---
     @property
@@ -107,7 +108,7 @@ class World:
         return self.flight.threats_to(self.uav)
 
     def warning_options(self):
-        """Що бачить оператор у жовтій зоні. move_vector — куди БПЛА справді полетить, якщо це обрати."""
+        """Що радимо операторові. move_vector — куди БПЛА справді полетить, якщо це обрати."""
         options = self.flight.warning_options(self.uav)
         return {texts.MANEUVERS[o.maneuver]: {**vars(o), "move_vector": self._flown(o)} for o in options}
 
@@ -117,12 +118,12 @@ class World:
         trial.turn = option.turn
         x, y, z = trial.position
         self.flight._move(trial)
-        full_step = trial.speed / 3.6 * config.STEP_S * self.flight.speed_factor
+        full_step = trial.speed / 3.6 * config.STEP_S
         return [(x - trial.position[0]) / full_step, trial.position[1] - y, (trial.position[2] - z) / full_step]
 
     def danger_decision(self):
-        """Маневр, який у червоній зоні обирає програма, і оцінки варіантів."""
-        decision = self.flight.decide_in_danger(self.uav)
+        """Маневр, який програма обирає сама, і оцінки варіантів."""
+        decision = self.flight.decide(self.uav)
         return {
             "choice": texts.MANEUVERS[decision.option.maneuver],
             "scores": {texts.MANEUVERS[m]: round(float(score), 3) for m, score in decision.scores.items()},
@@ -138,8 +139,12 @@ class World:
         self.flight.reset()
 
     def step(self, operator="Підйом"):
-        """Один крок. Повертає рішення, які під час нього ухвалили оператор і програма."""
-        steps = self.flight.step(lambda _, options: next(o for o in options if texts.MANEUVERS[o.maneuver] == operator))
+        """Один крок. Повертає рішення, які під час нього ухвалили. Якщо operator — None, оператор мовчить."""
+
+        def answer(_, options):
+            return next(o for o in options if texts.MANEUVERS[o.maneuver] == operator) if operator else None
+
+        steps = self.flight.step(answer)
         decisions = []
         for step in steps:
             if step.by_operator:
@@ -160,7 +165,7 @@ class World:
             self.step()
 
     def fly(self, operator="Підйом", max_steps=3000):
-        """Летить, доки апарати не розійдуться. Оператор щоразу обирає той самий маневр."""
+        """Летить, доки апарати не розійдуться. Оператор щоразу обирає той самий маневр, а якщо None — мовчить."""
         self.start()
         closest, max_risk, decisions = math.inf, 0.0, []
         for _ in range(max_steps):

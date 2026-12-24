@@ -1,4 +1,5 @@
 import logging
+from contextlib import contextmanager
 
 from OpenGL.GL import (
     GL_AMBIENT,
@@ -22,15 +23,15 @@ from OpenGL.GL import (
     glLightfv,
     glShadeModel,
 )
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtOpenGLWidgets import QOpenGLWidget
-from PyQt6.QtWidgets import QInputDialog, QMessageBox
+from PyQt6.QtWidgets import QMessageBox
 
 from app import texts
 from app.scene_files import SceneFiles
 from core import config
-from core.flight import Flight
-from core.maneuvers import Option
+from core.flight import Control, Flight
+from core.maneuvers import Maneuver, Option
 from core.objects import UAV
 
 from .camera import apply_camera, set_projection
@@ -47,7 +48,16 @@ MODEL_CLASSES = {cls.kind: cls for cls in (UAVModel, PlaneModel, CylinderModel, 
 
 
 class Scene3D(QOpenGLWidget, SceneMouseHandler):
-    """Малює політ і передає йому дії користувача. Усі розрахунки — в core/flight.py."""
+    """
+    Малює політ і передає йому дії користувача. Усі розрахунки — в core/flight.py.
+
+    Від «Старту» до «Стопу», на паузі теж, сцену не правлять: інакше «Стоп» не знав би, що повертати.
+    Новий проєкт і шаблон спершу закінчують політ.
+    """
+
+    editing_allowed = pyqtSignal(bool)  # політ закінчився чи почався
+    scene_replaced = pyqtSignal()  # на сцені все нове: об'єкти, висоти районів, швидкість програвання, режим
+    stepped = pyqtSignal(list)  # зроблено крок; список UavStep
 
     def __init__(self, flight: Flight, files: SceneFiles, parent=None):
         super().__init__(parent)
@@ -64,17 +74,13 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         self.camera_yaw = config.CAMERA_YAW
         self.camera_pitch = config.CAMERA_PITCH
 
-        # --- Стартова сцена: по одному апарату кожного типу, для якого є 3D-модель ---
-        for kind, mesh in self.meshes.items():
-            flight.add(kind).mesh = mesh
-        flight.remember_start(flight.objects)
-        flight.apply_altitudes()
-
         self.selected = None
 
         # --- Симуляція ---
         self.is_simulating = False
+        self._answers: dict[str, Maneuver] = {}  # ім'я БПЛА → маневр, який щойно обрав оператор
         self.timer = QTimer(self)
+        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.timer.timeout.connect(self.update_simulation_step)
 
     @property
@@ -104,10 +110,13 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
 
         self.kyiv_map.load_texture_qt()
+        self.display_lists = {}  # тип об'єкта → його 3D-модель, підготовлена для відеокарти
 
-        for obj in self.objects:
-            if obj.mesh:
-                obj.display_list = create_display_list(obj.mesh)
+    def _display_list(self, kind: str):
+        """Модель готуємо, коли її вперше малюємо: лише тоді вікно вже має справу з відеокартою."""
+        if kind in self.meshes and kind not in self.display_lists:
+            self.display_lists[kind] = create_display_list(self.meshes[kind])
+        return self.display_lists.get(kind)
 
     def paintGL(self):
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
@@ -122,6 +131,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
 
         enlarge = max(1.0, self.camera_distance / config.CAMERA_DISTANCE)
         for obj in self.objects:
+            obj.display_list = self._display_list(obj.kind)
             obj.draw(selected=(self.selected == obj), enlarge=enlarge)
 
         # --- Траєкторії для UAV та Obstacle ---
@@ -137,38 +147,44 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         x, _, z = self.camera_target
         model = self.flight.add(kind)
         model.position[0], model.position[2] = x, z
-        self._attach_mesh(model)
         self.update()
         return model
 
-    def _attach_mesh(self, model):
-        model.mesh = self.meshes.get(model.kind)
-        if model.mesh:
-            model.display_list = create_display_list(model.mesh)
-
-    def load_objects(self, objects_data):
-        """Замінює об'єкти на сцені на записані в шаблоні."""
-        self.flight.load(objects_data)
-        for model in self.objects:
-            self._attach_mesh(model)
+    def load_objects(self, objects, min_altitudes=None, speed_factor=None, control=Control.ADVISE):
+        """
+        Замінює сцену на записану у файлі, і політ на цьому закінчується.
+        Якщо файл зламано, кидає помилку: сцена лишається, політ триває.
+        """
+        self.flight.load(objects, min_altitudes, speed_factor, control)
+        self._end_simulation()
+        self.selected = None
         self.update()
 
         if hasattr(self, "model_browser") and self.model_browser:
-            self.model_browser.refresh_list()
-            if self.model_browser.list.count() > 0:
-                self.model_browser.list.setCurrentRow(0)
+            self.model_browser.show_new_scene()
+        self.scene_replaced.emit()
 
     def select_model(self, obj):
         """Вибір моделі зі сцени."""
         self.selected = obj
         self.update()
 
-    def update_initial_state(self, obj):
-        """Запам'ятовує нове місце об'єкта після змін: туди його поверне «Стоп»."""
-        obj.position[1] = obj.altitude
-        self.flight.remember_start([obj])
+    @contextmanager
+    def paused(self):
+        """Поки відкрито вікно з питанням, політ чекає. Потім триває далі, якщо його за цей час не закінчили."""
+        was_simulating = self.is_simulating
+        if was_simulating:
+            self.pause_simulation()
+        try:
+            yield
+        finally:
+            if was_simulating and self.flight.in_progress:
+                self.resume_simulation()
 
     def start_simulation(self):
+        """Починає політ або продовжує його після паузи."""
+        if self.is_simulating:
+            return
         problem = self.flight.prepare_start()
         if problem:
             text = texts.START_PROBLEMS[problem.reason].format(
@@ -176,14 +192,26 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
             )
             QMessageBox.warning(self, texts.ERROR, text)
             return
+        self.editing_allowed.emit(False)
         self._run()
         logger.info("Симуляцію запущено")
 
     def _run(self):
         self.is_simulating = True
-        self.timer.start(round(config.STEP_S * 1000))
+        self.timer.start(self._step_interval())
+
+    def _step_interval(self) -> int:
+        """Скільки мілісекунд чекати між кроками. Сам крок завжди той самий, тому політ від цього не залежить."""
+        return round(config.STEP_S * 1000 / self.flight.speed_factor)
+
+    def set_speed_factor(self, speed_factor: float):
+        self.flight.speed_factor = speed_factor
+        if self.is_simulating:
+            self.timer.setInterval(self._step_interval())
 
     def pause_simulation(self):
+        if not self.is_simulating:
+            return
         self.is_simulating = False
         self.timer.stop()
         logger.info("Симуляцію призупинено")
@@ -193,18 +221,27 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         logger.info("Симуляцію продовжено")
 
     def stop_simulation(self):
-        self.is_simulating = False
-        self.timer.stop()
+        """Закінчує політ і повертає сцену, якою вона була на «Старті»."""
+        if not self.flight.in_progress:
+            return
         self.flight.reset()
+        self._end_simulation()
         self.update()
         logger.info("Симуляцію зупинено")
 
+    def _end_simulation(self):
+        self._answers.clear()
+        self.is_simulating = False
+        self.timer.stop()
+        self.editing_allowed.emit(True)
+
     def update_simulation_step(self):
         try:
-            steps = self.flight.step(self.ask_operator)
+            steps = self.flight.step(self._operator_answer)
         except Exception:
             self.pause_simulation()  # інакше та сама помилка повторюватиметься кожні 50 мс
             raise
+        self._answers.clear()  # відповідь стосується лише тієї поради, яку оператор бачив
         if not steps:
             logger.warning("На сцені немає БПЛА")
             self.pause_simulation()
@@ -219,17 +256,13 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
                     option.altitude,
                     strategy,
                 )
+        self.stepped.emit(steps)
         self.update()
 
-    def ask_operator(self, uav: UAV, options: list[Option]) -> Option | None:
-        """Жовта зона: симуляція чекає, доки оператор обере маневр. Скасував — лишається на паузі."""
-        self.pause_simulation()
-        labels = [
-            texts.MANEUVER_OPTION.format(name=texts.MANEUVERS[o.maneuver], percent=int(o.risk * 100)) for o in options
-        ]
-        title = texts.WARNING_ZONE_TITLE.format(name=uav.name)
-        choice, ok = QInputDialog.getItem(self, title, texts.WARNING_ZONE_QUESTION, labels, 0, False)
-        if not ok:
-            return None
-        self.resume_simulation()
-        return options[labels.index(choice)]
+    def answer(self, name: str, maneuver: Maneuver):
+        """Оператор обрав маневр. БПЛА почне його на наступному кроці, а на паузі — після «Старту»."""
+        self._answers[name] = maneuver
+
+    def _operator_answer(self, uav: UAV, options: list[Option]) -> Option | None:
+        maneuver = self._answers.get(uav.name)
+        return next((option for option in options if option.maneuver == maneuver), None)

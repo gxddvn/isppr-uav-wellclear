@@ -1,10 +1,6 @@
 {
   "title": "Шаблон Uav_Scenario_1: літак назустріч на 10 вище",
   "template": "Uav_Scenario_1.json",
-  "will_change": [
-    "UW-FIX-014",
-    "UW-FIX-028"
-  ],
   "now": {
     "risk": 0.6993,
     "warning": {
@@ -36,13 +32,14 @@
     },
     "flights": {
       "Підйом": {
-        "closest": 91.22,
-        "max_risk": 0.708,
+        "closest": 26.47,
+        "max_risk": 0.789,
         "decisions": [
           "оператор: Підйом",
-          "програма: Вправо"
+          "оператор: Підйом",
+          "оператор: Підйом"
         ],
-        "end_altitude": 52.0
+        "end_altitude": 90.0
       },
       "Спуск": {
         "closest": 31.65,
@@ -65,6 +62,22 @@
         "max_risk": 0.699,
         "decisions": [
           "оператор: Вправо"
+        ],
+        "end_altitude": 50.0
+      }
+    },
+    "silent operator": {
+      "програма лише радить": {
+        "closest": 14.19,
+        "max_risk": 0.858,
+        "decisions": [],
+        "end_altitude": 50.0
+      },
+      "програма маневрує сама": {
+        "closest": 49.65,
+        "max_risk": 0.785,
+        "decisions": [
+          "програма: Вправо"
         ],
         "end_altitude": 50.0
       }

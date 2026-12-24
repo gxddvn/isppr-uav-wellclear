@@ -10,6 +10,7 @@ MODELS_3D_DIR = ASSETS_DIR / "models"
 STYLE_PATH = ROOT / "app" / "style.qss"
 
 TEMPLATES_DIR = ROOT / "templates"
+DEMO_PATH = TEMPLATES_DIR / "Demo.json"  # сценарій, з яким відкривається програма
 
 DATASET_DIR = ROOT / "ml" / "datasets" / "synthetic"
 DATASET_PATH = DATASET_DIR / "synthetic_dataset.csv"

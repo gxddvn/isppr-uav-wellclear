@@ -1,5 +1,5 @@
 """
-Вибір маневру: варіанти для оператора в жовтій зоні й рішення програми в червоній.
+Вибір маневру: варіанти для оператора й рішення програми, коли вона маневрує сама.
 
 Кожен маневр оцінюємо прогнозом: БПЛА летить ним, решта апаратів теж рухається, і дивимось, як близько
 вони зійдуться. Ризик маневру — це ризик найменшої відстані.
@@ -14,7 +14,7 @@ from enum import StrEnum
 import numpy as np
 
 from core import config
-from core.objects import UAV, SceneObject
+from core.objects import UAV, Mode, SceneObject
 from core.risk_model import Forecast, choose_safest, risk_at
 
 logger = logging.getLogger(__name__)
@@ -33,6 +33,7 @@ class Option:
     altitude: float
     turn: float  # поворот від планового курсу, градуси; плюс — ліворуч
     risk: float  # якщо виконати маневр, а інші летітимуть як зараз
+    closest: float  # на скільки метрів тоді підійде найближчий об'єкт
 
 
 @dataclass
@@ -52,6 +53,8 @@ def _keeps_flying(other: SceneObject) -> None:
 def _turns(angle: float) -> Callable[[SceneObject], None]:
     def change(other: SceneObject) -> None:
         other.rotation = [other.rotation[0], other.rotation[1] + angle, other.rotation[2]]
+        if isinstance(other, UAV) and other.mode == Mode.RETURN:
+            other.mode = Mode.MANEUVER  # на маршрут уже не повертає
 
     return change
 
@@ -72,6 +75,13 @@ GUESSES = (  # перше — те, яке показуємо оператору
 )
 
 
+def start_maneuver(uav: UAV, altitude: float, turn: float) -> None:
+    uav.target_altitude = altitude
+    uav.turn = turn
+    uav.mode = Mode.MANEUVER
+    uav.closest = {}
+
+
 class Lookahead:
     """Інші апарати на кілька секунд уперед, для кожного припущення про їхній рух."""
 
@@ -90,16 +100,19 @@ class Lookahead:
             guess(other)
         return other
 
-    def risks(self, altitude: float, turn: float, guesses: slice = slice(None)) -> list[float]:
-        """Ризик маневру за кожним припущенням."""
+    def _distances(self, altitude: float, turn: float, guesses: slice = slice(None)) -> list[list[np.ndarray]]:
+        """Відстань до кожного об'єкта під час маневру, за кожним припущенням."""
         uav = copy.copy(self.uav)
-        uav.target_altitude = altitude
-        uav.turn = turn
+        start_maneuver(uav, altitude, turn)
         uav_path = self.forecast(uav)
         return [
-            max(self._risk(o.surface_distance(uav_path - path)) for o, path in zip(self.others, paths, strict=True))
+            [o.surface_distance(uav_path - path) for o, path in zip(self.others, paths, strict=True)]
             for paths in self.paths[guesses]
         ]
+
+    def risks(self, altitude: float, turn: float) -> list[float]:
+        """Ризик маневру за кожним припущенням."""
+        return [max(map(self._risk, distances)) for distances in self._distances(altitude, turn)]
 
     def _risk(self, distance: np.ndarray) -> float:
         risk = risk_at(distance, self.uav.safe_zones)
@@ -108,8 +121,9 @@ class Lookahead:
         return round(score, 6)  # різниця, менша за мільйонну, — це похибка обчислень, а не інший ризик
 
     def option(self, maneuver: Maneuver, altitude: float, turn: float) -> Option:
-        [risk] = self.risks(altitude, turn, slice(0, 1))
-        return Option(maneuver, altitude, turn, risk)
+        [distances] = self._distances(altitude, turn, slice(0, 1))
+        closest = min(float(distance.min()) for distance in distances)
+        return Option(maneuver, altitude, turn, max(map(self._risk, distances)), closest)
 
     def altitude_option(self, maneuver: Maneuver, up: int) -> Option | None:
         """

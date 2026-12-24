@@ -158,12 +158,13 @@ def test_second_uav_is_not_asked_when_the_first_one_solved_the_conflict():
     assert asked == ["UAV #1"]
 
 
-def test_cancelled_choice_ends_the_questions_of_this_step():
+def test_every_uav_gets_its_own_advice_until_somebody_maneuvers():
     asked = []
     world = World([uav(), uav(z=300, course=180, name="UAV #2")])
     world.start()
-    world.flight.step(lambda uav, options: asked.append(uav.name))  # нічого не обрав
-    assert asked == ["UAV #1"]
+    world.flight.step(lambda uav, options: asked.append(uav.name))  # поки нічого не обрав
+    assert asked == ["UAV #1", "UAV #2"]
+    assert set(world.flight.advice) == {"UAV #1", "UAV #2"}
 
 
 def test_obstacles_do_not_move():
@@ -210,9 +211,9 @@ def test_nobody_is_asked_about_a_departing_plane(z):
     assert world.step() == []
 
 
-@pytest.mark.parametrize("speed, position_after_step", [(1.0, 33.3333), (2.0, 66.6667)])
-def test_forecast_matches_the_flight(speed, position_after_step):
-    """Прогноз і політ — один закон руху, з будь-якою швидкістю симуляції."""
+@pytest.mark.parametrize("speed", [0.2, 1.0, 2.0])
+def test_forecast_matches_the_flight(speed):
+    """Прогноз і політ — один закон руху, з будь-якою швидкістю програвання."""
     world = World([uav(course=30), plane(z=2000)], sim_speed=speed)
     world.start()
     world.uav.target_altitude = 57.5
@@ -220,7 +221,7 @@ def test_forecast_matches_the_flight(speed, position_after_step):
     for _ in range(20):
         world.step()
     assert world.uav.position == pytest.approx(forecast[20].tolist())
-    assert np.hypot(world.uav.position[0], world.uav.position[2]) == pytest.approx(position_after_step, abs=1e-3)
+    assert np.hypot(world.uav.position[0], world.uav.position[2]) == pytest.approx(120 / 3.6)  # за секунду
 
 
 # --- вибір маневру ---

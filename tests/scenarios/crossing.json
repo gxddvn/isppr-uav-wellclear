@@ -44,10 +44,6 @@
       ]
     }
   ],
-  "will_change": [
-    "UW-FIX-014",
-    "UW-FIX-028"
-  ],
   "now": {
     "risk": 0.64,
     "warning": {
@@ -79,21 +75,19 @@
     },
     "flights": {
       "Підйом": {
-        "closest": 40.07,
+        "closest": 40.0,
         "max_risk": 0.702,
         "decisions": [
           "оператор: Підйом",
-          "програма: Вліво",
           "оператор: Підйом"
         ],
         "end_altitude": 90.0
       },
       "Спуск": {
-        "closest": 40.07,
+        "closest": 40.0,
         "max_risk": 0.702,
         "decisions": [
           "оператор: Спуск",
-          "програма: Вліво",
           "оператор: Спуск"
         ],
         "end_altitude": 10.0
@@ -111,6 +105,22 @@
         "max_risk": 0.64,
         "decisions": [
           "оператор: Вправо"
+        ],
+        "end_altitude": 50.0
+      }
+    },
+    "silent operator": {
+      "програма лише радить": {
+        "closest": 0.0,
+        "max_risk": 1.0,
+        "decisions": [],
+        "end_altitude": 50.0
+      },
+      "програма маневрує сама": {
+        "closest": 86.67,
+        "max_risk": 0.74,
+        "decisions": [
+          "програма: Вліво"
         ],
         "end_altitude": 50.0
       }

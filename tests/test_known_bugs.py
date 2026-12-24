@@ -194,7 +194,6 @@ def test_flight_time_matches_the_speed():
 # --- політ і файли ---
 
 
-@known_bug("UW-FIX-013")
 def test_stop_and_start_repeat_the_same_flight():
     world = World(scenario_1())
     first = world.fly(operator="Спуск")
@@ -202,7 +201,6 @@ def test_stop_and_start_repeat_the_same_flight():
     assert world.fly(operator="Спуск") == first
 
 
-@known_bug("UW-FIX-014")
 def test_uav_returns_to_its_course_after_the_maneuver():
     world = World([uav(), plane(z=250)])
     world.fly(operator="Вліво")
@@ -211,13 +209,11 @@ def test_uav_returns_to_its_course_after_the_maneuver():
     assert world.uav.position[0] == pytest.approx(0, abs=1)
 
 
-@known_bug("UW-FIX-028")
 def test_playback_speed_does_not_change_the_flight():
     closest = [World(scenario_1(), sim_speed=speed).fly(operator="Спуск")["closest"] for speed in (0.2, 1.0, 2.0)]
     assert max(closest) - min(closest) < 0.5
 
 
-@known_bug("UW-FIX-026")
 def test_saved_scene_opens_with_its_tower_and_sphere():
     world = World([uav()])
     world.add("Cylinder", z=100)
@@ -226,7 +222,6 @@ def test_saved_scene_opens_with_its_tower_and_sphere():
     assert [o["type"] for o in World(saved).save()] == [o["type"] for o in saved]
 
 
-@known_bug("UW-FIX-026")
 def test_broken_file_leaves_the_scene_alone():
     world = World([uav()])
     before = copy.deepcopy(world.save())

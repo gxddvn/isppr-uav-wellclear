@@ -9,8 +9,8 @@ class SceneMouseHandler:
     Міксін: обробка подій миші для 3D-сцени.
     Працює з об'єктами core.objects.SceneObject (self.selected.position, self.selected.rotation).
     Реалізовано:
-        • перетягування моделі по X/Z
-        • обертання моделі через Shift+ЛКМ
+        • перетягування моделі по X/Z, коли немає польоту
+        • обертання моделі через Shift+ЛКМ, коли немає польоту
         • обертання камери (ПКМ або СКМ)
         • масштабування коліщатком
     """
@@ -23,6 +23,8 @@ class SceneMouseHandler:
 
         # --- ЛКМ ---
         if event.button() == Qt.MouseButton.LeftButton:
+            if self.flight.in_progress:
+                return
             modifiers = event.modifiers()
 
             # === Shift + ЛКМ → обертання моделі ===
@@ -56,7 +58,6 @@ class SceneMouseHandler:
             new_pos = list(self.start_model_pos)
             new_pos[0] = self.start_model_pos[0] - dx * factor
             new_pos[2] = self.start_model_pos[2] - dz * factor
-            new_pos[1] = 0  # завжди на землі
 
             self.selected.position = new_pos
             self.update()
@@ -89,10 +90,6 @@ class SceneMouseHandler:
             Qt.MouseButton.MiddleButton,
             Qt.MouseButton.RightButton,
         ]:
-            if self.selected and (
-                getattr(self, "is_dragging_model", False) or getattr(self, "is_rotating_model", False)
-            ):
-                self.update_initial_state(self.selected)
             self.is_dragging_model = False
             self.is_rotating_model = False
             self.is_rotating_camera = False

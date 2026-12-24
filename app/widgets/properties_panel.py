@@ -4,6 +4,7 @@ from PyQt6.QtCore import QTimer, pyqtSignal
 from PyQt6.QtWidgets import QFormLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 from app import texts
+from core.kyiv_map import to_number
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +64,7 @@ class PropertiesPanel(QWidget):
 
     def apply_changes(self):
         """Зберегти зміни до об’єкта."""
-        if not self.current_model:
+        if not self.current_model or not self.isEnabled():  # панель вимкнено, доки триває політ
             return
 
         try:
@@ -71,12 +72,12 @@ class PropertiesPanel(QWidget):
             a_text = self.edit_altitude.text().strip()
 
             if s_text != "":
-                new_speed = float(s_text)
+                new_speed = to_number(s_text)
             else:
                 new_speed = self.current_model.speed
 
             if a_text != "":
-                new_alt = float(a_text)
+                new_alt = to_number(a_text)
             else:
                 new_alt = self.current_model.altitude
 
