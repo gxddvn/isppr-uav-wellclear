@@ -52,6 +52,14 @@ class UavStep:
         return total_risk(self.threats)
 
 
+def describe_threats(threats: list[Threat]) -> str:
+    """Рядок для логу: найнебезпечніші, а решта числом."""
+    shown = [str(threat) for threat in threats[: config.THREATS_IN_LOG]]
+    if len(threats) > len(shown):
+        shown.append(f"і ще {len(threats) - len(shown)}")
+    return "; ".join(shown) or "нікого поруч"
+
+
 class Flight:
     def __init__(self, kyiv_map: KyivMap, network: Network | None, classes: ObjectClasses = CLASSES) -> None:
         self.kyiv_map = kyiv_map
@@ -60,6 +68,7 @@ class Flight:
         self.objects: list[SceneObject] = []
         self.speed_factor = 1.0  # у скільки разів швидше програвати політ; на сам політ не впливає
         self._start: list[tuple[SceneObject, dict[str, Any]]] | None = None  # сцена на мить «Старту»
+        self._forecasts: dict[tuple, np.ndarray] = {}  # пораховані прогнози: за крок той самий потрібен багато разів
 
     # --- об'єкти ---
     @property
@@ -203,8 +212,12 @@ class Flight:
 
     def forecast(self, obj: SceneObject, ahead_s: float = config.FORECAST_S) -> np.ndarray:
         """Шлях об'єкта на стільки секунд уперед, якщо ніхто не змінить того, що робить зараз."""
-        seconds = np.arange(round(ahead_s / config.STEP_S) + 1) * config.STEP_S
-        return motion.path(obj, seconds, self._floor_for(obj))
+        floor = self._floor_for(obj)
+        key = (ahead_s, floor, *motion.path_key(obj))
+        if key not in self._forecasts:
+            seconds = np.arange(round(ahead_s / config.STEP_S) + 1) * config.STEP_S
+            self._forecasts[key] = motion.path(obj, seconds, floor)
+        return self._forecasts[key]
 
     def threats_to(self, uav: UAV) -> list[Threat]:
         if self.network is None:
@@ -236,12 +249,13 @@ class Flight:
         for uav in self.uavs:
             # рахуємо по черзі: наступний БПЛА вже бачить маневр попереднього
             step = UavStep(uav, self.threats_to(uav))
-            logger.info("%s, ризик %.3f: %s", uav.name, step.risk, "; ".join(map(str, step.threats)) or "нікого поруч")
+            logger.info("%s, ризик %.3f: %s", uav.name, step.risk, describe_threats(step.threats))
             # скасував — симуляція вже на паузі, про інші БПЛА цього разу не питаємо
             may_ask = not any(earlier.cancelled for earlier in steps)
             self._decide(step, ask_operator if may_ask else None)
             steps.append(step)
         if steps:
+            self._forecasts.clear()  # зараз усі зрушать, і старі прогнози вже не знадобляться
             for obj in self.objects:
                 if obj.moves:
                     self._move(obj)

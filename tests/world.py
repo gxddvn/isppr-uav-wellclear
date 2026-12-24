@@ -29,9 +29,9 @@ class FixedModel:
         self.risk = risk
         self.features = []
 
-    def predict(self, features):
-        self.features.append(list(features))
-        return self.risk
+    def predict_many(self, rows):
+        self.features += [list(row) for row in rows]
+        return [self.risk] * len(rows)
 
 
 def uav(x=0.0, y=50.0, z=0.0, course=0.0, speed=120.0, name="UAV #1"):

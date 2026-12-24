@@ -89,9 +89,13 @@ class MLSystem:
         self.model = model
 
     def predict(self, features):
+        return self.predict_many([features])[0]
+
+    def predict_many(self, rows):
+        """Ризик для кожного рядка ознак. Сто рядків разом коштують майже стільки ж, скільки один."""
         if self.model is None or self.scaler is None:
             raise RuntimeError("ML System is not initialized correctly")
-        features_scaled = self.scaler.transform([features])
+        features_scaled = self.scaler.transform(rows)
         X_tensor = torch.tensor(features_scaled, dtype=torch.float32)
         with torch.no_grad():
-            return self.model(X_tensor).item()
+            return self.model(X_tensor)[:, 0].tolist()

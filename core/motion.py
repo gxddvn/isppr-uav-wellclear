@@ -34,6 +34,12 @@ def altitude_after(obj: SceneObject, seconds: np.ndarray, floor: float) -> np.nd
     return obj.altitude + np.clip(climb, -config.CLIMB_SPEED * seconds, config.CLIMB_SPEED * seconds)
 
 
+def path_key(obj: SceneObject) -> tuple:
+    """Усе, від чого залежить path, крім часу й найменшої висоти: однакові ключі — однаковий шлях."""
+    route = (obj.mode, *obj.route_start) if isinstance(obj, UAV) else ()
+    return (obj.moves, *obj.position, obj.altitude, obj.target_altitude, obj.rotation[1], obj.turn, obj.speed, *route)
+
+
 def path(obj: SceneObject, seconds: np.ndarray, floor: float = 0.0) -> np.ndarray:
     """Де об'єкт буде через стільки секунд: рядок (x, висота, z) на кожну мить."""
     before_turn = seconds

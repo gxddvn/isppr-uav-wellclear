@@ -223,7 +223,7 @@ def hook(monkeypatch):
 def test_unexpected_error_in_step_is_shown_once_and_pauses(hook, messages, caplog):
     scene = open_scene([uav(), plane(z=600)])
     scene.start_simulation()
-    scene.flight.network.predict = lambda features: 1 / 0
+    scene.flight.network.predict_many = lambda rows: 1 / 0
 
     loop = QEventLoop()
     QTimer.singleShot(250, loop.quit)  # за цей час програма встигла б зробити п'ять кроків
