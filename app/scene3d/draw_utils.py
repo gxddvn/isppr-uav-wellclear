@@ -1,8 +1,12 @@
-from OpenGL.GL import *
+from OpenGL.GL import (
+    GL_BLEND, GL_COMPILE, GL_LIGHTING, GL_LINES, GL_ONE_MINUS_SRC_ALPHA, GL_SRC_ALPHA, GL_TRIANGLES,
+    GL_TRIANGLE_STRIP, glBegin, glBlendFunc, glCallList, glColor3f, glColor4f, glDisable, glEnable,
+    glEnd, glEndList, glGenLists, glLineWidth, glNewList, glPopMatrix, glPushMatrix, glTranslatef,
+    glVertex3f,
+)
 import math
-from .kyiv_map import KyivMapLayer
 
-def draw_grid(map_layer, step=500):
+def draw_grid(step=500):
     glDisable(GL_LIGHTING)
     glColor3f(0.3, 0.3, 0.3)
 
@@ -50,26 +54,6 @@ def draw_axis_gizmo(length=50.0):
     glEnd()
     glLineWidth(1.0)
 
-
-
-def draw_axis_arrow(pos, dir_vec, color=(1, 1, 1)):
-    x, y, z = pos
-    dx, dy, dz = dir_vec
-    head_len = 5.0
-    head_width = 2.5
-    glDisable(GL_LIGHTING)
-    glColor3f(*color)
-    glBegin(GL_TRIANGLES)
-    if dx:
-        glVertex3f(x, y, z)
-        glVertex3f(x - head_len, y + head_width, z + head_width)
-        glVertex3f(x - head_len, y - head_width, z - head_width)
-    elif dy:
-        glVertex3f(x, y, z)
-        glVertex3f(x + head_width, y - head_len, z + head_width)
-        glVertex3f(x - head_width, y - head_len, z - head_width)
-    glEnd()
-    glEnable(GL_LIGHTING)
 
 
 def draw_trajectory(pos, yaw, color=(1.0,1.0,1.0), length=50.0, forward_vector=(0,0,1), width=3.0):
@@ -133,41 +117,3 @@ def draw_ring(position, outer_radius=100.0, inner_radius=None, color=(0.2, 0.8, 
     glDisable(GL_BLEND)
     glEnable(GL_LIGHTING)
     glPopMatrix()
-
-def draw_cube(self, size=1.0):
-    hs = size / 2.0
-    glBegin(GL_QUADS)
-
-    # front
-    glVertex3f(-hs, -hs, hs)
-    glVertex3f(hs, -hs, hs)
-    glVertex3f(hs, hs, hs)
-    glVertex3f(-hs, hs, hs)
-    # back
-    glVertex3f(-hs, -hs, -hs)
-    glVertex3f(-hs, hs, -hs)
-    glVertex3f(hs, hs, -hs)
-    glVertex3f(hs, -hs, -hs)
-    # left
-    glVertex3f(-hs, -hs, -hs)
-    glVertex3f(-hs, -hs, hs)
-    glVertex3f(-hs, hs, hs)
-    glVertex3f(-hs, hs, -hs)
-    # right
-    glVertex3f(hs, -hs, -hs)
-    glVertex3f(hs, hs, -hs)
-    glVertex3f(hs, hs, hs)
-    glVertex3f(hs, -hs, hs)
-    # top
-    glVertex3f(-hs, hs, -hs)
-    glVertex3f(-hs, hs, hs)
-    glVertex3f(hs, hs, hs)
-    glVertex3f(hs, hs, -hs)
-    # bottom
-    glVertex3f(-hs, -hs, -hs)
-    glVertex3f(hs, -hs, -hs)
-    glVertex3f(hs, -hs, hs)
-    glVertex3f(-hs, -hs, hs)
-
-    glEnd()
-

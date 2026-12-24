@@ -1,7 +1,15 @@
 import json
-import math
-from OpenGL.GL import *
-from OpenGL.GLU import *
+from OpenGL.GL import (
+    GL_BLEND, GL_COMPILE, GL_LIGHTING, GL_LINE_LOOP, GL_ONE_MINUS_SRC_ALPHA, GL_QUADS, GL_SRC_ALPHA,
+    GL_TEXTURE_2D, glBegin, glBlendFunc, glCallList, glColor3f, glColor4f,
+    glDeleteLists, glDisable, glEnable, glEnd, glEndList, glGenLists, glLineWidth, glNewList,
+    glTexCoord2f, glVertex3f,
+)
+from OpenGL.GLU import (
+    GLU_TESS_BEGIN, GLU_TESS_COMBINE, GLU_TESS_END, GLU_TESS_VERTEX, gluDeleteTess,
+    gluNewTess, gluTessBeginContour, gluTessBeginPolygon, gluTessCallback, gluTessEndContour,
+    gluTessEndPolygon, gluTessVertex,
+)
 from PyQt6.QtGui import QImage
 from PyQt6.QtOpenGL import QOpenGLTexture
 
@@ -27,9 +35,6 @@ class KyivMapLayer:
         self.geojson_path = geojson_path
 
         self.west, self.south, self.east, self.north = bounds
-
-        self.base_lon = (self.west + self.east) / 2
-        self.base_lat = (self.south + self.north) / 2
 
         self.scale = 1000.0
 
@@ -317,27 +322,9 @@ class KyivMapLayer:
     def mirror_polygon_x(self, poly, center_x=0.0):
         return [(2 * center_x - x, z) for x, z in poly]
 
-    def rotate_polygon(self, poly, center=(0.0, 0.0), angle_deg=0.0):
-        angle = math.radians(angle_deg)
-        cx, cz = center
-        out = []
-        for x, z in poly:
-            dx, dz = x - cx, z - cz
-            rx = dx * math.cos(angle) - dz * math.sin(angle)
-            rz = dx * math.sin(angle) + dz * math.cos(angle)
-            out.append((rx + cx, rz + cz))
-        return out
-
     # ---------------------------
     # ALTITUDE MANAGEMENT (invalidate DL on change)
     # ---------------------------
-    def set_min_altitude_for_district(self, district_index: int, min_alt: float):
-        if 0 <= district_index < len(self.districts):
-            self.districts[district_index]["min_altitude"] = float(min_alt)
-            self.invalidate_display_lists()
-            return True
-        return False
-
     def set_min_altitude_for_district_by_name(self, name: str, min_alt: float):
         for d in self.districts:
             if d["name"] == name:

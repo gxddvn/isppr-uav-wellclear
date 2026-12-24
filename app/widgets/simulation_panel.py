@@ -1,4 +1,4 @@
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QPushButton, QLabel, QSlider,QDoubleSpinBox, QHBoxLayout
+from PyQt6.QtWidgets import QWidget, QVBoxLayout, QPushButton, QLabel, QSlider
 from PyQt6.QtCore import Qt, pyqtSignal
 
 class SimulationPanel(QWidget):
@@ -6,7 +6,6 @@ class SimulationPanel(QWidget):
     stop_clicked = pyqtSignal()
     pause_clicked = pyqtSignal()
     speed_changed = pyqtSignal(float)
-    min_altitude_changed = pyqtSignal(float)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -33,6 +32,3 @@ class SimulationPanel(QWidget):
         self.speed_slider.valueChanged.connect(
             lambda val: self.speed_changed.emit(val / 5.0)
         )
-
-    def on_min_altitude_changed(self, value):
-        self.min_altitude_changed.emit(value)

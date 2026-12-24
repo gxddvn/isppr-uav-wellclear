@@ -1,6 +1,8 @@
 import math
-from OpenGL.GL import *
-from OpenGL.GLU import *
+from OpenGL.GL import (
+    GL_MODELVIEW, GL_PROJECTION, glFrustum, glLoadIdentity, glMatrixMode, glMultMatrixf,
+    glTranslatef,
+)
 
 def apply_camera(scene):
     ex = scene.camera_distance * math.cos(math.radians(scene.camera_pitch)) * math.sin(math.radians(scene.camera_yaw))
@@ -9,17 +11,7 @@ def apply_camera(scene):
     glLoadIdentity()
     _glu_look_at(ex, ey, ez, 0, 0, 0, 0, 1, 0)
 
-def paintGL(self):
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
-    glLoadIdentity()
-    apply_camera(self)
-
-    self._modelview = glGetDoublev(GL_MODELVIEW_MATRIX)
-    self._projection = glGetDoublev(GL_PROJECTION_MATRIX)
-    self._viewport = glGetIntegerv(GL_VIEWPORT)
-
 def set_projection(w, h):
-    from OpenGL.GL import glMatrixMode, glLoadIdentity, glFrustum, GL_PROJECTION, GL_MODELVIEW
     aspect = w / max(h, 1)
     glMatrixMode(GL_PROJECTION)
     glLoadIdentity()
@@ -56,12 +48,5 @@ def _glu_look_at(eyeX, eyeY, eyeZ, centerX, centerY, centerZ, upX, upY, upZ):
         [s[2], u[2], -f[2], 0],
         [0, 0, 0, 1]
     ]
-    from OpenGL.GL import glMultMatrixf, glTranslatef
     glMultMatrixf([m[j][i] for i in range(4) for j in range(4)])
     glTranslatef(-eyeX, -eyeY, -eyeZ)
-
-def project_world_to_screen(x, y, z):
-    model = glGetDoublev(GL_MODELVIEW_MATRIX)
-    proj = glGetDoublev(GL_PROJECTION_MATRIX)
-    view = glGetIntegerv(GL_VIEWPORT)
-    return gluProject(x, y, z, model, proj, view)

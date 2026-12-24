@@ -1,19 +1,6 @@
-from OpenGL.GL import *
-from OpenGL.GLU import *
+from OpenGL.GL import glColor3f, glPopMatrix, glPushMatrix, glRotatef, glTranslatef
+from OpenGL.GLU import gluCylinder, gluDeleteQuadric, gluDisk, gluNewQuadric, gluSphere
 from .base_model import BaseModel3D
-import math
-
-class StaticObstacle:
-    def __init__(self, position=(0, 0, 0)):
-        self.position = position  # x, y, z
-        self.color = (0.5, 0.5, 0.5)
-
-    def draw(self):
-        pass
-
-    def set_color(self, color):
-        self.color = color
-
 
 class CylinderModel(BaseModel3D):
     def __init__(self, name, position=(0,0,0), radius=10, height=50):

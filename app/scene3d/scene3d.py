@@ -1,19 +1,23 @@
 import os
 from PyQt6.QtOpenGLWidgets import QOpenGLWidget
 from PyQt6.QtCore import Qt, QTimer
-from OpenGL.GL import *
-from OpenGL.GLU import *
+from OpenGL.GL import (
+    GL_AMBIENT, GL_BLEND, GL_COLOR_BUFFER_BIT, GL_COLOR_MATERIAL, GL_DEPTH_BUFFER_BIT,
+    GL_DEPTH_TEST, GL_DIFFUSE, GL_LIGHT0, GL_LIGHTING, GL_NORMALIZE, GL_ONE_MINUS_SRC_ALPHA,
+    GL_POSITION, GL_SMOOTH, GL_SRC_ALPHA, glBlendFunc, glClear, glClearColor, glEnable, glLightfv,
+    glLoadIdentity, glShadeModel,
+)
 from PyQt6.QtWidgets import QMessageBox
 from PyQt6.QtWidgets import QInputDialog
 
 from .camera import apply_camera, set_projection
-from .draw_utils import draw_grid, draw_outline, draw_axis_gizmo, draw_trajectory, create_display_list, draw_cube
+from .draw_utils import draw_grid, create_display_list
 from .model_loader import load_gltf_model
 from .mouse_events import SceneMouseHandler
 from .base_model import BaseModel3D
 from .uav import UAV
 from .obstacle import Obstacle
-from core.risk_model import compute_distance, compute_alt_diff, compute_heading_diff, wald, hurwicz, laplace, savage, compute_collaborative_risk, hybrid_decision
+from core.risk_model import compute_distance, compute_collaborative_risk, hybrid_decision
 import math
 import numpy as np
 import copy
@@ -45,8 +49,6 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         self.initial_states = {}
 
         self.min_altitude_margin = 5.0
-
-        self.min_vertical_buffer = 5.0
 
         self.load_errors = []
         self.mesh_uav = self._load_mesh(str(MODELS_3D_DIR / "uav" / "scene.gltf"))
@@ -126,7 +128,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         glLoadIdentity()
         apply_camera(self)
 
-        draw_grid(self.kyiv_map, step=500)
+        draw_grid(step=500)
 
         if self.kyiv_map:
             self.kyiv_map.draw()
@@ -240,17 +242,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
             if self.model_browser.list.count() > 0:
                 self.model_browser.list.setCurrentRow(0)
 
-        self.refresh_model_list()
         print("[TEMPLATE] Завантаження завершено.")
-
-    def refresh_model_list(self):
-        """Оновлює список моделей у панелі керування або селекті."""
-        self.model_list = [obj.name for obj in self.objects]  # якщо потрібен список імен
-        # Якщо є UI-селект:
-        if hasattr(self, 'model_select_widget'):
-            self.model_select_widget.clear()
-            self.model_select_widget.addItems(self.model_list)
-        print("[UI] Список моделей оновлено.")
 
     def select_model(self, obj: BaseModel3D):
         """Вибір моделі зі сцени."""
@@ -307,12 +299,6 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
                 obj.rotation = rot.copy()
         self.update()
         print("[Simulation] ⏹ Зупинено")
-
-    def set_min_altitude(self, value: float):
-        """Задає мінімальну висоту польоту і оновлює сцену."""
-        self.min_altitude = value
-        self.update()
-
 
     def can_start_simulation(self):
         """Перевірка, чи всі об’єкти мають speed і altitude"""
@@ -590,14 +576,6 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
 
     def on_district_heights_updated(self, mapping: dict):
         self.update()
-        if callable(getattr(self, "log", None)):
-            self.log(f"[Scene3D] Оновлено мін. висоти районів ({len(mapping)} записів)")
-
-    def check_min_altitude_for_object(self, obj):
-        x = obj.position[0]
-        z = obj.position[2]
-        required_min = self.kyiv_map_layer.get_min_altitude(x, z)
-        return required_min
 
     def get_local_min_altitude_for(self, obj: BaseModel3D):
         """
@@ -606,4 +584,3 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         """
         district_min = self.kyiv_map.get_min_altitude(obj.position[0], obj.position[2])
         return district_min + self.min_altitude_margin
-

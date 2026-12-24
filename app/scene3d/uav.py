@@ -1,17 +1,15 @@
 from .base_model import BaseModel3D
-from OpenGL.GL import *
+from OpenGL.GL import glCallList, glPopMatrix, glPushMatrix, glRotatef, glScalef, glTranslatef
 from .draw_utils import draw_ring, draw_outline, draw_axis_gizmo
 
 class UAV(BaseModel3D):
     def __init__(self, name, mesh, position=[0.0, 0.0, 0.0], rotation=[0, 0, 0], speed=0.0, altitude=0.0, scale=0.2, move_vector=(0,0,1)):
         super().__init__(name, mesh, position, rotation, speed, altitude, scale, move_vector)
-        self.type = "UAV"
         self.safe_zones = {
             "red": 150,
             "yellow": 450,
             "green": 1450,
         }
-        self._hold_warning_ticks = 0
 
     def draw(self, selected=False):
         glPushMatrix()
@@ -40,4 +38,3 @@ class UAV(BaseModel3D):
             draw_axis_gizmo()
 
         glPopMatrix()
-

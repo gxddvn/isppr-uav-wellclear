@@ -1,4 +1,4 @@
-from OpenGL.GL import *
+from OpenGL.GL import glCallList, glPopMatrix, glPushMatrix, glRotatef, glScalef, glTranslatef
 from .draw_utils import draw_outline, draw_axis_gizmo, draw_trajectory
 
 class BaseModel3D:
@@ -14,7 +14,6 @@ class BaseModel3D:
         self.display_list = None
 
         self.move_vector = list(move_vector)
-        self.initial_rotation = self.rotation.copy()
 
     def draw(self, selected=False):
         """Малювання моделі та її обгортки, якщо selected=True"""
