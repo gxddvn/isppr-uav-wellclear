@@ -7,7 +7,7 @@ from core import config
 class SceneMouseHandler:
     """
     Міксін: обробка подій миші для 3D-сцени.
-    Працює з об'єктами SceneObject (self.selected.position, self.selected.rotation).
+    Працює з об'єктами core.objects.SceneObject (self.selected.position, self.selected.rotation).
     Реалізовано:
         • перетягування моделі по X/Z
         • обертання моделі через Shift+ЛКМ

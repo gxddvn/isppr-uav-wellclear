@@ -1,6 +1,4 @@
-import json
 import logging
-import os
 
 from OpenGL.GL import (
     GL_BLEND,
@@ -44,50 +42,26 @@ from OpenGL.GLU import (
 from PyQt6.QtGui import QImage
 from PyQt6.QtOpenGL import QOpenGLTexture
 
-from app import texts
-from app.errors import FILE_ERRORS, describe
 from core import config
+from core.kyiv_map import KyivMap, mirror_x
 
 logger = logging.getLogger(__name__)
 
 
-def load_map_bounds(path: str):
-    """Межі карти (захід, південь, схід, північ), записані генератором поруч із картинкою."""
-    with open(path, encoding="utf-8") as f:
-        data = json.load(f)
-    return tuple(float(data[side]) for side in ("west", "south", "east", "north"))
-
-
-class KyivMapLayer:
+class KyivMapLayer(KyivMap):
     """
-    Оптимізований шар карти Києва:
-    - Текстура карти
-    - Райони з GeoJSON
-    - Точне екструдування полігонів (GLU tessellation)
-    - Кешування геометрії у Display Lists для продуктивності
+    Карта Києва, яка вміє себе малювати: картинка, контури районів і їхні мінімальні висоти.
+    Об'єми висот довго рахувати (тесселяція GLU), тому вони лежать у display lists.
     """
 
-    def __init__(self, texture_path: str, geojson_path: str, bounds_path: str):
+    def __init__(self, texture_path: str):
+        super().__init__()
         self.texture_path = texture_path
-        self.geojson_path = geojson_path
-
-        self.scale = config.MAP_HALF_SIZE
-
+        self.image = None  # прочитана картинка; None після того, як вона потрапила у відеокарту
         self.texture = None
-        self.districts = []
-
+        self.scale = config.MAP_HALF_SIZE
         self.district_dl = []
-        self.dl_valid = False
-
-        self.load_errors = []
-        self.image = QImage(texture_path)
-        if self.image.isNull():
-            self.load_errors.append(describe(texts.MAP_IMAGE_FAILED, self._image_error()))
-        try:
-            self.west, self.south, self.east, self.north = load_map_bounds(bounds_path)
-            self._load_geojson()
-        except FILE_ERRORS as e:
-            self.load_errors.append(describe(texts.DISTRICTS_FAILED, e))
+        self.drawn_altitudes = None  # для яких висот зібрано district_dl
 
         self.district_colors = [
             (1, 0, 0),
@@ -117,54 +91,6 @@ class KyivMapLayer:
         self.texture.setMagnificationFilter(QOpenGLTexture.Filter.Linear)
         self.texture.setWrapMode(QOpenGLTexture.WrapMode.ClampToEdge)
         logger.info("Карту завантажено")
-
-    def _image_error(self) -> Exception:
-        if os.path.exists(self.texture_path):
-            return ValueError(self.texture_path)
-        return FileNotFoundError(self.texture_path)
-
-    # ---------------------------
-    # РАЙОНИ (GEOJSON)
-    # ---------------------------
-    def _load_geojson(self):
-        with open(self.geojson_path, encoding="utf-8") as f:
-            data = json.load(f)
-
-        districts = []
-        for feature in data["features"]:
-            name = feature["properties"].get("name", "unknown")
-            min_alt = feature["properties"].get("min_altitude", 0)
-            geom = feature["geometry"]
-            polys = []
-
-            if geom["type"] == "Polygon":
-                for ring in geom["coordinates"]:
-                    polys.append(self._convert_polygon(ring))
-
-            elif geom["type"] == "MultiPolygon":
-                for mp in geom["coordinates"]:
-                    for ring in mp:
-                        polys.append(self._convert_polygon(ring))
-
-            districts.append({"name": name, "min_altitude": float(min_alt), "polygons": polys})
-
-        self.districts = districts
-        self.invalidate_display_lists()
-        logger.info("Районів завантажено: %d", len(self.districts))
-
-    # ---------------------------
-    # ПЕРЕВЕДЕННЯ КООРДИНАТ
-    # ---------------------------
-    def _convert_polygon(self, poly):
-        out = []
-        for lon, lat in poly:
-            nx = (lon - self.west) / (self.east - self.west)
-            nz = (lat - self.south) / (self.north - self.south)
-
-            x = (nx - 0.5) * self.scale * 2
-            z = (nz - 0.5) * self.scale * 2
-            out.append((x, z))
-        return out
 
     # ---------------------------
     # КАРТА: ТЕКСТУРА Й МЕЖІ
@@ -200,8 +126,8 @@ class KyivMapLayer:
 
         for i, dist in enumerate(self.districts):
             glColor3f(*self.district_colors[i % len(self.district_colors)])
-            for poly in dist["polygons"]:
-                mirrored = self.mirror_polygon_x(poly)
+            for poly in dist.polygons:
+                mirrored = mirror_x(poly)
                 glBegin(GL_LINE_LOOP)
                 for x, z in mirrored:
                     glVertex3f(x, 0.1, z)
@@ -284,30 +210,24 @@ class KyivMapLayer:
     # ---------------------------
     # СПИСКИ OPENGL
     # ---------------------------
-    def invalidate_display_lists(self):
-        """Позначити, що DL не валідні та потрібно пересоздати."""
-        self.dl_valid = False
-
     def delete_display_lists(self):
         """Видалити поточні GL списки (якщо були)."""
         for dl in self.district_dl:
             if dl:
                 glDeleteLists(dl, 1)
         self.district_dl = []
-        self.dl_valid = False
 
     def build_altitude_display_lists(self):
         """
         Побудова/перебудова display lists для всіх районів.
-        Викликати, коли змінено min_altitude або після завантаження GeoJSON.
         """
         # видаляємо старі
         self.delete_display_lists()
 
         self.district_dl = []
         for i, dist in enumerate(self.districts):
-            h = float(dist.get("min_altitude", 0.0))
-            if h <= 0 or not dist["polygons"]:
+            h = dist.min_altitude
+            if h <= 0 or not dist.polygons:
                 self.district_dl.append(None)
                 continue
 
@@ -319,14 +239,14 @@ class KyivMapLayer:
             glColor4f(r, g, b, 0.3)
 
             # Для кожного полігона району малюємо екструзію
-            for poly in dist["polygons"]:
-                mirrored = self.mirror_polygon_x(poly)
+            for poly in dist.polygons:
+                mirrored = mirror_x(poly)
                 self._draw_extruded_polygon_immediate(mirrored, h)
 
             glEndList()
             self.district_dl.append(dl)
 
-        self.dl_valid = True
+        self.drawn_altitudes = self.min_altitudes()
 
     # ---------------------------
     # МАЛЮВАННЯ ПРИЗМ
@@ -335,8 +255,7 @@ class KyivMapLayer:
         """
         Основна функція рендеру — використовує display lists.
         """
-        # Перевірити чи потрібно пересоздати DL
-        if not self.dl_valid:
+        if self.drawn_altitudes != self.min_altitudes():
             self.build_altitude_display_lists()
 
         glDisable(GL_LIGHTING)
@@ -350,65 +269,3 @@ class KyivMapLayer:
 
         glDisable(GL_BLEND)
         glEnable(GL_LIGHTING)
-
-    # ---------------------------
-    # ДОПОМІЖНЕ
-    # ---------------------------
-    def mirror_polygon_x(self, poly, center_x=0.0):
-        return [(2 * center_x - x, z) for x, z in poly]
-
-    # ---------------------------
-    # МІНІМАЛЬНІ ВИСОТИ
-    # ---------------------------
-    def set_min_altitude_for_district_by_name(self, name: str, min_alt: float):
-        for d in self.districts:
-            if d["name"] == name:
-                d["min_altitude"] = float(min_alt)
-                self.invalidate_display_lists()
-                return True
-        return False
-
-    def get_min_altitude(self, x, z):
-        d = self.find_district(x, z)
-        if d:
-            return float(d.get("min_altitude", 0.0))
-        return 0.0
-
-    def export_min_altitudes(self, path: str):
-        out = {d["name"]: d.get("min_altitude", 0) for d in self.districts}
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(out, f, ensure_ascii=False, indent=2)
-
-    def import_min_altitudes(self, path: str):
-        """Бере висоти з файлу. Якщо файл не підходить, кидає одну з FILE_ERRORS і нічого не міняє."""
-        with open(path, encoding="utf-8") as f:
-            data = json.load(f)
-        altitudes = {d["name"]: float(data[d["name"]]) for d in self.districts if d["name"] in data}
-        if not altitudes:
-            raise ValueError("жодного знайомого району")
-        for d in self.districts:
-            d["min_altitude"] = altitudes.get(d["name"], d["min_altitude"])
-        self.invalidate_display_lists()
-
-    # ---------------------------
-    # ПОШУК РАЙОНУ
-    # ---------------------------
-    def point_in_polygon(self, x, z, poly):
-        inside = False
-        n = len(poly)
-        px, pz = x, z
-
-        for i in range(n):
-            x1, z1 = poly[i]
-            x2, z2 = poly[(i + 1) % n]
-
-            if ((z1 > pz) != (z2 > pz)) and (px < (x2 - x1) * (pz - z1) / (z2 - z1 + 1e-9) + x1):
-                inside = not inside
-        return inside
-
-    def find_district(self, x, z):
-        for dist in self.districts:
-            for poly in dist["polygons"]:
-                if self.point_in_polygon(x, z, poly):
-                    return dist
-        return None

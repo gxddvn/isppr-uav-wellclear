@@ -6,14 +6,14 @@ from PyQt6 import sip
 
 from app.logs import configure
 from app.main import MainWindow
-from tests import world  # noqa: F401  створює QApplication
+from tests import ui  # noqa: F401  створює QApplication
 
 
 def test_window_opens_without_arguments():
     window = MainWindow()
     assert window.scene3d.load_errors == []
     assert [o.name for o in window.scene3d.objects] == ["UAV #1", "Plane #1"]
-    assert window.ml_system is window.scene3d.ml_system
+    assert window.ml_system is window.flight.network
 
 
 def test_console_shows_program_logs_and_hides_other_libraries():

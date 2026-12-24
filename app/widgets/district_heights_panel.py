@@ -13,14 +13,15 @@ from PyQt6.QtWidgets import (
 
 from app import texts
 from app.errors import FILE_ERRORS, describe
+from core.kyiv_map import KyivMap
 
 
 class DistrictHeightsPanel(QWidget):
-    heights_updated = pyqtSignal(dict)
+    heights_updated = pyqtSignal()
 
-    def __init__(self, kyiv_map_layer, parent=None):
+    def __init__(self, kyiv_map: KyivMap, parent=None):
         super().__init__(parent)
-        self.kyiv = kyiv_map_layer
+        self.kyiv = kyiv_map
         self.init_ui()
         self.reload_table()
 
@@ -46,22 +47,21 @@ class DistrictHeightsPanel(QWidget):
         districts = self.kyiv.districts
         self.table.setRowCount(len(districts))
         for i, d in enumerate(districts):
-            name_item = QTableWidgetItem(d["name"])
+            name_item = QTableWidgetItem(d.name)
             name_item.setFlags(Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled)
             self.table.setItem(i, 0, name_item)
 
             spin = QSpinBox()
             spin.setRange(0, 5000)
-            spin.setValue(int(d.get("min_altitude", 0)))
+            spin.setValue(int(d.min_altitude))
             spin.valueChanged.connect(self._make_on_value_changed(i))
             self.table.setCellWidget(i, 1, spin)
 
     def _make_on_value_changed(self, row):
         def handler(val):
             name = self.table.item(row, 0).text()
-            self.kyiv.set_min_altitude_for_district_by_name(name, float(val))
-            mapping = {d["name"]: d["min_altitude"] for d in self.kyiv.districts}
-            self.heights_updated.emit(mapping)
+            self.kyiv.set_min_altitude(name, val)
+            self.heights_updated.emit()
 
         return handler
 
@@ -83,6 +83,5 @@ class DistrictHeightsPanel(QWidget):
                 QMessageBox.warning(self, texts.ERROR, describe(texts.IMPORT_FAILED, e))
                 return
             self.reload_table()
-            mapping = {d["name"]: d["min_altitude"] for d in self.kyiv.districts}
-            self.heights_updated.emit(mapping)
+            self.heights_updated.emit()
             QMessageBox.information(self, texts.IMPORT_TITLE, texts.IMPORT_DONE)

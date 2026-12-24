@@ -20,6 +20,10 @@ warn_unused_ignores = true
 warn_redundant_casts = true
 
 [[tool.mypy.overrides]]
+module = ["core.*"]
+disallow_untyped_defs = true
+
+[[tool.mypy.overrides]]
 module = ["joblib", "sklearn.*", "osmnx", "matplotlib.*", "PIL"]
 ignore_missing_imports = true
 

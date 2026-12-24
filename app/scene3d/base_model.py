@@ -1,33 +1,13 @@
 from OpenGL.GL import glCallList, glPopMatrix, glPushMatrix, glRotatef, glScalef, glTranslatef
 
-from core import config
-
 from .draw_utils import draw_axis_gizmo, draw_outline, draw_trajectory
 
 
 class BaseModel3D:
-    def __init__(
-        self,
-        name,
-        mesh,
-        position=(0.0, 0.0, 0.0),
-        rotation=(0, 0, 0),
-        speed=0.0,
-        altitude=config.DEFAULT_ALTITUDE,
-        scale=1.0,
-        move_vector=(0, 0, 1),
-    ):
-        self.name = name
-        self.mesh = mesh
-        # власні копії: сцена міняє їх на місці
-        self.position = list(position)
-        self.rotation = list(rotation)
-        self.speed = speed
-        self.altitude = altitude
-        self.scale = scale
-        self.display_list = None
+    """Домішка до класів із core/objects.py: додає об'єкту 3D-модель і вміння намалювати себе."""
 
-        self.move_vector = list(move_vector)
+    mesh = None
+    display_list = None
 
     def draw(self, selected=False):
         """Малювання моделі та її обгортки, якщо selected=True"""

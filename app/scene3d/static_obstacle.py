@@ -1,15 +1,13 @@
 from OpenGL.GL import glColor3f, glPopMatrix, glPushMatrix, glRotatef, glTranslatef
 from OpenGL.GLU import gluCylinder, gluDeleteQuadric, gluDisk, gluNewQuadric, gluSphere
 
+from core.objects import Cylinder, Sphere
+
 from .base_model import BaseModel3D
 
 
-class CylinderModel(BaseModel3D):
-    def __init__(self, name, position=(0, 0, 0), radius=10, height=50):
-        super().__init__(name, None, position, [0, 0, 0])
-        self.radius = radius
-        self.height = height
-        self.color = (1.0, 1.0, 0.0)
+class CylinderModel(BaseModel3D, Cylinder):
+    color = (1.0, 1.0, 0.0)
 
     def draw(self, selected=False):
         glPushMatrix()
@@ -36,11 +34,8 @@ class CylinderModel(BaseModel3D):
         glPopMatrix()
 
 
-class SphereModel(BaseModel3D):
-    def __init__(self, name, position=(0, 0, 0), diameter=20):
-        super().__init__(name, None, position, [0, 0, 0])
-        self.diameter = diameter
-        self.color = (0.6, 0.0, 0.8)
+class SphereModel(BaseModel3D, Sphere):
+    color = (0.6, 0.0, 0.8)
 
     def draw(self, selected=False):
         glPushMatrix()

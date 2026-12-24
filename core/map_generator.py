@@ -10,6 +10,7 @@
 
 import json
 import logging
+from os import PathLike
 
 import matplotlib.pyplot as plt
 import osmnx as ox
@@ -20,7 +21,7 @@ from core.paths import MAPS_DIR
 logger = logging.getLogger(__name__)
 
 
-def generate_kyiv_map_png(output_path="kyiv_map.png"):
+def generate_kyiv_map_png(output_path: str | PathLike[str] = "kyiv_map.png") -> tuple[float, float, float, float]:
     """
     Завантажує граф доріг Києва, малює його в PNG і конвертує в RGB для OpenGL.
     Повертає bounding box (west, south, east, north).
@@ -44,7 +45,7 @@ def generate_kyiv_map_png(output_path="kyiv_map.png"):
     return (west, south, east, north)
 
 
-def load_kyiv_districts(output_path):
+def load_kyiv_districts(output_path: str | PathLike[str]):  # type: ignore[no-untyped-def]  # GeoDataFrame з osmnx
     """
     Завантажує 10 адміністративних районів Києва з OSM,
     залишає тільки name (українською, якщо доступне), admin_level і geometry
@@ -84,7 +85,7 @@ def load_kyiv_districts(output_path):
     return gdf
 
 
-def main():
+def main() -> None:
     west, south, east, north = generate_kyiv_map_png(MAPS_DIR / "kyiv_map.png")
     bounds = {"west": float(west), "south": float(south), "east": float(east), "north": float(north)}
     with open(MAPS_DIR / "kyiv_map_bounds.json", "w", encoding="utf-8") as f:

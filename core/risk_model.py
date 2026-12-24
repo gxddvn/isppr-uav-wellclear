@@ -1,15 +1,28 @@
 import math
+from collections.abc import Sequence
+from typing import Protocol
 
 import numpy as np
 
 from core import config
+from core.objects import UAV, SceneObject
 
 
-def compute_distance(obj1_pos, obj2_pos):
+def compute_distance(obj1_pos: Sequence[float], obj2_pos: Sequence[float]) -> float:
     return np.linalg.norm(np.array(obj1_pos) - np.array(obj2_pos))
 
 
-def compute_collaborative_risk(uav, obstacles, ml_system, gamma=config.RISK_GAMMA, min_altitude=0.0):
+class Network(Protocol):
+    def predict(self, features: list[float]) -> float: ...
+
+
+def compute_collaborative_risk(
+    uav: UAV,
+    obstacles: Sequence[SceneObject],
+    ml_system: Network,
+    gamma: float = config.RISK_GAMMA,
+    min_altitude: float = 0.0,
+) -> float:
     if not obstacles:
         return 0.0
 
@@ -76,24 +89,25 @@ def compute_collaborative_risk(uav, obstacles, ml_system, gamma=config.RISK_GAMM
     return np.clip(avg_risk, 0.0, 1.0)
 
 
-def wald(payoff_matrix):
+def wald(payoff_matrix: np.ndarray) -> np.intp:
     min_values = np.min(payoff_matrix, axis=1)
     return np.argmax(min_values)
 
 
-def hurwicz(payoff_matrix, alpha=config.HURWICZ_ALPHA):
+def hurwicz(payoff_matrix: np.ndarray, alpha: float = config.HURWICZ_ALPHA) -> np.intp:
     min_values = np.min(payoff_matrix, axis=1)
     max_values = np.max(payoff_matrix, axis=1)
     H = alpha * min_values + (1 - alpha) * max_values
     return np.argmax(H)
 
 
-def laplace(payoff_matrix):
+def laplace(payoff_matrix: np.ndarray) -> np.intp:
     avg_values = np.mean(payoff_matrix, axis=1)
     return np.argmax(avg_values)
 
 
-def hybrid_decision(payoff_matrix, current_risk):
+def hybrid_decision(payoff_matrix: np.ndarray, current_risk: float) -> tuple[np.intp, str]:
+    """Критерій залежить від ризику. Повертає номер рядка матриці й назву критерію."""
     if current_risk > config.DANGER_RISK:
         decision = wald(payoff_matrix)
         strategy = "Wald (Safe)"

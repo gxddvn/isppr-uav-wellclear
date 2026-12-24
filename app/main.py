@@ -24,13 +24,15 @@ from app import texts
 from app.errors import describe, install_excepthook
 from app.logs import ConsoleHandler
 from app.logs import configure as configure_logging
-from app.scene3d.scene3d import Scene3D
+from app.scene3d.scene3d import MODEL_CLASSES, Scene3D
+from app.scene_files import load_scene_files
 from app.widgets.console_panel import ConsolePanel
 from app.widgets.district_heights_panel import DistrictHeightsPanel
 from app.widgets.model_browser import ModelBrowser
 from app.widgets.properties_panel import PropertiesPanel
 from app.widgets.simulation_panel import SimulationPanel
 from app.widgets.templates_panel import TemplatesPanel
+from core.flight import Flight
 from core.paths import STYLE_PATH
 from ml.ml_system import LOAD_ERRORS, MLSystem
 
@@ -63,14 +65,16 @@ class MainWindow(QMainWindow):
         self.load_errors = []
         self.ml_system = ml_system or self._load_ml_system()
 
-        self.scene3d = Scene3D(self, ml_system=self.ml_system)
+        files = load_scene_files()
+        self.flight = Flight(files.kyiv_map, self.ml_system, MODEL_CLASSES)
+        self.scene3d = Scene3D(self.flight, files, parent=self)
         splitter.addWidget(self.scene3d)
 
         left_tabs = QTabWidget()
         self.model_browser = ModelBrowser(self.scene3d)
         self.properties_panel = PropertiesPanel()
         self.templates_panel = TemplatesPanel(scene3d=self.scene3d)
-        self.district_heights_panel = DistrictHeightsPanel(kyiv_map_layer=self.scene3d.kyiv_map)
+        self.district_heights_panel = DistrictHeightsPanel(self.flight.kyiv_map)
         left_tabs.addTab(self.district_heights_panel, texts.TAB_DISTRICT_HEIGHTS)
         left_tabs.addTab(self.model_browser, texts.TAB_MODELS)
         left_tabs.addTab(self.properties_panel, texts.TAB_PROPERTIES)
@@ -78,7 +82,7 @@ class MainWindow(QMainWindow):
         splitter.addWidget(left_tabs)
         self.scene3d.model_browser = self.model_browser
 
-        self.district_heights_panel.heights_updated.connect(self.scene3d.on_district_heights_updated)
+        self.district_heights_panel.heights_updated.connect(self.scene3d.update)
         self.model_browser.selection_changed.connect(self.properties_panel.set_model)
         self.properties_panel.model_updated.connect(self.scene3d.update_initial_state)
 
@@ -119,7 +123,7 @@ class MainWindow(QMainWindow):
         QMessageBox.warning(self, texts.LOAD_FAILED_TITLE, "\n\n".join(self.load_errors))
 
     def on_speed_changed(self, speed_factor: float):
-        self.scene3d.sim_speed = speed_factor
+        self.flight.speed_factor = speed_factor
         logger.info("Швидкість ×%.1f", speed_factor)
 
     def on_model_updated(self, model):
@@ -160,7 +164,7 @@ class MainWindow(QMainWindow):
         )
 
         if confirm == QMessageBox.StandardButton.Yes:
-            self.scene3d.objects.clear()
+            self.flight.objects.clear()
             self.scene3d.update()
 
             self.scene3d.selected = None

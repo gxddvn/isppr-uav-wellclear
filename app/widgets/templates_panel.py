@@ -1,13 +1,12 @@
-import json
 import logging
 import os
-from datetime import datetime
 
 from PyQt6.QtWidgets import QFileDialog, QLabel, QListWidget, QMessageBox, QPushButton, QVBoxLayout, QWidget
 
 from app import texts
 from app.errors import FILE_ERRORS, describe
 from core.paths import TEMPLATES_DIR
+from core.scenario import read_scenario, write_scenario
 
 logger = logging.getLogger(__name__)
 
@@ -76,12 +75,8 @@ class TemplatesPanel(QWidget):
         if not path:
             return
 
-        scene_objects = self.scene3d.get_objects_data()
-        template = {"name": os.path.basename(path), "created_at": datetime.now().isoformat(), "objects": scene_objects}
-
         try:
-            with open(path, "w", encoding="utf-8") as f:
-                json.dump(template, f, indent=4, ensure_ascii=False)
+            write_scenario(path, self.scene3d.flight.save())
             QMessageBox.information(self, texts.SUCCESS, texts.TEMPLATE_SAVED.format(path=path))
             self.refresh_list()
         except OSError as e:
@@ -112,10 +107,8 @@ class TemplatesPanel(QWidget):
     # ---------------------------------------------------------
     def _load_template_from_path(self, path):
         try:
-            with open(path, encoding="utf-8") as f:
-                template = json.load(f)
-
-            self.scene3d.load_objects_from_template(template["objects"])
+            template = read_scenario(path)
+            self.scene3d.load_objects(template["objects"])
             QMessageBox.information(self, texts.DONE, texts.TEMPLATE_LOADED.format(name=template["name"]))
             logger.info("Відкрито шаблон %s", path)
         except FILE_ERRORS as e:

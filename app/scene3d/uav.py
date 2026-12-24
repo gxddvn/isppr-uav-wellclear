@@ -1,26 +1,12 @@
 from OpenGL.GL import glCallList, glPopMatrix, glPushMatrix, glRotatef, glScalef, glTranslatef
 
-from core import config
+from core.objects import UAV
 
 from .base_model import BaseModel3D
 from .draw_utils import draw_axis_gizmo, draw_outline, draw_ring
 
 
-class UAV(BaseModel3D):
-    def __init__(
-        self,
-        name,
-        mesh,
-        position=(0.0, 0.0, 0.0),
-        rotation=(0, 0, 0),
-        speed=0.0,
-        altitude=0.0,
-        scale=config.AIRCRAFT_SCALE,
-        move_vector=(0, 0, 1),
-    ):
-        super().__init__(name, mesh, position, rotation, speed, altitude, scale, move_vector)
-        self.safe_zones = dict(config.ZONE_RADIUS)
-
+class UAVModel(BaseModel3D, UAV):
     def draw(self, selected=False):
         glPushMatrix()
         glTranslatef(*self.position)

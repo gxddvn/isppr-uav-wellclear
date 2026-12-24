@@ -61,16 +61,20 @@ SIMULATION_SPEED = "Швидкість симуляції"
 START = "▶ Старт"
 PAUSE = "⏸ Пауза"
 STOP = "⏹ Стоп"
-CANNOT_START = "Не всі моделі мають швидкість і висоту!"
-NO_UAV = "На сцені немає БПЛА, симуляцію не запущено."
-NO_NETWORK = "Нейромережу не завантажено, симуляцію не запущено."
-BELOW_MIN_ALTITUDE = "Модель {name} знаходиться нижче мінімальної висоти району {altitude:.1f} м!"
+START_PROBLEMS = {  # ключі — core.flight.Reason
+    "no_network": "Нейромережу не завантажено, симуляцію не запущено.",
+    "no_uav": "На сцені немає БПЛА, симуляцію не запущено.",
+    "not_set_up": "Не всі моделі мають швидкість і висоту!",
+    "too_low": "Модель {name} знаходиться нижче мінімальної висоти району {altitude:.1f} м!",
+}
 
 # --- маневри ---
-CLIMB = "Підйом"
-DESCEND = "Спуск"
-LEFT = "Вліво"
-RIGHT = "Вправо"
+MANEUVERS = {
+    "climb": "Підйом",
+    "descend": "Спуск",
+    "left": "Вліво",
+    "right": "Вправо",
+}  # ключі — core.maneuvers.Maneuver
 WARNING_ZONE_TITLE = "Жовта зона"
 WARNING_ZONE_QUESTION = "Оберіть маневр:"
 MANEUVER_OPTION = "{name} (ризик {percent}%)"

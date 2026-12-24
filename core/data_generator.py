@@ -1,5 +1,6 @@
 import logging
 import os
+from os import PathLike
 
 import numpy as np
 import pandas as pd
@@ -9,7 +10,9 @@ from core.paths import DATASET_DIR
 logger = logging.getLogger(__name__)
 
 
-def generate_synthetic_dataset(num_samples=10000, danger_ratio=0.3, output_dir=DATASET_DIR):
+def generate_synthetic_dataset(
+    num_samples: int = 10000, danger_ratio: float = 0.3, output_dir: str | PathLike[str] = DATASET_DIR
+) -> pd.DataFrame:
     os.makedirs(output_dir, exist_ok=True)
 
     data = []

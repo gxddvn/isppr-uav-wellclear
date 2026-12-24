@@ -4,8 +4,7 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QVBoxLayout, QWidget
 
 from app import texts
-
-from ..scene3d.uav import UAV
+from core.objects import UAV, Cylinder, Obstacle, Sphere
 
 logger = logging.getLogger(__name__)
 
@@ -49,10 +48,10 @@ class ModelBrowser(QWidget):
 
         # --- Події ---
         self.list.currentTextChanged.connect(self.on_model_selected)
-        self.btn_add_uav.clicked.connect(lambda: self.add_model("UAV"))
-        self.btn_add_plane.clicked.connect(lambda: self.add_model("Obstacle"))
-        self.btn_add_cylinder.clicked.connect(lambda: self.add_model("Cylinder"))
-        self.btn_add_sphere.clicked.connect(lambda: self.add_model("Sphere"))
+        self.btn_add_uav.clicked.connect(lambda: self.add_model(UAV.kind))
+        self.btn_add_plane.clicked.connect(lambda: self.add_model(Obstacle.kind))
+        self.btn_add_cylinder.clicked.connect(lambda: self.add_model(Cylinder.kind))
+        self.btn_add_sphere.clicked.connect(lambda: self.add_model(Sphere.kind))
         self.btn_delete.clicked.connect(self.delete_selected_model)
 
         # Ініціалізуємо список на старті
@@ -67,7 +66,7 @@ class ModelBrowser(QWidget):
         self.list.blockSignals(False)
 
         # --- Перевірка наявності UAV ---
-        has_uav = any(isinstance(obj, UAV) for obj in self.scene3d.objects)
+        has_uav = self.scene3d.flight.uav is not None
 
         if has_uav:
             self.btn_add_uav.setEnabled(False)
@@ -110,13 +109,13 @@ class ModelBrowser(QWidget):
             QMessageBox.warning(self, texts.ERROR, texts.MODEL_NOT_FOUND.format(name=name))
             self.selection_changed.emit(None)
 
-    def add_model(self, model_type: str):
+    def add_model(self, kind: str):
         """Додає нову модель до сцени."""
-        if model_type == "UAV" and any(isinstance(o, UAV) for o in self.scene3d.objects):
+        if kind == UAV.kind and self.scene3d.flight.uav is not None:
             logger.warning("Другий БПЛА додати не можна: один уже є")
             return None
 
-        model = self.scene3d.add_model(model_type)
+        model = self.scene3d.add_model(kind)
         if model:
             self.refresh_list()
 
