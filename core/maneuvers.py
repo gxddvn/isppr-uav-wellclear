@@ -29,7 +29,7 @@ class Maneuver(StrEnum):
 class Option:
     maneuver: Maneuver
     altitude: float
-    move_vector: list[float]
+    turn: float  # поворот від планового курсу, градуси; плюс — ліворуч
     risk: float
 
 
@@ -42,30 +42,24 @@ class Decision:
     scores: dict[Maneuver, float]
 
 
-def normalize(vector: Sequence[float]) -> list[float]:
-    norm = math.sqrt(sum(c * c for c in vector))
-    return [c / norm if norm > 0 else 0.0 for c in vector]
-
-
 def warning_options(uav: UAV, risk_of: RiskOf) -> list[Option]:
     """Для кожного маневру: скільки треба змінити, щоб ризик став малим, і яким він буде."""
     directions = {
         Maneuver.CLIMB: (0, 1),
         Maneuver.DESCEND: (0, -1),
-        Maneuver.LEFT: (-1, 0),
-        Maneuver.RIGHT: (1, 0),
+        Maneuver.LEFT: (1, 0),
+        Maneuver.RIGHT: (-1, 0),
     }
     options = []
     for maneuver, (side, up) in directions.items():
         changed = copy.copy(uav)
+        changed.turn = side * config.TURN
         for _ in range(config.WARNING_MAX_STEPS):
             changed.altitude += up * config.WARNING_ALTITUDE_STEP
-            # бічна частка йде в усі три складові, тому «вліво» й «вправо» несиметричні: UW-FIX-009
-            changed.move_vector = normalize([c + side * config.WARNING_SIDE_STEP for c in (0, 0, 1)])
             risk = risk_of(changed)
             if risk < config.WARNING_RISK:
                 break
-        options.append(Option(maneuver, changed.altitude, changed.move_vector, round(risk, 3)))
+        options.append(Option(maneuver, changed.altitude, changed.turn, round(risk, 3)))
     return options
 
 
@@ -76,12 +70,11 @@ def danger_decision(uav: UAV, others: Sequence[SceneObject], risk_of: RiskOf, fl
     Спершу маневри, що збільшують різницю висот від усіх апаратів одразу. Якщо таких немає —
     оцінює всі, але сильно штрафує зменшення цієї різниці.
     """
-    side = config.DANGER_SIDE_SHIFT
     candidates = {
-        Maneuver.CLIMB: (uav.altitude + config.DANGER_ALTITUDE_STEP, normalize([0, 0, 1])),
-        Maneuver.DESCEND: (max(floor, uav.altitude - config.DANGER_ALTITUDE_STEP), normalize([0, 0, 1])),
-        Maneuver.LEFT: (uav.altitude, normalize([-side, 0, 1])),
-        Maneuver.RIGHT: (uav.altitude, normalize([side, 0, 1])),
+        Maneuver.CLIMB: (uav.altitude + config.DANGER_ALTITUDE_STEP, 0.0),
+        Maneuver.DESCEND: (max(floor, uav.altitude - config.DANGER_ALTITUDE_STEP), 0.0),
+        Maneuver.LEFT: (uav.altitude, config.TURN),
+        Maneuver.RIGHT: (uav.altitude, -config.TURN),
     }
 
     def separates(altitude: float) -> bool:
@@ -92,8 +85,8 @@ def danger_decision(uav: UAV, others: Sequence[SceneObject], risk_of: RiskOf, fl
 
     scores: dict[Maneuver, float] = {}
     risks = np.zeros((len(considered), len(others)))
-    for row, (maneuver, (altitude, move_vector)) in enumerate(considered.items()):
-        score = _danger_score(uav, others, risk_of, floor, altitude, move_vector, penalize_closer=not separating)
+    for row, (maneuver, (altitude, turn)) in enumerate(considered.items()):
+        score = _danger_score(uav, others, risk_of, floor, altitude, turn, penalize_closer=not separating)
         risks[row, :] = score
         scores[maneuver] = score
         logger.debug("Оцінка маневру %s: висота %s, ризик %.3f", maneuver, altitude, score)
@@ -101,8 +94,8 @@ def danger_decision(uav: UAV, others: Sequence[SceneObject], risk_of: RiskOf, fl
     risk = risk_of(uav)
     index, strategy = choose_safest(risks, risk)
     chosen = list(considered)[int(index)]
-    altitude, move_vector = considered[chosen]
-    return Decision(Option(chosen, max(floor, altitude), normalize(move_vector), risk), strategy, scores)
+    altitude, turn = considered[chosen]
+    return Decision(Option(chosen, max(floor, altitude), turn, risk), strategy, scores)
 
 
 def _danger_score(
@@ -111,13 +104,13 @@ def _danger_score(
     risk_of: RiskOf,
     floor: float,
     altitude: float,
-    move_vector: Sequence[float],
+    turn: float,
     penalize_closer: bool,
 ) -> float:
-    direction = normalize(move_vector)
+    course = math.radians(turn)
     speed = max(uav.speed / config.KMH_PER_MS, config.MIN_FORECAST_SPEED)
-    forecast_x = uav.position[0] + direction[0] * speed * config.LOOKAHEAD_S
-    forecast_z = uav.position[2] + direction[2] * speed * config.LOOKAHEAD_S
+    forecast_x = uav.position[0] + math.sin(course) * speed * config.LOOKAHEAD_S
+    forecast_z = uav.position[2] + math.cos(course) * speed * config.LOOKAHEAD_S
 
     total = 0.0
     closer_total = 0.0

@@ -107,8 +107,18 @@ class World:
         return self.flight.threats_to(self.uav)
 
     def warning_options(self):
-        """Що бачить оператор у жовтій зоні."""
-        return {texts.MANEUVERS[o.maneuver]: vars(o) for o in self.flight.warning_options(self.uav)}
+        """Що бачить оператор у жовтій зоні. move_vector — куди БПЛА справді полетить, якщо це обрати."""
+        options = self.flight.warning_options(self.uav)
+        return {texts.MANEUVERS[o.maneuver]: {**vars(o), "move_vector": self._flown(o)} for o in options}
+
+    def _flown(self, option):
+        """Перший крок після маневру: на схід, угору, на північ; 1 — уся швидкість апарата."""
+        trial = copy.deepcopy(self.uav)
+        trial.turn = option.turn
+        x, y, z = trial.position
+        self.flight._move(trial)
+        full_step = trial.speed / 3.6 * config.STEP_S * self.flight.speed_factor
+        return [(x - trial.position[0]) / full_step, trial.position[1] - y, (trial.position[2] - z) / full_step]
 
     def danger_decision(self):
         """Маневр, який у червоній зоні обирає програма, і оцінки варіантів."""

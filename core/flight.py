@@ -11,7 +11,7 @@ import numpy as np
 from core import config, motion
 from core.kyiv_map import KyivMap
 from core.maneuvers import Decision, Option, danger_decision, warning_options
-from core.objects import CLASSES, UAV, ObjectClasses, Obstacle, SceneObject, turn_of
+from core.objects import CLASSES, UAV, ObjectClasses, Obstacle, SceneObject
 from core.risk_model import Network, Threat, find_threats, total_risk
 
 logger = logging.getLogger(__name__)
@@ -112,8 +112,9 @@ class Flight:
             obj = self.classes[kind](name, position, rotation)
             obj.altitude = data.get("altitude", position[1])
             obj.speed = data.get("speed", 0.0)
-            # у старих файлах курс складався з повороту 3D-моделі й окремого напряму руху
-            obj.rotation[1] += turn_of(data.get("move_vector", (0, 0, 1)))
+            # у старих файлах курс складався з повороту 3D-моделі й окремого напряму руху (збоку, вгору, вперед)
+            side, _, forward = data.get("move_vector", (0, 0, 1))
+            obj.rotation[1] += math.degrees(math.atan2(side, forward))
             self.objects.append(obj)
         self.start_states.clear()
         self.remember_start(self.objects)
@@ -187,7 +188,7 @@ class Flight:
         """Програма обирає маневр і одразу починає його."""
         decision = danger_decision(uav, self.others(uav), self.risk_of, self.min_altitude_for(uav))
         uav.target_altitude = decision.option.altitude
-        uav.move_vector = decision.option.move_vector
+        uav.turn = decision.option.turn
         uav.maneuver_hold_ticks = int(config.MANEUVER_HOLD_S / config.STEP_S)
         return decision
 
@@ -227,7 +228,7 @@ class Flight:
             step.cancelled = step.by_operator is None
             if step.by_operator:
                 uav.target_altitude = step.by_operator.altitude
-                uav.move_vector = step.by_operator.move_vector
+                uav.turn = step.by_operator.turn
                 uav.maneuver_in_progress = True
         elif uav.maneuver_hold_ticks > 0:
             uav.maneuver_hold_ticks -= 1

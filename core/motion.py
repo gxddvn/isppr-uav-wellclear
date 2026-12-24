@@ -10,13 +10,9 @@ from core.objects import SceneObject
 
 def velocity(obj: SceneObject) -> tuple[float, float]:
     """Швидкість по карті за осями x і z, м/с."""
-    yaw = math.radians(obj.rotation[1])
-    side, _, forward = obj.move_vector
+    course = math.radians(obj.course)
     speed = obj.speed / config.KMH_PER_MS if obj.moves else 0.0
-    return (
-        (math.cos(yaw) * side + math.sin(yaw) * forward) * speed,
-        (math.cos(yaw) * forward - math.sin(yaw) * side) * speed,
-    )
+    return math.sin(course) * speed, math.cos(course) * speed
 
 
 def altitude_after(obj: SceneObject, steps: np.ndarray, floor: float) -> np.ndarray:

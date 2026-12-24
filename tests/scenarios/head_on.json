@@ -67,11 +67,11 @@
         "altitude": 30.0
       },
       "Вліво": {
-        "risk": 0.176,
+        "risk": 0.273,
         "altitude": 50.0
       },
       "Вправо": {
-        "risk": 0.422,
+        "risk": 0.273,
         "altitude": 50.0
       }
     },
@@ -104,17 +104,19 @@
         "end_altitude": 9.0
       },
       "Вліво": {
-        "closest": 106.6,
+        "closest": 76.29,
         "max_risk": 0.7,
         "decisions": [
+          "оператор: Вліво",
           "оператор: Вліво"
         ],
         "end_altitude": 50.0
       },
       "Вправо": {
-        "closest": 43.4,
+        "closest": 76.29,
         "max_risk": 0.7,
         "decisions": [
+          "оператор: Вправо",
           "оператор: Вправо"
         ],
         "end_altitude": 50.0

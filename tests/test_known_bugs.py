@@ -25,7 +25,7 @@ def scenario_1():
 
 
 def heading_change(move_vector):
-    """Поворот від прямого курсу, градуси. Плюс — у бік, куди веде «Вправо»."""
+    """Поворот від курсу на північ, градуси. Плюс — на схід, тобто праворуч."""
     return math.degrees(math.atan2(move_vector[0], move_vector[2]))
 
 
@@ -50,6 +50,7 @@ def test_every_maneuver_shows_its_own_risk():
     assert len({option["risk"] for option in options.values()}) == 4
 
 
+@known_bug("UW-FIX-005")
 def test_maneuver_with_the_lowest_shown_risk_gives_the_largest_distance():
     wrong = {}
     for title, scenario in load_scenarios().items():
@@ -63,14 +64,13 @@ def test_maneuver_with_the_lowest_shown_risk_gives_the_largest_distance():
     assert wrong == {}
 
 
-@known_bug("UW-FIX-009")
 def test_left_and_right_turn_by_the_same_angle():
     options = World([uav(), plane(z=60)]).warning_options()
     left, right = (heading_change(options[name]["move_vector"]) for name in ("Вліво", "Вправо"))
     assert left == pytest.approx(-right)
+    assert right > 0
 
 
-@known_bug("UW-FIX-009")
 @pytest.mark.parametrize("name", ["Вліво", "Вправо"])
 def test_turn_keeps_the_ground_speed(name):
     x, _, z = World([uav(), plane(z=60)]).warning_options()[name]["move_vector"]

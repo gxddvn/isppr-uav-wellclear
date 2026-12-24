@@ -1,17 +1,10 @@
 """Апарати й перешкоди на сцені: де вони, куди й як швидко рухаються. Як їх малювати, знає app/scene3d."""
 
-import math
 from collections.abc import Mapping, Sequence
 
 import numpy as np
 
 from core import config
-
-
-def turn_of(vector: Sequence[float]) -> float:
-    """На скільки градусів напрям (збоку, вгору, вперед) відхиляється від носа апарата."""
-    side, _, forward = vector
-    return math.degrees(math.atan2(side, forward))
 
 
 class SceneObject:
@@ -27,16 +20,18 @@ class SceneObject:
         self.name = name
         # власні копії: політ міняє їх на місці
         self.position = list(position)  # x, висота, z: метри від центру карти
-        self.rotation = list(rotation or (0.0, self.default_course, 0.0))  # куди дивиться ніс, градуси
+        self.rotation = list(rotation or (0.0, self.default_course, 0.0))  # плановий курс, градуси
         self.speed = 0.0  # км/год
         self.altitude = self.default_altitude
         self.target_altitude: float | None = None  # висота, до якої об'єкт іде поступово
-        self.move_vector = [0.0, 0.0, 1.0]  # напрям відносно носа апарата, його міняють маневри
+        self.turn = 0.0  # на скільки маневр відвернув від цього курсу, градуси; плюс — ліворуч
 
     @property
     def course(self) -> float:
-        """Куди об'єкт справді летить, градуси від півночі. Одне число для руху, ризику й малювання."""
-        return self.rotation[1] + turn_of(self.move_vector)
+        """
+        Куди об'єкт справді летить: 0 — на північ, 90 — на захід. Одне число для руху, ризику й малювання.
+        """
+        return self.rotation[1] + self.turn
 
     def surface_distance(self, offset: np.ndarray) -> np.ndarray:
         """Від поверхні об'єкта до точки, зсунутої від його місця на offset (x, висота, z), метри."""
