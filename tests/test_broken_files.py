@@ -8,7 +8,7 @@ from unittest import mock
 
 import pytest
 from PyQt6.QtCore import QEventLoop, QTimer
-from PyQt6.QtWidgets import QMessageBox
+from PyQt6.QtWidgets import QApplication, QMessageBox
 
 from app import errors, scene_files, texts
 from app import main as main_module
@@ -108,8 +108,10 @@ def test_window_opens_and_lists_everything_broken(maps, models, messages):
     (models / "uav" / "scene.gltf").write_text(NOT_JSON, encoding="utf-8")
     with mock.patch.object(main_module, "MLSystem", side_effect=EOFError):
         window = main_module.MainWindow()
-    window.show_load_errors()
+    assert messages == []
+    QApplication.processEvents()  # повідомлення відкривається саме, щойно програма почала працювати
     [text] = messages
+    assert window.flight.network is None
     for part in ("картинку карти", "райони", "модель «uav»", "нейромережу"):
         assert part in text
 
