@@ -2,15 +2,8 @@
   "title": "Шаблон Uav_Scenario_1: літак назустріч на 10 вище",
   "template": "Uav_Scenario_1.json",
   "will_change": [
-    "UW-FIX-004",
-    "UW-FIX-005",
-    "UW-FIX-009",
-    "UW-FIX-010",
     "UW-FIX-014",
-    "UW-FIX-025",
-    "UW-FIX-028",
-    "UW-FIX-029",
-    "UW-FIX-030"
+    "UW-FIX-028"
   ],
   "now": {
     "risk": 0.6993,
