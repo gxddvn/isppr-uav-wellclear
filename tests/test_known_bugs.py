@@ -124,21 +124,30 @@ def test_network_gets_signed_differences_like_in_its_dataset():
     assert (altitude_diff, speed_diff) == (50 - 60, 120 - 180)
 
 
-@known_bug("UW-FIX-029")
 def test_approaching_plane_is_riskier_than_a_departing_one():
     assert World([uav(), plane(z=60, course=180)]).risk() > World([uav(), plane(z=-60, course=180)]).risk()
+
+
+@pytest.mark.parametrize("title", load_scenarios())
+def test_alarm_comes_before_the_yellow_zone(title):
+    world = World(objects_of(load_scenarios()[title]))
+    world.fly_to_alarm()
+    assert world.distance() > 90
 
 
 @known_bug("UW-FIX-030")
 @pytest.mark.parametrize("distance", [85, 89])
 def test_yellow_zone_always_means_a_yellow_alarm(distance):
-    assert World([uav(), plane(z=distance)]).risk() >= 0.3
+    assert min(World([uav(), plane(z=distance, course=course)]).risk() for course in (0, 180)) >= 0.3
 
 
 @known_bug("UW-FIX-030")
 def test_risk_grows_smoothly_as_the_plane_gets_closer():
-    risks = [World([uav(), plane(z=distance)]).risk() for distance in range(95, 24, -1)]
-    assert max(b - a for a, b in itertools.pairwise(risks)) < 0.05
+    jumps = []
+    for course in (0, 180):  # літак летить геть і назустріч
+        risks = [World([uav(), plane(z=distance, course=course)]).risk() for distance in range(95, 24, -1)]
+        jumps += [b - a for a, b in itertools.pairwise(risks)]
+    assert max(jumps) < 0.05
 
 
 # --- карта й одиниці ---

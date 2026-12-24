@@ -6,7 +6,9 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 
-from core import config
+import numpy as np
+
+from core import config, motion
 from core.kyiv_map import KyivMap
 from core.maneuvers import Decision, Option, danger_decision, warning_options
 from core.objects import CLASSES, UAV, ObjectClasses, Obstacle, SceneObject, turn_of
@@ -156,10 +158,24 @@ class Flight:
         """Мінімальна висота району під об'єктом разом із запасом."""
         return self.kyiv_map.min_altitude_at(obj.position[0], obj.position[2]) + config.MIN_ALTITUDE_MARGIN
 
+    def _floor_for(self, obj: SceneObject) -> float:
+        """Нижче об'єкт не опуститься. Висоти районів — правило для БПЛА, чужі апарати про них не знають."""
+        return self.min_altitude_for(obj) if isinstance(obj, UAV) else 0.0
+
+    @property
+    def _step_s(self) -> float:
+        """Скільки секунд польоту минає за один крок симуляції."""
+        return config.STEP_S * self.speed_factor
+
+    def forecast(self, obj: SceneObject) -> np.ndarray:
+        """Шлях об'єкта на FORECAST_S секунд уперед, якщо ніхто не змінить того, що робить зараз."""
+        steps = np.arange(math.ceil(config.FORECAST_S / self._step_s) + 1)
+        return motion.path(obj, steps, self._step_s, self._floor_for(obj))
+
     def threats_to(self, uav: UAV) -> list[Threat]:
         if self.network is None:
             raise RuntimeError("ризик не порахувати без нейромережі")
-        return find_threats(uav, self.others(uav), self.network)
+        return find_threats(uav, self.others(uav), self.network, self.forecast)
 
     def risk_of(self, uav: UAV) -> float:
         return total_risk(self.threats_to(uav))
@@ -183,8 +199,7 @@ class Flight:
         for uav in self.uavs:
             # рахуємо по черзі: наступний БПЛА вже бачить маневр попереднього
             step = UavStep(uav, self.threats_to(uav))
-            risks = ", ".join(f"{t.other.name} {t.risk:.3f}" for t in step.threats)
-            logger.info("%s, ризик %.3f: %s", uav.name, step.risk, risks or "нікого поруч")
+            logger.info("%s, ризик %.3f: %s", uav.name, step.risk, "; ".join(map(str, step.threats)) or "нікого поруч")
             # скасував — симуляція вже на паузі, про інші БПЛА цього разу не питаємо
             may_ask = not any(earlier.cancelled for earlier in steps)
             self._decide(step, ask_operator if may_ask else None)
@@ -201,7 +216,9 @@ class Flight:
     def _decide(self, step: UavStep, ask_operator: AskOperator | None) -> None:
         """Середній ризик — маневр обирає оператор, великий — програма."""
         uav = step.uav
-        if step.risk < config.WARNING_RISK or uav.maneuver_in_progress:
+        dangerous = [threat for threat in step.threats if threat.risk >= config.WARNING_RISK]
+        # від тих, хто вже розходиться з БПЛА, ухилятися нема потреби
+        if uav.maneuver_in_progress or all(threat.leaving for threat in dangerous):
             return
         if step.risk < config.DANGER_RISK:
             if ask_operator is None:
@@ -218,18 +235,9 @@ class Flight:
             step.by_program = self.decide_in_danger(uav)
 
     def _move(self, obj: SceneObject) -> None:
-        """Зсуває об'єкт за напрямом і наближає його висоту до target_altitude."""
-        yaw = math.radians(-obj.rotation[1])
-        side, _, forward = obj.move_vector
-        distance = (obj.speed / config.KMH_PER_MS) * config.STEP_S * self.speed_factor
-        obj.position[0] += (math.cos(yaw) * side - math.sin(yaw) * forward) * distance
-        obj.position[2] += (math.sin(yaw) * side + math.cos(yaw) * forward) * distance
-
-        if obj.target_altitude is None:
-            obj.target_altitude = obj.altitude
-        # мінімальна висота району — правило для БПЛА, чужі апарати про неї не знають
-        floor = self.min_altitude_for(obj) if isinstance(obj, UAV) else 0.0
-        climb = max(obj.target_altitude, floor) - obj.altitude
-        if abs(climb) > 1e-6:
-            obj.altitude += math.copysign(min(abs(climb), config.CLIMB_PER_STEP), climb)
-        obj.position[1] = max(obj.altitude, floor)
+        one = np.array([1])
+        floor = self._floor_for(obj)
+        # спершу шлях, потім висота: шлях рахується від висоти, на якій об'єкт іще зараз
+        place = motion.path(obj, one, self._step_s, floor)[0]
+        obj.altitude = float(motion.altitude_after(obj, one, floor)[0])
+        obj.position[:] = place.tolist()

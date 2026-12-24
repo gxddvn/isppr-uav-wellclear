@@ -9,7 +9,7 @@ from core.objects import CLASSES
 from tests.ui import open_scene
 from tests.world import plane, uav
 
-YELLOW = [uav(), plane(z=60)]
+YELLOW = [uav(), plane(z=400)]  # летять назустріч: до зіткнення ще 5 секунд
 
 
 @pytest.fixture

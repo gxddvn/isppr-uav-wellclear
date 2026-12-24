@@ -112,7 +112,7 @@ def test_each_uav_decides_for_itself():
         asked.append(uav.name)
         return options[0]
 
-    world = World([uav(), uav(z=60, course=180, name="UAV #2")])
+    world = World([uav(), uav(z=300, course=180, name="UAV #2")])
     world.start()
     world.flight.step(first_option)
     assert asked == ["UAV #1", "UAV #2"]
@@ -120,7 +120,7 @@ def test_each_uav_decides_for_itself():
 
 def test_cancelled_choice_ends_the_questions_of_this_step():
     asked = []
-    world = World([uav(), uav(z=60, course=180, name="UAV #2")])
+    world = World([uav(), uav(z=300, course=180, name="UAV #2")])
     world.start()
     world.flight.step(lambda uav, options: asked.append(uav.name))  # нічого не обрав
     assert asked == ["UAV #1"]
@@ -133,3 +133,51 @@ def test_obstacles_do_not_move():
     for _ in range(50):
         world.step()
     assert (tower.position, ball.position) == ([0, 0, 300], [300, 0, 0])
+
+
+# --- зближення ---
+def test_equal_distance_above_and_aside_is_equally_risky():
+    """Обидва летять поруч із БПЛА тим самим курсом і з тією самою швидкістю."""
+    above, aside = plane(y=75, course=0, speed=120), plane(x=25, course=0, speed=120)
+    assert World([uav(), above]).risk() == pytest.approx(World([uav(), aside]).risk())
+
+
+def test_risk_grows_while_approaching_and_falls_while_departing():
+    world = World([uav(), plane(x=40, z=500)])
+    world.start()
+    distances, risks = [], []
+    for _ in range(250):
+        distances.append(world.distance())
+        risks.append(world.risk())
+        for obj in world.objects:  # летять прямо, без маневрів
+            world.flight._move(obj)
+    closest = distances.index(min(distances))
+    assert risks[: closest + 1] == sorted(risks[: closest + 1])
+    assert risks[closest:] == sorted(risks[closest:], reverse=True)
+
+
+def test_threat_knows_where_and_when_it_will_be_closest():
+    [threat] = World([uav(speed=120), plane(x=30, z=250, speed=180)]).threats()
+    assert threat.closest_in == pytest.approx(250 / (300 / 3.6), abs=0.05)
+    assert threat.closest == pytest.approx(30, abs=0.1)
+    assert not threat.leaving
+
+
+@pytest.mark.parametrize("z", [-60, -20])
+def test_nobody_is_asked_about_a_departing_plane(z):
+    world = World([uav(), plane(z=z)])
+    world.start()
+    assert world.step() == []
+
+
+@pytest.mark.parametrize("speed, position_after_step", [(1.0, 33.3333), (2.0, 66.6667)])
+def test_forecast_matches_the_flight(speed, position_after_step):
+    """Прогноз і політ — один закон руху, з будь-якою швидкістю симуляції."""
+    world = World([uav(course=30), plane(z=2000)], sim_speed=speed)
+    world.start()
+    world.uav.target_altitude = 57.5
+    forecast = world.flight.forecast(world.uav)
+    for _ in range(20):
+        world.step()
+    assert world.uav.position == pytest.approx(forecast[20].tolist())
+    assert np.hypot(world.uav.position[0], world.uav.position[2]) == pytest.approx(position_after_step, abs=1e-3)

@@ -13,62 +13,60 @@
     "UW-FIX-030"
   ],
   "now": {
-    "risk": 0.0687,
+    "risk": 0.619,
     "warning": {
       "Підйом": {
-        "risk": 0.081,
-        "altitude": 51.0
+        "risk": 0.619,
+        "altitude": 70.0
       },
       "Спуск": {
-        "risk": 0.057,
-        "altitude": 49.0
+        "risk": 0.619,
+        "altitude": 30.0
       },
       "Вліво": {
-        "risk": 0.056,
+        "risk": 0.225,
         "altitude": 50.0
       },
       "Вправо": {
-        "risk": 0.066,
+        "risk": 0.561,
         "altitude": 50.0
       }
     },
     "danger": {
       "choice": "Спуск",
       "scores": {
-        "Спуск": 0.073
+        "Спуск": 0.623
       }
     },
     "flights": {
       "Підйом": {
-        "closest": 10.51,
-        "max_risk": 0.808,
+        "closest": 26.47,
+        "max_risk": 0.701,
         "decisions": [
           "оператор: Підйом",
           "програма: Підйом",
           "оператор: Підйом"
         ],
-        "end_altitude": 68.0
+        "end_altitude": 91.0
       },
       "Спуск": {
-        "closest": 18.91,
-        "max_risk": 0.7,
+        "closest": 31.65,
+        "max_risk": 0.619,
         "decisions": [
-          "оператор: Спуск",
-          "програма: Спуск"
+          "оператор: Спуск"
         ],
-        "end_altitude": 44.0
+        "end_altitude": 30.0
       },
       "Вліво": {
-        "closest": 37.12,
-        "max_risk": 0.329,
+        "closest": 79.83,
+        "max_risk": 0.619,
         "decisions": [
-          "оператор: Вліво",
           "оператор: Вліво"
         ],
         "end_altitude": 50.0
       },
       "Вправо": {
-        "closest": 15.58,
+        "closest": 19.6,
         "max_risk": 0.7,
         "decisions": [
           "оператор: Вправо",
