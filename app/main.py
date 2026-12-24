@@ -21,6 +21,7 @@ from PyQt6.QtWidgets import (
 )
 
 from app import texts
+from app.errors import describe, install_excepthook
 from app.logs import ConsoleHandler
 from app.logs import configure as configure_logging
 from app.scene3d.scene3d import Scene3D
@@ -31,7 +32,7 @@ from app.widgets.properties_panel import PropertiesPanel
 from app.widgets.simulation_panel import SimulationPanel
 from app.widgets.templates_panel import TemplatesPanel
 from core.paths import STYLE_PATH
-from ml.ml_system import MLSystem
+from ml.ml_system import LOAD_ERRORS, MLSystem
 
 logger = logging.getLogger("app.main")  # не __name__: під час запуску це «__main__»
 
@@ -59,7 +60,8 @@ class MainWindow(QMainWindow):
         log_handler.attach()
         self.console.destroyed.connect(lambda: log_handler.detach())
 
-        self.ml_system = ml_system or MLSystem()
+        self.load_errors = []
+        self.ml_system = ml_system or self._load_ml_system()
 
         self.scene3d = Scene3D(self, ml_system=self.ml_system)
         splitter.addWidget(self.scene3d)
@@ -101,12 +103,20 @@ class MainWindow(QMainWindow):
 
         self.sim_panel.speed_changed.connect(self.on_speed_changed)
 
-        if self.scene3d.load_errors:
+        self.load_errors += self.scene3d.load_errors
+        if self.load_errors:
             # вікно ще не показано, тому повідомлення відкриваємо після старту
             QTimer.singleShot(0, self.show_load_errors)
 
+    def _load_ml_system(self):
+        try:
+            return MLSystem()
+        except LOAD_ERRORS as e:
+            self.load_errors.append(describe(texts.NETWORK_FAILED, e))
+            return None
+
     def show_load_errors(self):
-        QMessageBox.warning(self, texts.MODELS_NOT_LOADED_TITLE, "\n".join(self.scene3d.load_errors))
+        QMessageBox.warning(self, texts.LOAD_FAILED_TITLE, "\n\n".join(self.load_errors))
 
     def on_speed_changed(self, speed_factor: float):
         self.scene3d.sim_speed = speed_factor
@@ -184,10 +194,10 @@ class MainWindow(QMainWindow):
 
 if __name__ == "__main__":
     configure_logging()
-    ml_system = MLSystem()
+    install_excepthook()
 
     app = QApplication(sys.argv)
     app.setStyleSheet(STYLE_PATH.read_text(encoding="utf-8"))
-    window = MainWindow(ml_system=ml_system)
+    window = MainWindow()
     window.show()
     sys.exit(app.exec())

@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (
 )
 
 from app import texts
+from app.errors import FILE_ERRORS, describe
 
 
 class DistrictHeightsPanel(QWidget):
@@ -70,17 +71,18 @@ class DistrictHeightsPanel(QWidget):
             try:
                 self.kyiv.export_min_altitudes(path)
                 QMessageBox.information(self, texts.EXPORT_TITLE, texts.EXPORT_DONE)
-            except Exception as e:
-                QMessageBox.warning(self, texts.ERROR, texts.EXPORT_FAILED.format(error=e))
+            except OSError as e:
+                QMessageBox.warning(self, texts.ERROR, describe(texts.EXPORT_FAILED, e))
 
     def on_import(self):
         path, _ = QFileDialog.getOpenFileName(self, texts.IMPORT_DIALOG_TITLE, "", texts.JSON_FILTER)
         if path:
-            ok = self.kyiv.import_min_altitudes(path)
-            if ok:
-                self.reload_table()
-                mapping = {d["name"]: d["min_altitude"] for d in self.kyiv.districts}
-                self.heights_updated.emit(mapping)
-                QMessageBox.information(self, texts.IMPORT_TITLE, texts.IMPORT_DONE)
-            else:
-                QMessageBox.warning(self, texts.ERROR, texts.IMPORT_FAILED)
+            try:
+                self.kyiv.import_min_altitudes(path)
+            except FILE_ERRORS as e:
+                QMessageBox.warning(self, texts.ERROR, describe(texts.IMPORT_FAILED, e))
+                return
+            self.reload_table()
+            mapping = {d["name"]: d["min_altitude"] for d in self.kyiv.districts}
+            self.heights_updated.emit(mapping)
+            QMessageBox.information(self, texts.IMPORT_TITLE, texts.IMPORT_DONE)

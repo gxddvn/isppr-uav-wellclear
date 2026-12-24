@@ -32,6 +32,7 @@ from PyQt6.QtOpenGLWidgets import QOpenGLWidget
 from PyQt6.QtWidgets import QInputDialog, QMessageBox
 
 from app import texts
+from app.errors import FILE_ERRORS, describe
 from core import config
 from core.paths import MAPS_DIR, MODELS_3D_DIR
 from core.risk_model import compute_collaborative_risk, compute_distance, hybrid_decision
@@ -39,7 +40,7 @@ from core.risk_model import compute_collaborative_risk, compute_distance, hybrid
 from .base_model import BaseModel3D
 from .camera import apply_camera, set_projection
 from .draw_utils import create_display_list, draw_grid
-from .kyiv_map import KyivMapLayer, load_map_bounds
+from .kyiv_map import KyivMapLayer
 from .model_loader import load_gltf_model
 from .mouse_events import SceneMouseHandler
 from .obstacle import Obstacle
@@ -56,7 +57,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         self.kyiv_map = KyivMapLayer(
             texture_path=str(MAPS_DIR / "kyiv_map.png"),
             geojson_path=str(MAPS_DIR / "kyiv_districts_clean.geojson"),
-            bounds=load_map_bounds(str(MAPS_DIR / "kyiv_map_bounds.json")),
+            bounds_path=str(MAPS_DIR / "kyiv_map_bounds.json"),
         )
 
         self.setMinimumSize(800, 600)
@@ -72,7 +73,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
 
         self.min_altitude_margin = config.MIN_ALTITUDE_MARGIN
 
-        self.load_errors = []
+        self.load_errors = list(self.kyiv_map.load_errors)
         self.mesh_uav = self._load_mesh(str(MODELS_3D_DIR / "uav" / "scene.gltf"))
         self.mesh_plane = self._load_mesh(str(MODELS_3D_DIR / "plane" / "scene.gltf"))
 
@@ -108,13 +109,12 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         self.apply_model_altitudes()
 
     def _load_mesh(self, path: str):
-        """Завантажує модель. Якщо файлу немає, запам'ятовує помилку, щоб головне вікно її показало."""
+        """Завантажує модель. Якщо не вийшло, запам'ятовує помилку, щоб головне вікно її показало."""
         try:
             return load_gltf_model(path)
-        except FileNotFoundError as e:
-            message = texts.MODEL_LOAD_FAILED.format(name=os.path.basename(os.path.dirname(path)), error=e)
-            self.load_errors.append(message)
-            logger.error(message)
+        except FILE_ERRORS as e:
+            name = os.path.basename(os.path.dirname(path))
+            self.load_errors.append(describe(texts.MODEL_LOAD_FAILED.replace("{name}", name), e))
             return None
 
     def generate_unique_name(self, base_name: str) -> str:
@@ -292,6 +292,12 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         logger.debug("Новий початковий стан %s: %s", obj.name, obj.position)
 
     def start_simulation(self):
+        if self.ml_system is None:
+            QMessageBox.warning(self, texts.ERROR, texts.NO_NETWORK)
+            return
+        if not any(isinstance(obj, UAV) for obj in self.objects):
+            QMessageBox.warning(self, texts.ERROR, texts.NO_UAV)
+            return
         if not self.can_start_simulation():
             QMessageBox.warning(self, texts.ERROR, texts.CANNOT_START)
             return
@@ -508,14 +514,18 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         )
 
     def update_simulation_step(self):
-        if self.ml_system is None:
-            logger.error("Немає нейромережі, симуляція не йде")
-            return
+        try:
+            self._simulation_step()
+        except Exception:
+            self.pause_simulation()  # інакше та сама помилка повторюватиметься кожні 50 мс
+            raise
 
+    def _simulation_step(self):
         uav = next((o for o in self.objects if isinstance(o, UAV)), None)
         obstacles = [o for o in self.objects if isinstance(o, Obstacle)]
         if not uav:
             logger.warning("На сцені немає БПЛА")
+            self.pause_simulation()
             return
 
         risk = compute_collaborative_risk(

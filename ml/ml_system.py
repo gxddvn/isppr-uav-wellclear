@@ -1,5 +1,6 @@
 import logging
 import os
+import pickle
 
 import joblib
 import pandas as pd
@@ -13,6 +14,9 @@ from ml.models import CollisionModel
 logger = logging.getLogger(__name__)
 
 INPUT_DIM = 10
+
+# Так PyTorch і joblib реагують на зламані файли ваг, нормалізатора й набору даних.
+LOAD_ERRORS = (OSError, ValueError, LookupError, RuntimeError, EOFError, pickle.UnpicklingError)
 
 
 class MLSystem:

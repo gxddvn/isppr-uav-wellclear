@@ -1,7 +1,11 @@
+import logging
+
 from PyQt6.QtCore import QTimer, pyqtSignal
 from PyQt6.QtWidgets import QFormLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 from app import texts
+
+logger = logging.getLogger(__name__)
 
 
 class PropertiesPanel(QWidget):
@@ -89,7 +93,7 @@ class PropertiesPanel(QWidget):
                 self._last_altitude = self.current_model.altitude
                 self.model_updated.emit(self.current_model)
         except ValueError:
-            pass
+            logger.warning("Параметри не змінено: швидкість і висота мають бути числами")
 
     def _poll_model(self):
         """Опитування моделі — оновлюємо поля, якщо модель змінилася зовні."""

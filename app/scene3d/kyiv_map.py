@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 
 from OpenGL.GL import (
     GL_BLEND,
@@ -43,6 +44,8 @@ from OpenGL.GLU import (
 from PyQt6.QtGui import QImage
 from PyQt6.QtOpenGL import QOpenGLTexture
 
+from app import texts
+from app.errors import FILE_ERRORS, describe
 from core import config
 
 logger = logging.getLogger(__name__)
@@ -64,11 +67,9 @@ class KyivMapLayer:
     - Кешування геометрії у Display Lists для продуктивності
     """
 
-    def __init__(self, texture_path: str, geojson_path: str, bounds):
+    def __init__(self, texture_path: str, geojson_path: str, bounds_path: str):
         self.texture_path = texture_path
         self.geojson_path = geojson_path
-
-        self.west, self.south, self.east, self.north = bounds
 
         self.scale = config.MAP_HALF_SIZE
 
@@ -78,7 +79,15 @@ class KyivMapLayer:
         self.district_dl = []
         self.dl_valid = False
 
-        self._load_geojson()
+        self.load_errors = []
+        self.image = QImage(texture_path)
+        if self.image.isNull():
+            self.load_errors.append(describe(texts.MAP_IMAGE_FAILED, self._image_error()))
+        try:
+            self.west, self.south, self.east, self.north = load_map_bounds(bounds_path)
+            self._load_geojson()
+        except FILE_ERRORS as e:
+            self.load_errors.append(describe(texts.DISTRICTS_FAILED, e))
 
         self.district_colors = [
             (1, 0, 0),
@@ -97,52 +106,51 @@ class KyivMapLayer:
     # ТЕКСТУРА
     # ---------------------------
     def load_texture_qt(self):
-        try:
-            img = QImage(self.texture_path).mirrored(True, True)
-            if img.isNull():
-                logger.error("Карту не прочитано: %s", self.texture_path)
-                return
+        image = self.image or QImage(self.texture_path)
+        self.image = None  # картинка вже у відеокарті, у пам'яті вона займає близько 100 МБ
+        if image.isNull():
+            return
 
-            self.texture = QOpenGLTexture(QOpenGLTexture.Target.Target2D)
-            self.texture.setData(img)
-            self.texture.setMinificationFilter(QOpenGLTexture.Filter.Linear)
-            self.texture.setMagnificationFilter(QOpenGLTexture.Filter.Linear)
-            self.texture.setWrapMode(QOpenGLTexture.WrapMode.ClampToEdge)
+        self.texture = QOpenGLTexture(QOpenGLTexture.Target.Target2D)
+        self.texture.setData(image.mirrored(True, True))
+        self.texture.setMinificationFilter(QOpenGLTexture.Filter.Linear)
+        self.texture.setMagnificationFilter(QOpenGLTexture.Filter.Linear)
+        self.texture.setWrapMode(QOpenGLTexture.WrapMode.ClampToEdge)
+        logger.info("Карту завантажено")
 
-            logger.info("Карту завантажено")
-        except Exception as e:
-            logger.error("Карту не завантажено: %s", e)
+    def _image_error(self) -> Exception:
+        if os.path.exists(self.texture_path):
+            return ValueError(self.texture_path)
+        return FileNotFoundError(self.texture_path)
 
     # ---------------------------
     # РАЙОНИ (GEOJSON)
     # ---------------------------
     def _load_geojson(self):
-        try:
-            with open(self.geojson_path, encoding="utf-8") as f:
-                data = json.load(f)
+        with open(self.geojson_path, encoding="utf-8") as f:
+            data = json.load(f)
 
-            self.districts = []
-            for feature in data["features"]:
-                name = feature["properties"].get("name", "unknown")
-                min_alt = feature["properties"].get("min_altitude", 0)
-                geom = feature["geometry"]
-                polys = []
+        districts = []
+        for feature in data["features"]:
+            name = feature["properties"].get("name", "unknown")
+            min_alt = feature["properties"].get("min_altitude", 0)
+            geom = feature["geometry"]
+            polys = []
 
-                if geom["type"] == "Polygon":
-                    for ring in geom["coordinates"]:
+            if geom["type"] == "Polygon":
+                for ring in geom["coordinates"]:
+                    polys.append(self._convert_polygon(ring))
+
+            elif geom["type"] == "MultiPolygon":
+                for mp in geom["coordinates"]:
+                    for ring in mp:
                         polys.append(self._convert_polygon(ring))
 
-                elif geom["type"] == "MultiPolygon":
-                    for mp in geom["coordinates"]:
-                        for ring in mp:
-                            polys.append(self._convert_polygon(ring))
+            districts.append({"name": name, "min_altitude": float(min_alt), "polygons": polys})
 
-                self.districts.append({"name": name, "min_altitude": float(min_alt), "polygons": polys})
-
-            self.invalidate_display_lists()
-            logger.info("Районів завантажено: %d", len(self.districts))
-        except Exception as e:
-            logger.error("Райони не завантажено: %s", e)
+        self.districts = districts
+        self.invalidate_display_lists()
+        logger.info("Районів завантажено: %d", len(self.districts))
 
     # ---------------------------
     # ПЕРЕВЕДЕННЯ КООРДИНАТ
@@ -284,10 +292,7 @@ class KyivMapLayer:
         """Видалити поточні GL списки (якщо були)."""
         for dl in self.district_dl:
             if dl:
-                try:
-                    glDeleteLists(dl, 1)
-                except Exception:
-                    pass
+                glDeleteLists(dl, 1)
         self.district_dl = []
         self.dl_valid = False
 
@@ -375,17 +380,15 @@ class KyivMapLayer:
             json.dump(out, f, ensure_ascii=False, indent=2)
 
     def import_min_altitudes(self, path: str):
-        try:
-            with open(path, encoding="utf-8") as f:
-                data = json.load(f)
-            for d in self.districts:
-                if d["name"] in data:
-                    d["min_altitude"] = float(data[d["name"]])
-            self.invalidate_display_lists()
-            return True
-        except Exception as e:
-            logger.error("Мінімальні висоти не імпортовано: %s", e)
-            return False
+        """Бере висоти з файлу. Якщо файл не підходить, кидає одну з FILE_ERRORS і нічого не міняє."""
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        altitudes = {d["name"]: float(data[d["name"]]) for d in self.districts if d["name"] in data}
+        if not altitudes:
+            raise ValueError("жодного знайомого району")
+        for d in self.districts:
+            d["min_altitude"] = altitudes.get(d["name"], d["min_altitude"])
+        self.invalidate_display_lists()
 
     # ---------------------------
     # ПОШУК РАЙОНУ
@@ -409,12 +412,3 @@ class KyivMapLayer:
                 if self.point_in_polygon(x, z, poly):
                     return dist
         return None
-
-    # ---------------------------
-    # ЗВІЛЬНЕННЯ
-    # ---------------------------
-    def __del__(self):
-        try:
-            self.delete_display_lists()
-        except Exception:
-            pass

@@ -1,0 +1,217 @@
+"""Зламаний чи відсутній файл дає зрозуміле повідомлення, а програма працює далі."""
+
+import json
+import logging
+import shutil
+import sys
+from unittest import mock
+
+import pytest
+from PyQt6.QtCore import QEventLoop, QTimer
+from PyQt6.QtWidgets import QMessageBox
+
+from app import errors, texts
+from app import main as main_module
+from app.scene3d import scene3d as scene_module
+from core.paths import MAPS_DIR, ML_MODELS_DIR, MODEL_SCALER_PATH, MODEL_WEIGHTS_PATH, MODELS_3D_DIR, TEMPLATES_DIR
+from ml.ml_system import LOAD_ERRORS, MLSystem
+from tests.world import FixedModel, World, plane, uav
+
+NOT_JSON = "це не JSON {"
+
+
+@pytest.fixture
+def messages(monkeypatch):
+    """Тексти вікон із повідомленнями замість самих вікон."""
+    shown = []
+    for kind in ("information", "warning", "critical"):
+        monkeypatch.setattr(QMessageBox, kind, lambda parent, title, text, *args: shown.append(text))
+    return shown
+
+
+@pytest.fixture
+def maps(tmp_path, monkeypatch):
+    folder = tmp_path / "maps"
+    shutil.copytree(MAPS_DIR, folder)
+    monkeypatch.setattr(scene_module, "MAPS_DIR", folder)
+    return folder
+
+
+@pytest.fixture
+def models(tmp_path, monkeypatch):
+    folder = tmp_path / "models"
+    shutil.copytree(MODELS_3D_DIR, folder)
+    monkeypatch.setattr(scene_module, "MODELS_3D_DIR", folder)
+    return folder
+
+
+def load_errors(with_models=False):
+    if with_models:
+        return scene_module.Scene3D(ml_system=FixedModel()).load_errors
+    return World([]).scene.load_errors
+
+
+def test_program_files_are_fine():
+    assert load_errors(with_models=True) == []
+
+
+# --- карта ---
+@pytest.mark.parametrize("name", ["kyiv_map_bounds.json", "kyiv_districts_clean.geojson"])
+@pytest.mark.parametrize(
+    "content, reason",
+    [
+        (NOT_JSON, texts.FILE_NOT_JSON),
+        ("{}", "немає поля"),
+        ("[]", texts.FILE_BROKEN),
+        (None, "немає файлу"),
+    ],
+)
+def test_broken_districts(maps, name, content, reason):
+    (maps / name).unlink() if content is None else (maps / name).write_text(content, encoding="utf-8")
+    [message] = load_errors()
+    assert message.startswith("Не вдалося завантажити райони")
+    assert reason in message
+
+
+@pytest.mark.parametrize("content, reason", [(b"not a picture", texts.FILE_BROKEN), (None, "немає файлу")])
+def test_broken_map_image(maps, content, reason):
+    image = maps / "kyiv_map.png"
+    image.unlink() if content is None else image.write_bytes(content)
+    [message] = load_errors()
+    assert message.startswith("Не вдалося завантажити картинку карти")
+    assert reason in message
+
+
+# --- моделі ---
+@pytest.mark.parametrize(
+    "file, content, reason",
+    [
+        ("scene.gltf", NOT_JSON.encode(), texts.FILE_NOT_JSON),
+        ("scene.gltf", bytes(range(256)), texts.FILE_NOT_JSON),
+        ("scene.gltf", b"{}", texts.FILE_BROKEN),
+        ("scene.gltf", b"[]", texts.FILE_BROKEN),
+        ("scene.gltf", None, "немає файлу"),
+        ("scene.bin", b"\0" * 1000, texts.FILE_BROKEN),
+        ("scene.bin", None, "немає файлу"),
+    ],
+)
+def test_broken_model(models, file, content, reason):
+    path = models / "plane" / file
+    path.unlink() if content is None else path.write_bytes(content)
+    [message] = load_errors(with_models=True)
+    assert message.startswith("Не вдалося завантажити модель «plane»")
+    assert reason in message
+
+
+# --- вікно показує все, що не завантажилось ---
+def test_window_opens_and_lists_everything_broken(maps, models, messages):
+    (maps / "kyiv_map.png").write_bytes(b"")
+    (maps / "kyiv_map_bounds.json").write_text(NOT_JSON, encoding="utf-8")
+    (models / "uav" / "scene.gltf").write_text(NOT_JSON, encoding="utf-8")
+    with mock.patch.object(main_module, "MLSystem", side_effect=EOFError):
+        window = main_module.MainWindow()
+    window.show_load_errors()
+    [text] = messages
+    for part in ("картинку карти", "райони", "модель «uav»", "нейромережу"):
+        assert part in text
+
+
+@pytest.mark.parametrize("path", [MODEL_WEIGHTS_PATH, MODEL_SCALER_PATH], ids=["weights", "scaler"])
+@pytest.mark.parametrize("content", [b"", b"hello world"])
+def test_broken_network_files_are_expected_errors(tmp_path, path, content):
+    folder = tmp_path / "models"
+    shutil.copytree(ML_MODELS_DIR, folder)
+    (folder / path.name).write_bytes(content)
+    with pytest.raises(LOAD_ERRORS):
+        MLSystem(model_dir=str(folder))
+
+
+# --- шаблон і висоти ---
+@pytest.mark.parametrize(
+    "content, reason",
+    [
+        (NOT_JSON, texts.FILE_NOT_JSON),
+        ("{}", "немає поля «objects»"),
+        ("[]", texts.FILE_BROKEN),
+        ('{"name": "x", "objects": [{"type": "UAV"}]}', "немає поля «id»"),
+        (None, "немає файлу"),
+    ],
+)
+def test_broken_template(tmp_path, messages, content, reason):
+    path = tmp_path / "broken.json"
+    if content is not None:
+        path.write_text(content, encoding="utf-8")
+    main_module.TemplatesPanel(World([]).scene)._load_template_from_path(str(path))
+    [message] = messages
+    assert message.startswith("Не вдалося завантажити шаблон")
+    assert reason in message
+
+
+@pytest.mark.parametrize("content", [NOT_JSON, "[]", "{}", '{"Печерський район": "високо"}'])
+def test_broken_heights_file_changes_nothing(tmp_path, content):
+    world = World([], min_altitude=30)
+    path = tmp_path / "heights.json"
+    path.write_text(content, encoding="utf-8")
+    with pytest.raises(errors.FILE_ERRORS):
+        world.scene.kyiv_map.import_min_altitudes(str(path))
+    assert {d["min_altitude"] for d in world.scene.kyiv_map.districts} == {30}
+
+
+def test_exported_heights_can_be_imported(tmp_path):
+    world = World([], min_altitude=30)
+    path = tmp_path / "heights.json"
+    world.scene.kyiv_map.export_min_altitudes(str(path))
+    names = list(json.loads(path.read_text(encoding="utf-8")))
+    path.write_text(json.dumps({names[0]: 70}), encoding="utf-8")
+    world.scene.kyiv_map.import_min_altitudes(str(path))
+    assert [d["min_altitude"] for d in world.scene.kyiv_map.districts] == [70] + [30] * (len(names) - 1)
+
+
+# --- старт пояснює, чому не летимо ---
+def test_start_without_uav_or_network(messages):
+    world = World([plane()])
+    world.start()
+    world.scene.ml_system = None
+    world.start()
+    assert messages == [texts.NO_UAV, texts.NO_NETWORK]
+    assert not world.scene.is_simulating
+
+
+# --- усе непередбачене ---
+@pytest.fixture
+def hook(monkeypatch):
+    monkeypatch.setattr(errors, "_shown", set())
+    monkeypatch.setattr(sys, "excepthook", errors.on_unexpected_error)
+
+
+def test_unexpected_error_in_step_is_shown_once_and_pauses(hook, messages, caplog):
+    world = World([uav(), plane(z=600)])
+    world.start()
+    world.scene.ml_system.predict = lambda features: 1 / 0
+
+    loop = QEventLoop()
+    QTimer.singleShot(250, loop.quit)  # за цей час програма встигла б зробити п'ять кроків
+    with caplog.at_level(logging.CRITICAL):
+        loop.exec()
+
+    [message] = messages
+    assert "ZeroDivisionError" in message
+    assert not world.scene.is_simulating
+    assert "ZeroDivisionError" in caplog.text
+
+
+def test_same_error_does_not_open_second_window(hook, messages):
+    for _ in range(3):
+        try:
+            raise RuntimeError("щось пішло не так")
+        except RuntimeError as e:
+            errors.on_unexpected_error(type(e), e, e.__traceback__)
+    assert len(messages) == 1
+
+
+def test_templates_in_repository_are_fine(messages):
+    panel = main_module.TemplatesPanel(World([]).scene)
+    for path in sorted(TEMPLATES_DIR.glob("*.json")):
+        panel._load_template_from_path(str(path))
+    assert messages
+    assert all("завантажено!" in text for text in messages)

@@ -6,6 +6,7 @@ from datetime import datetime
 from PyQt6.QtWidgets import QFileDialog, QLabel, QListWidget, QMessageBox, QPushButton, QVBoxLayout, QWidget
 
 from app import texts
+from app.errors import FILE_ERRORS, describe
 from core.paths import TEMPLATES_DIR
 
 logger = logging.getLogger(__name__)
@@ -83,8 +84,8 @@ class TemplatesPanel(QWidget):
                 json.dump(template, f, indent=4, ensure_ascii=False)
             QMessageBox.information(self, texts.SUCCESS, texts.TEMPLATE_SAVED.format(path=path))
             self.refresh_list()
-        except Exception as e:
-            QMessageBox.critical(self, texts.ERROR, texts.TEMPLATE_SAVE_FAILED.format(error=e))
+        except OSError as e:
+            QMessageBox.critical(self, texts.ERROR, describe(texts.TEMPLATE_SAVE_FAILED, e))
 
     # ---------------------------------------------------------
     # 📂 Завантаження шаблону через діалог (вибір вручну)
@@ -117,5 +118,5 @@ class TemplatesPanel(QWidget):
             self.scene3d.load_objects_from_template(template["objects"])
             QMessageBox.information(self, texts.DONE, texts.TEMPLATE_LOADED.format(name=template["name"]))
             logger.info("Відкрито шаблон %s", path)
-        except Exception as e:
-            QMessageBox.critical(self, texts.ERROR, texts.TEMPLATE_LOAD_FAILED.format(error=e))
+        except FILE_ERRORS as e:
+            QMessageBox.critical(self, texts.ERROR, describe(texts.TEMPLATE_LOAD_FAILED, e))
