@@ -2,6 +2,7 @@
 
 import copy
 from collections.abc import Mapping, Sequence
+from enum import StrEnum
 from typing import Any
 
 import numpy as np
@@ -50,16 +51,34 @@ class SceneObject:
         return np.linalg.norm(offset, axis=-1)
 
 
+class Mode(StrEnum):
+    """Маршрут БПЛА — пряма від місця старту за плановим курсом, на висоті старту."""
+
+    ROUTE = "route"  # летить маршрутом
+    MANEUVER = "maneuver"  # відхилився, щоб розійтися з кимось
+    RETURN = "return"  # повертається на маршрут
+
+
 class UAV(SceneObject):
     kind = "UAV"
     base_name = "UAV"
-    flight_state = (*SceneObject.flight_state, "maneuver_in_progress", "maneuver_hold_ticks")
+    flight_state = (
+        *SceneObject.flight_state,
+        "mode",
+        "route_start",
+        "closest",
+        "maneuver_in_progress",
+        "maneuver_hold_ticks",
+    )
 
     def __init__(
         self, name: str, position: Sequence[float] = (0.0, 0.0, 0.0), rotation: Sequence[float] | None = None
     ) -> None:
         super().__init__(name, position, rotation)
         self.safe_zones = dict(config.ZONE_RADIUS)  # метри
+        self.mode = Mode.ROUTE
+        self.route_start = list(self.position)  # точка, з якої починається маршрут
+        self.closest: dict[str, float] = {}  # найменша відстань до кожного об'єкта від початку маневру, метри
         self.maneuver_in_progress = False  # летить маневром, який обрав оператор
         self.maneuver_hold_ticks = 0  # стільки кроків програма ще тримає свій маневр
 

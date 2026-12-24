@@ -1,5 +1,6 @@
 """Політ: об'єкти на сцені, їхній рух і рішення на кожному кроці. Про вікна й малювання нічого не знає."""
 
+import copy
 import logging
 import math
 from collections.abc import Callable, Iterable
@@ -11,8 +12,8 @@ import numpy as np
 
 from core import config, motion
 from core.kyiv_map import KyivMap
-from core.maneuvers import Decision, Option, danger_decision, warning_options
-from core.objects import CLASSES, UAV, ObjectClasses, Obstacle, SceneObject
+from core.maneuvers import Decision, Option, danger_decision, start_maneuver, warning_options
+from core.objects import CLASSES, UAV, Mode, ObjectClasses, Obstacle, SceneObject
 from core.risk_model import Network, Threat, find_threats, total_risk
 
 logger = logging.getLogger(__name__)
@@ -162,6 +163,8 @@ class Flight:
                 return StartProblem(Reason.TOO_LOW, uav.name, self.min_altitude_for(uav))
         self._start = [(obj, obj.snapshot()) for obj in self.objects]
         self.apply_altitudes()
+        for uav in self.uavs:
+            uav.route_start = list(uav.position)
         return None
 
     # --- ризик ---
@@ -173,9 +176,9 @@ class Flight:
         """Нижче об'єкт не опуститься. Висоти районів — правило для БПЛА, чужі апарати про них не знають."""
         return self.min_altitude_for(obj) if isinstance(obj, UAV) else 0.0
 
-    def forecast(self, obj: SceneObject) -> np.ndarray:
-        """Шлях об'єкта на FORECAST_S секунд уперед, якщо ніхто не змінить того, що робить зараз."""
-        seconds = np.arange(round(config.FORECAST_S / config.STEP_S) + 1) * config.STEP_S
+    def forecast(self, obj: SceneObject, ahead_s: float = config.FORECAST_S) -> np.ndarray:
+        """Шлях об'єкта на стільки секунд уперед, якщо ніхто не змінить того, що робить зараз."""
+        seconds = np.arange(round(ahead_s / config.STEP_S) + 1) * config.STEP_S
         return motion.path(obj, seconds, self._floor_for(obj))
 
     def threats_to(self, uav: UAV) -> list[Threat]:
@@ -193,8 +196,7 @@ class Flight:
         """Програма обирає маневр і одразу починає його."""
         floor = self.min_altitude_for(uav)
         decision = danger_decision(uav, self.others(uav), self.forecast, floor, self.risk_of(uav))
-        uav.target_altitude = decision.option.altitude
-        uav.turn = decision.option.turn
+        start_maneuver(uav, decision.option.altitude, decision.option.turn)
         uav.maneuver_hold_ticks = int(config.MANEUVER_HOLD_S / config.STEP_S)
         return decision
 
@@ -221,6 +223,9 @@ class Flight:
         for uav in flying_maneuver:
             if not config.WARNING_RISK <= self.risk_of(uav) < config.DANGER_RISK:
                 uav.maneuver_in_progress = False
+        for uav in self.uavs:
+            if uav.mode == Mode.MANEUVER:
+                self._head_back(uav)
         return steps
 
     def _decide(self, step: UavStep, ask_operator: AskOperator | None) -> None:
@@ -236,8 +241,7 @@ class Flight:
             step.by_operator = ask_operator(uav, self.warning_options(uav))
             step.cancelled = step.by_operator is None
             if step.by_operator:
-                uav.target_altitude = step.by_operator.altitude
-                uav.turn = step.by_operator.turn
+                start_maneuver(uav, step.by_operator.altitude, step.by_operator.turn)
                 uav.maneuver_in_progress = True
         elif uav.maneuver_hold_ticks > 0:
             uav.maneuver_hold_ticks -= 1
@@ -250,4 +254,51 @@ class Flight:
         # спершу шлях, потім висота: шлях рахується від висоти, на якій об'єкт іще зараз
         place = motion.path(obj, step, floor)[0]
         obj.altitude = float(motion.altitude_after(obj, step, floor)[0])
+        if isinstance(obj, UAV) and obj.mode == Mode.RETURN and motion.seconds_to_route(obj) <= config.STEP_S:
+            obj.mode, obj.turn = Mode.ROUTE, 0.0
+            logger.info("%s знову на маршруті", obj.name)
         obj.position[:] = place.tolist()
+
+    # --- повернення на маршрут ---
+    def _distances(self, uav: UAV, ahead_s: float) -> list[tuple[SceneObject, np.ndarray]]:
+        """Відстань до кожного об'єкта на стільки секунд уперед."""
+        path = self.forecast(uav, ahead_s)
+        return [(o, o.surface_distance(path - self.forecast(o, ahead_s))) for o in self.others(uav)]
+
+    def _head_back(self, uav: UAV) -> None:
+        """
+        Повертає БПЛА на маршрут, а якщо там іще хтось є — веде поруч із маршрутом, доки звільниться.
+        До апарата, з яким розходимось, повернення не підводить ближче, ніж сам маневр або RETURN_DISTANCE.
+        """
+        needed = {}  # ближче до цього апарата не можна, метри
+        for other, distance in self._distances(uav, config.FORECAST_S):
+            now = float(distance[0])
+            uav.closest[other.name] = min(now, uav.closest.get(other.name, now))
+            if other.moves:
+                needed[other.name] = min(uav.closest[other.name], float(distance.min()), config.RETURN_DISTANCE)
+
+        back = copy.copy(uav)
+        back.mode = Mode.RETURN
+        back.target_altitude = uav.route_start[1]
+        back.turn = -math.copysign(config.RETURN_TURN, motion.offset_from_route(uav))
+        alongside = copy.copy(uav)
+        alongside.turn = 0.0
+        if self._is_clear(back, motion.seconds_to_route(back) + config.RETURN_CLEAR_S, needed):
+            plan = back
+            logger.info("%s повертається на маршрут", uav.name)
+        elif uav.turn and self._is_clear(alongside, config.FORECAST_S, needed):
+            plan = alongside
+            logger.info("%s летить поруч із маршрутом", uav.name)
+        else:
+            return
+        uav.mode, uav.turn, uav.target_altitude = plan.mode, plan.turn, plan.target_altitude
+        uav.maneuver_in_progress = False
+        uav.maneuver_hold_ticks = 0
+
+    def _is_clear(self, uav: UAV, ahead_s: float, needed: dict[str, float]) -> bool:
+        """Чи нікого так не зустрінемо в жовтій зоні й ні до кого не підійдемо ближче, ніж needed."""
+        for other, distance in self._distances(uav, ahead_s):
+            closest = float(distance.min())
+            if closest <= uav.safe_zones["yellow"] or closest < needed.get(other.name, 0.0) - config.SAME_DISTANCE:
+                return False
+        return True

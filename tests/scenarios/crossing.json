@@ -44,9 +44,6 @@
       ]
     }
   ],
-  "will_change": [
-    "UW-FIX-014"
-  ],
   "now": {
     "risk": 0.64,
     "warning": {

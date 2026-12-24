@@ -4,6 +4,7 @@ import copy
 
 import pytest
 
+from tests.golden import load_scenarios, objects_of
 from tests.world import MANEUVERS, World, plane, uav
 
 
@@ -75,3 +76,94 @@ def test_stop_without_a_flight_changes_nothing():
     world.uav.position[0] = 25.0  # після «Стопу» БПЛА перетягнули
     world.stop()
     assert world.uav.position[0] == 25
+
+
+# --- повернення на маршрут ---
+def fly_with_advice(world, seconds):
+    """Оператор щоразу бере першу пораду. Повертає найменшу відстань і скільки разів його питали."""
+    asked = []
+
+    def first(uav, options):
+        asked.append(uav.name)
+        return options[0]
+
+    world.start()
+    closest = world.distance()
+    for _ in range(round(seconds / 0.05)):
+        world.flight.step(first)
+        closest = min(closest, world.distance())
+    return closest, len(asked)
+
+
+def on_route(uav, x=0.0, altitude=50.0):
+    return (uav.position[0], uav.altitude, uav.course) == (pytest.approx(x, abs=1e-6), altitude, uav.rotation[1])
+
+
+def test_uav_returns_to_its_altitude_and_route():
+    for operator in MANEUVERS:
+        world = World([uav(), plane(x=10, y=58, z=400)])
+        world.fly(operator)
+        for _ in range(300):
+            world.step(operator)
+        assert on_route(world.uav), operator
+
+
+def test_uav_returns_after_the_maneuver_of_the_program():
+    world = World([uav(), plane(z=60)])
+    assert "програма: Вправо" in world.fly()["decisions"]
+    for _ in range(400):
+        world.step()
+    assert on_route(world.uav)
+
+
+@pytest.mark.parametrize("kind", ["Cylinder", "Sphere"])
+def test_uav_flies_around_an_obstacle_and_returns(kind):
+    world = World([uav()])
+    obstacle = world.add(kind, z=400)
+    closest, asked = fly_with_advice(world, 25)
+    assert closest > 90  # поза жовтою зоною весь час, і коли повертався
+    assert asked == 1
+    assert on_route(world.uav)
+    assert world.uav.position[2] > obstacle.position[2]
+
+
+def test_uav_overtakes_a_slower_plane_and_only_then_returns():
+    """Повернутися раніше означало б знову його наздоганяти."""
+    world = World([uav(), plane(x=5, z=200, course=0, speed=80)])
+    closest, asked = fly_with_advice(world, 40)
+    assert closest > 90
+    assert asked == 1
+    assert on_route(world.uav)
+    assert world.uav.position[2] > world.others[0].position[2]
+
+
+@pytest.mark.parametrize("title", load_scenarios())
+def test_return_does_not_bring_the_uav_closer_than_the_maneuver(title):
+    objects = objects_of(load_scenarios()[title])
+    staying, returning = World(objects), World(objects)
+    staying.flight._head_back = lambda uav: None
+    kept, _ = fly_with_advice(staying, 30)
+    closest, asked = fly_with_advice(returning, 30)
+    assert closest == pytest.approx(kept, abs=0.02)
+    assert asked == 1
+    assert returning.uav.mode == "route"
+
+
+def test_two_uavs_pass_each_other_and_both_stay_on_their_routes():
+    world = World([uav(), uav(x=5, z=600, course=180, name="UAV #2")])
+    closest, _ = fly_with_advice(world, 30)
+    assert closest > 90
+    assert all(on_route(u, x) for u, x in zip(world.flight.uavs, (0, 5), strict=True))
+
+
+def test_forecast_knows_about_the_turn_back_to_the_route():
+    """Прогноз повернення — той самий шлях, яким БПЛА потім і летить: до маршруту, а далі вздовж нього."""
+    world = World([uav(), plane(z=400)])
+    world.start()
+    while world.uav.mode != "return":
+        world.step("Вліво")
+    forecast = world.flight.forecast(world.uav)
+    for _ in range(200):
+        world.step("Вліво")
+    assert world.uav.mode == "route"
+    assert world.uav.position == pytest.approx(forecast[200].tolist())

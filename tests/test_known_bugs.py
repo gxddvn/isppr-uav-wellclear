@@ -201,7 +201,6 @@ def test_stop_and_start_repeat_the_same_flight():
     assert world.fly(operator="Спуск") == first
 
 
-@known_bug("UW-FIX-014")
 def test_uav_returns_to_its_course_after_the_maneuver():
     world = World([uav(), plane(z=250)])
     world.fly(operator="Вліво")

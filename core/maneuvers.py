@@ -14,7 +14,7 @@ from enum import StrEnum
 import numpy as np
 
 from core import config
-from core.objects import UAV, SceneObject
+from core.objects import UAV, Mode, SceneObject
 from core.risk_model import Forecast, choose_safest, risk_at
 
 logger = logging.getLogger(__name__)
@@ -52,6 +52,8 @@ def _keeps_flying(other: SceneObject) -> None:
 def _turns(angle: float) -> Callable[[SceneObject], None]:
     def change(other: SceneObject) -> None:
         other.rotation = [other.rotation[0], other.rotation[1] + angle, other.rotation[2]]
+        if isinstance(other, UAV) and other.mode == Mode.RETURN:
+            other.mode = Mode.MANEUVER  # на маршрут уже не повертає
 
     return change
 
@@ -70,6 +72,13 @@ GUESSES = (  # перше — те, яке показуємо оператору
     _climbs(config.GUESS_CLIMB),
     _climbs(-config.GUESS_CLIMB),
 )
+
+
+def start_maneuver(uav: UAV, altitude: float, turn: float) -> None:
+    uav.target_altitude = altitude
+    uav.turn = turn
+    uav.mode = Mode.MANEUVER
+    uav.closest = {}
 
 
 class Lookahead:
@@ -93,8 +102,7 @@ class Lookahead:
     def risks(self, altitude: float, turn: float, guesses: slice = slice(None)) -> list[float]:
         """Ризик маневру за кожним припущенням."""
         uav = copy.copy(self.uav)
-        uav.target_altitude = altitude
-        uav.turn = turn
+        start_maneuver(uav, altitude, turn)
         uav_path = self.forecast(uav)
         return [
             max(self._risk(o.surface_distance(uav_path - path)) for o, path in zip(self.others, paths, strict=True))
