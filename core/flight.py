@@ -89,21 +89,22 @@ class Flight:
         return f"{base_name} #{number}"
 
     def save(self) -> list[dict]:
-        """Об'єкти у вигляді, в якому їх записано в шаблоні."""
+        """Об'єкти у вигляді, в якому їх записано в шаблоні. Посеред польоту — такі, якими вони були на «Старті»."""
+        scene = self._start or [(obj, obj.snapshot()) for obj in self.objects]
         return [
             {
-                "id": o.name,
-                "type": o.kind,
-                "position": list(o.position),
-                "rotation": [0, o.course, 0],
-                "altitude": o.altitude,
-                "speed": o.speed,
+                "id": obj.name,
+                "type": obj.kind,
+                "position": list(state["position"]),
+                "rotation": [0, state["rotation"][1] + state["turn"], 0],
+                "altitude": state["altitude"],
+                "speed": state["speed"],
             }
-            for o in self.objects
+            for obj, state in scene
         ]
 
     def load(self, objects: Iterable[dict]) -> None:
-        """Замінює всі об'єкти на записані в шаблоні."""
+        """Замінює всі об'єкти на записані в шаблоні. Політ, якщо він тривав, на цьому закінчено."""
         self._start = None
         self.objects.clear()
         for data in objects:

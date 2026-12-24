@@ -37,8 +37,7 @@ class ModelBrowser(QWidget):
         layout.addLayout(row2)
 
         self.btn_delete = QPushButton(texts.DELETE_MODEL)
-        self.btn_delete.setEnabled(False)
-        self.btn_delete.setStyleSheet("color: gray;")
+        self.btn_delete.setToolTip(texts.DELETE_MODEL_HINT)
         layout.addWidget(self.btn_delete)
 
         layout.addStretch()
@@ -52,7 +51,9 @@ class ModelBrowser(QWidget):
         self.btn_delete.clicked.connect(self.delete_selected_model)
 
         # Ініціалізуємо список на старті
+        self.editable = True
         self.refresh_list()
+        self._update_buttons()
 
     def refresh_list(self):
         """Оновити список моделей з поточної сцени."""
@@ -62,31 +63,43 @@ class ModelBrowser(QWidget):
             self.list.addItem(obj.name)
         self.list.blockSignals(False)
 
+    def show_new_scene(self):
+        """На сцені тепер інші об'єкти: показати їх і вибрати перший."""
+        self.refresh_list()
+        if self.list.count():
+            self.list.setCurrentRow(0)
+        else:
+            self.on_model_selected("")
+
+    def set_editable(self, editable: bool):
+        """Під час польоту моделі можна лише вибирати."""
+        self.editable = editable
+        self._update_buttons()
+
+    def _update_buttons(self):
+        for button in (self.btn_add_uav, self.btn_add_plane, self.btn_add_cylinder, self.btn_add_sphere):
+            button.setEnabled(self.editable)
+        can_delete = self.editable and self.list.currentItem() is not None
+        self.btn_delete.setEnabled(can_delete)
+        self.btn_delete.setStyleSheet("color: #ff5555;" if can_delete else "color: gray;")
+
     def on_model_selected(self, name):
         """Коли користувач вибрав модель у списку."""
+        self._update_buttons()
         if not name:
-            self.btn_delete.setEnabled(False)
-            self.btn_delete.setStyleSheet("color: gray;")
             # Передаємо None, якщо нічого не вибрано
             self.selection_changed.emit(None)
             return
 
-        found = False
         for obj in self.scene3d.objects:
             if obj.name == name:
                 self.scene3d.select_model(obj)
                 # Еміт сигнал вибраної моделі
                 self.selection_changed.emit(obj)
-                found = True
-                break
+                return
 
-        if found:
-            self.btn_delete.setEnabled(True)
-            self.btn_delete.setStyleSheet("color: #ff5555;")
-            self.btn_delete.setToolTip(texts.DELETE_MODEL_HINT)
-        else:
-            QMessageBox.warning(self, texts.ERROR, texts.MODEL_NOT_FOUND.format(name=name))
-            self.selection_changed.emit(None)
+        QMessageBox.warning(self, texts.ERROR, texts.MODEL_NOT_FOUND.format(name=name))
+        self.selection_changed.emit(None)
 
     def add_model(self, kind: str):
         """Додає нову модель до сцени."""
@@ -119,6 +132,5 @@ class ModelBrowser(QWidget):
 
         # Оновлення списку й сигнал
         self.refresh_list()
-        self.btn_delete.setEnabled(False)
-        self.btn_delete.setStyleSheet("color: gray;")
+        self._update_buttons()
         self.selection_changed.emit(None)

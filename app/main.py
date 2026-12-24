@@ -10,6 +10,7 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (
     QApplication,
     QFileDialog,
+    QLabel,
     QMainWindow,
     QMenuBar,
     QMessageBox,
@@ -79,13 +80,23 @@ class MainWindow(QMainWindow):
         left_tabs.addTab(self.model_browser, texts.TAB_MODELS)
         left_tabs.addTab(self.properties_panel, texts.TAB_PROPERTIES)
         left_tabs.addTab(self.templates_panel, texts.TAB_TEMPLATES)
-        splitter.addWidget(left_tabs)
+
+        side = QWidget()
+        side_layout = QVBoxLayout(side)
+        side_layout.setContentsMargins(0, 0, 0, 0)
+        side_layout.addWidget(left_tabs)
+        self.locked_hint = QLabel(texts.EDITING_LOCKED)
+        self.locked_hint.setWordWrap(True)
+        self.locked_hint.hide()
+        side_layout.addWidget(self.locked_hint)
+        splitter.addWidget(side)
         self.scene3d.model_browser = self.model_browser
 
         self.district_heights_panel.heights_updated.connect(self.scene3d.update)
         self.templates_panel.template_loaded.connect(self.district_heights_panel.reload_table)
         self.model_browser.selection_changed.connect(self.properties_panel.set_model)
         self.properties_panel.model_updated.connect(self.on_model_updated)
+        self.scene3d.editing_allowed.connect(self.set_editable)
 
         self.sim_panel = SimulationPanel()
         splitter.addWidget(self.sim_panel)
@@ -100,6 +111,8 @@ class MainWindow(QMainWindow):
         self.sim_panel.pause_clicked.connect(lambda: self.status_bar.showMessage(texts.STATUS_PAUSED))
         self.sim_panel.stop_clicked.connect(lambda: self.status_bar.showMessage(texts.STATUS_STOPPED))
 
+        # на Mac кнопка не забирає фокус, тож щойно введене в поля ще не застосовано
+        self.sim_panel.start_clicked.connect(self.properties_panel.apply_changes)
         self.sim_panel.start_clicked.connect(self.scene3d.start_simulation)
         self.sim_panel.pause_clicked.connect(self.scene3d.pause_simulation)
         self.sim_panel.stop_clicked.connect(self.scene3d.stop_simulation)
@@ -120,6 +133,13 @@ class MainWindow(QMainWindow):
 
     def show_load_errors(self):
         QMessageBox.warning(self, texts.LOAD_FAILED_TITLE, "\n\n".join(self.load_errors))
+
+    def set_editable(self, editable: bool):
+        """Правити сцену можна лише до «Старту» й після «Стопу»."""
+        self.model_browser.set_editable(editable)
+        self.properties_panel.setEnabled(editable)
+        self.district_heights_panel.setEnabled(editable)
+        self.locked_hint.setVisible(not editable)
 
     def on_speed_changed(self, speed_factor: float):
         self.scene3d.set_speed_factor(speed_factor)
@@ -155,25 +175,17 @@ class MainWindow(QMainWindow):
         about_action.triggered.connect(self.show_about)
 
     def new_project(self):
-        confirm = QMessageBox.question(
-            self,
-            texts.MENU_NEW_PROJECT,
-            texts.NEW_PROJECT_QUESTION,
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-        )
-
-        if confirm == QMessageBox.StandardButton.Yes:
-            self.flight.objects.clear()
-            self.scene3d.update()
-
-            self.scene3d.selected = None
-            self.properties_panel.set_model(None)
-
-            if hasattr(self.model_browser, "refresh_list"):
-                self.model_browser.refresh_list()
-
-            logger.info("Створено новий порожній проєкт")
-            self.status_bar.showMessage(texts.STATUS_NEW_PROJECT)
+        with self.scene3d.paused():
+            confirm = QMessageBox.question(
+                self,
+                texts.MENU_NEW_PROJECT,
+                texts.NEW_PROJECT_QUESTION,
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            )
+            if confirm == QMessageBox.StandardButton.Yes:
+                self.scene3d.load_objects([])
+                logger.info("Створено новий порожній проєкт")
+                self.status_bar.showMessage(texts.STATUS_NEW_PROJECT)
 
     def open_project(self):
         path, _ = QFileDialog.getOpenFileName(self, texts.OPEN_PROJECT_TITLE, "", texts.JSON_OR_ANY_FILTER)

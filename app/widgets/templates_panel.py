@@ -72,9 +72,10 @@ class TemplatesPanel(QWidget):
     # ---------------------------------------------------------
     def save_template(self):
         # 🔸 Пропонуємо користувачу вибрати шлях, але дефолтно відкриваємо templates/
-        path, _ = QFileDialog.getSaveFileName(
-            self, texts.SAVE_TEMPLATE, os.path.join(self.templates_dir, "New_Template.json"), texts.TEMPLATE_FILTER
-        )
+        with self.scene3d.paused():
+            path, _ = QFileDialog.getSaveFileName(
+                self, texts.SAVE_TEMPLATE, os.path.join(self.templates_dir, "New_Template.json"), texts.TEMPLATE_FILTER
+            )
         if not path:
             return
 
@@ -89,10 +90,10 @@ class TemplatesPanel(QWidget):
     # 📂 Завантаження шаблону через діалог (вибір вручну)
     # ---------------------------------------------------------
     def load_template_dialog(self):
-        path, _ = QFileDialog.getOpenFileName(self, texts.LOAD_TEMPLATE, self.templates_dir, texts.TEMPLATE_FILTER)
-        if not path:
-            return
-        self._load_template_from_path(path)
+        with self.scene3d.paused():
+            path, _ = QFileDialog.getOpenFileName(self, texts.LOAD_TEMPLATE, self.templates_dir, texts.TEMPLATE_FILTER)
+            if path:
+                self._load_template_from_path(path)
 
     # ---------------------------------------------------------
     # 📦 Завантаження шаблону при кліку на елемент списку

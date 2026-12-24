@@ -63,7 +63,7 @@ class PropertiesPanel(QWidget):
 
     def apply_changes(self):
         """Зберегти зміни до об’єкта."""
-        if not self.current_model:
+        if not self.current_model or not self.isEnabled():  # панель вимкнено, доки триває політ
             return
 
         try:
