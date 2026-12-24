@@ -1,5 +1,7 @@
 # ISPPR-UAV-WellClear
 
+[![CI](https://github.com/gxddvn/isppr-uav-wellclear/actions/workflows/ci.yml/badge.svg)](https://github.com/gxddvn/isppr-uav-wellclear/actions/workflows/ci.yml)
+
 ISPPR-UAV-WellClear – програмний модуль для моделювання та реалізації інтелектуальної системи підтримки прийняття рішень (ІСППР) оператора безпілотних авіаційних комплексів (БАК) для уникнення зіткнень у завантаженому повітряному просторі.
 
 # Purpose / Мета
