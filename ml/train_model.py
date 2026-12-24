@@ -1,26 +1,19 @@
 import logging
 
 import joblib
-import pandas as pd
 import torch
 from sklearn.preprocessing import StandardScaler
 
-from core.paths import DATASET_PATH, ML_MODELS_DIR, MODEL_SCALER_PATH, MODEL_WEIGHTS_PATH
+from core.data_generator import load
+from core.paths import ML_MODELS_DIR, MODEL_SCALER_PATH, MODEL_WEIGHTS_PATH, TRAINING_DATA_PATH
 from ml.models import CollisionModel
 
 logger = logging.getLogger(__name__)
 
 
-def load_data():
-    df = pd.read_csv(DATASET_PATH)
-    X = df.drop("collision_risk", axis=1).values
-    y = df["collision_risk"].values
-    return X, y
-
-
 def train_and_save():
     ML_MODELS_DIR.mkdir(parents=True, exist_ok=True)
-    X, y = load_data()
+    X, y = load(TRAINING_DATA_PATH)
     scaler = StandardScaler()
     X_scaled = scaler.fit_transform(X)
     joblib.dump(scaler, MODEL_SCALER_PATH)

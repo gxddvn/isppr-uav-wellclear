@@ -4,23 +4,39 @@ import math
 
 import pytest
 
-from core.data_generator import generate_synthetic_dataset
+from core.data_generator import generate
 from core.features import FEATURES
 from tests.world import World, plane, uav
 
 
-def test_dataset_and_scene_describe_the_same_situation_the_same_way(tmp_path):
-    rows = generate_synthetic_dataset(num_samples=60, output_dir=tmp_path)
-    for row in rows.to_dict("records"):
-        aside = math.sqrt(row["distance"] ** 2 - row["altitude_diff"] ** 2)
+def test_dataset_and_scene_describe_the_same_situation_the_same_way():
+    for row in generate(60, seed=3)[:, :-1].tolist():
+        seen = dict(zip(FEATURES, row, strict=True))
+        aside = math.sqrt(seen["distance"] ** 2 - seen["altitude_diff"] ** 2)
+        towards = math.radians(seen["course"] + seen["bearing"])
+        x, z = math.sin(towards) * aside, math.cos(towards) * aside
         world = World(
             [
-                uav(y=row["altitude"], course=row["course"], speed=row["speed"]),
-                plane(y=row["other_altitude"], z=aside, course=row["other_course"], speed=row["other_speed"]),
+                uav(y=seen["altitude"], course=seen["course"], speed=seen["speed"]),
+                plane(x=x, y=seen["other_altitude"], z=z, course=seen["other_course"], speed=seen["other_speed"]),
             ]
         )
         world.threats()
-        assert world.model.features == [pytest.approx([row[name] for name in FEATURES])]
+        assert world.model.features == [pytest.approx(row, abs=1e-6)]
+
+
+@pytest.mark.parametrize("course", [0, 90, -135])
+@pytest.mark.parametrize("side, bearing", [((0, 1), 0), ((1, 0), 90), ((0, -1), -180), ((-1, 0), -90)])
+def test_bearing_is_the_side_the_operator_sees(course, side, bearing):
+    """Літак попереду, ліворуч, позаду й праворуч від БПЛА, куди б той не летів."""
+    left, ahead = side
+    turn = math.radians(course)
+    x, z = ahead * math.sin(turn) + left * math.cos(turn), ahead * math.cos(turn) - left * math.sin(turn)
+    world = World([uav(course=course), plane(x=x * 100, z=z * 100)])
+    world.threats()
+    [row] = world.model.features
+    seen = row[FEATURES.index("bearing")]
+    assert (seen - bearing + 180) % 360 - 180 == pytest.approx(0, abs=1e-6)
 
 
 @pytest.mark.parametrize("turns", [-1, 0, 1])

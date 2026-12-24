@@ -208,3 +208,6 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# Навчальні дані: їх створює python -m core.data_generator
+ml/datasets/*.csv

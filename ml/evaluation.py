@@ -1,20 +1,14 @@
 import logging
 
 import joblib
-import numpy as np
 import torch
 from sklearn.metrics import accuracy_score, roc_auc_score
 
-from core.paths import DATASET_PATH, MODEL_SCALER_PATH, MODEL_WEIGHTS_PATH
+from core.data_generator import load
+from core.paths import CHECK_DATA_PATH, MODEL_SCALER_PATH, MODEL_WEIGHTS_PATH
 from ml.models import CollisionModel
 
 logger = logging.getLogger(__name__)
-
-
-def load_dataset(path):
-    data = np.loadtxt(path, delimiter=",")
-    X, y = data[:, :-1], data[:, -1]
-    return X, y
 
 
 def evaluate_model():
@@ -24,7 +18,7 @@ def evaluate_model():
     scaler = joblib.load(MODEL_SCALER_PATH)
 
     input_dim = None
-    X, y = load_dataset(DATASET_PATH)
+    X, y = load(CHECK_DATA_PATH)
     input_dim = X.shape[1]
     model = CollisionModel(input_dim)
     state_dict = torch.load(MODEL_WEIGHTS_PATH, map_location=torch.device("cpu"))

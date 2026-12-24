@@ -3,14 +3,13 @@ import os
 import pickle
 
 import joblib
-import pandas as pd
 import torch
 from sklearn.preprocessing import StandardScaler
 
 from core import config
-from core.data_generator import generate_synthetic_dataset
+from core.data_generator import create, load
 from core.features import FEATURES
-from core.paths import DATASET_DIR, ML_MODELS_DIR, MODEL_SCALER_PATH, MODEL_WEIGHTS_PATH
+from core.paths import ML_MODELS_DIR, MODEL_SCALER_PATH, MODEL_WEIGHTS_PATH, TRAINING_DATA_PATH
 from ml.models import CollisionModel
 
 logger = logging.getLogger(__name__)
@@ -22,8 +21,7 @@ LOAD_ERRORS = (OSError, ValueError, LookupError, RuntimeError, EOFError, pickle.
 
 
 class MLSystem:
-    def __init__(self, dataset_dir=DATASET_DIR, model_dir=ML_MODELS_DIR):
-        self.dataset_dir = dataset_dir
+    def __init__(self, model_dir=ML_MODELS_DIR):
         self.model_dir = model_dir
         self.model_path = os.path.join(self.model_dir, MODEL_WEIGHTS_PATH.name)
         self.scaler_path = os.path.join(self.model_dir, MODEL_SCALER_PATH.name)
@@ -34,11 +32,6 @@ class MLSystem:
         self.setup()
 
     def setup(self):
-        dataset_file = os.path.join(self.dataset_dir, "synthetic_dataset.csv")
-        if not os.path.exists(dataset_file):
-            logger.info("Набору даних немає, генерую новий")
-            generate_synthetic_dataset(num_samples=5000, output_dir=self.dataset_dir)
-
         if not os.path.exists(self.model_path):
             logger.info("Ваг немає, починаю навчання")
             self.train_and_save()
@@ -59,13 +52,9 @@ class MLSystem:
         return model, scaler
 
     def train_and_save(self):
-        dataset_path = os.path.join(self.dataset_dir, "synthetic_dataset.csv")
-        df = pd.read_csv(dataset_path)
-        X = df.drop("collision_risk", axis=1).values
-        y = df["collision_risk"].to_numpy()
-
-        if X.shape[1] != INPUT_DIM:
-            raise ValueError(f"Dataset has {X.shape[1]} features, expected {INPUT_DIM}")
+        if not TRAINING_DATA_PATH.exists():
+            create(TRAINING_DATA_PATH)
+        X, y = load(TRAINING_DATA_PATH)
 
         self.scaler = StandardScaler()
         X_scaled = self.scaler.fit_transform(X)
