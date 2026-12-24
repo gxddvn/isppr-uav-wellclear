@@ -168,7 +168,8 @@ class MainWindow(QMainWindow):
         logger.info("Швидкість ×%.1f", speed_factor)
 
     def on_control_changed(self, control: Control):
-        self.flight.control = control
+        self.flight.set_control(control)
+        self.advice_panel.show_advice(list(self.flight.advice.values()))  # на паузі кроків немає, а відлік уже інший
         logger.info("%s %s", texts.CONTROL, texts.CONTROL_MODES[control])
 
     def on_step(self, steps: list[UavStep]):

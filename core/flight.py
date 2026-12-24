@@ -327,12 +327,24 @@ class Flight:
             advice = self.advice[uav.name] = Advice(uav, self.warning_options(uav))
         advice.age += 1
         advice.risk = risk
-        if self.control == Control.ACT:
-            wait_s = config.ANSWER_IN_DANGER_S if risk >= config.DANGER_RISK else config.ANSWER_S
-            advice.act_in_s = max(0, round(wait_s / config.STEP_S) - uav.unanswered_ticks) * config.STEP_S
-        else:
-            advice.act_in_s = None
+        advice.act_in_s = self._act_in_s(uav, risk)
         return advice
+
+    def _act_in_s(self, uav: UAV, risk: float) -> float | None:
+        """Через скільки секунд програма маневруватиме сама. None — ніколи, вона лише радить."""
+        if self.control != Control.ACT:
+            return None
+        # мовчання рахуємо від початку тривоги: якщо зона почервоніла пізніше, пораду оператор уже бачив
+        wait_s = config.ANSWER_IN_DANGER_S if risk >= config.DANGER_RISK else config.ANSWER_S
+        return max(0, round(wait_s / config.STEP_S) - uav.unanswered_ticks) * config.STEP_S
+
+    def set_control(self, control: Control) -> None:
+        """Хто маневрує. Змінити можна й посеред тривоги: тоді програма чекає на оператора від цієї миті."""
+        self.control = control
+        for uav in self.uavs:
+            uav.unanswered_ticks = 0
+        for advice in self.advice.values():
+            advice.act_in_s = self._act_in_s(advice.uav, advice.risk)
 
     def _check_maneuver(self, uav: UAV) -> None:
         """Чи потрібна нова порада: загроза минула або, навпаки, маневр не допоміг."""

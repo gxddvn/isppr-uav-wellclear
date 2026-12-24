@@ -98,6 +98,25 @@ def test_next_alarm_gives_the_operator_the_same_time_again():
     assert world.uav.unanswered_ticks == 0
 
 
+def test_countdown_starts_when_the_program_is_allowed_to_act():
+    """Режим змінили посеред тривоги, на яку оператор давно не відповідає: він однаково має побачити відлік."""
+    world = World(ASIDE)
+    world.fly_to_alarm()
+    for _ in range(round(config.ANSWER_S / 2 / config.STEP_S)):
+        assert world.step(None) == []
+    world.flight.set_control(Control.ACT)
+    assert world.flight.advice["UAV #1"].act_in_s == pytest.approx(config.ANSWER_S)
+
+
+def test_program_stops_the_countdown_when_told_only_to_advise():
+    world = World(ASIDE, control=Control.ACT)
+    world.fly_to_alarm()
+    world.step(None)
+    world.flight.set_control(Control.ADVISE)
+    assert world.flight.advice["UAV #1"].act_in_s is None
+    assert not any(world.step(None) for _ in range(round(2 * config.ANSWER_S / config.STEP_S)))
+
+
 # --- панель ---
 @pytest.fixture
 def window():
@@ -181,6 +200,51 @@ def test_red_zone_is_shown_first_and_nobody_is_forgotten():
     assert window.flight.uavs[1].turn == -config.TURN
     assert window.flight.uavs[0].turn == 0
     assert shown(window)[1] == "Жовта зона: UAV #1"
+
+
+def test_click_meant_for_one_uav_does_not_turn_another():
+    """Оператор натискає двічі, а між натисканнями на панелі з'явився інший БПЛА."""
+    window = open_window([*YELLOW, uav(x=3000, name="UAV #2"), plane(x=3000, z=450, name="Plane #2")])
+    fly_window(window, 0.05)
+    panel, button = window.advice_panel, window.advice_panel.buttons[Maneuver.LEFT]
+    button.click()
+    fly_window(window, 0.05)
+    assert panel.advice.uav.name == "UAV #2"
+    button.click()
+    fly_window(window, 0.05)
+    assert [uav.turn for uav in window.flight.uavs] == [config.TURN, 0]
+    panel.lock.stop()  # час минув
+    panel.lock.timeout.emit()
+    button.click()
+    fly_window(window, 0.05)
+    assert [uav.turn for uav in window.flight.uavs] == [config.TURN, config.TURN]
+
+
+def test_choice_that_came_too_late_is_not_shown_as_done(window):
+    fly_window(window, 0.05)
+    window.advice_panel.buttons[Maneuver.LEFT].click()
+    window.flight.others(window.flight.uav)[0].position[2] = 5000.0  # загроза минула
+    fly_window(window, 0.05)
+    assert window.flight.uav.turn == 0
+    assert shown(window) == []
+
+
+def test_every_maneuver_of_the_program_is_named():
+    """Навіть коли між маневрами двох БПЛА минула одна двадцята секунди."""
+    window = open_window([*YELLOW, uav(x=3000, name="UAV #2"), plane(x=3000, z=450, name="Plane #2")])
+    choose_control(window, "act")
+    fly_window(window, config.ANSWER_S + 0.05)
+    [decisions] = shown(window)
+    assert sorted(re.findall(r"(UAV #\d): програма сама обрала", decisions)) == ["UAV #1", "UAV #2"]
+
+
+def test_countdown_follows_the_switch_even_on_pause(window):
+    fly_window(window, 0.05)
+    window.sim_panel.btn_pause.click()
+    choose_control(window, "act")
+    assert shown(window)[-1] == "Без відповіді програма маневруватиме сама через 3\u00a0с."
+    choose_control(window, "advise")
+    assert len(shown(window)) == 2
 
 
 def test_answer_is_not_kept_for_the_next_alarm(window):
