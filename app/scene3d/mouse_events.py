@@ -92,7 +92,8 @@ class SceneMouseHandler:
             if self.selected and (
                 getattr(self, "is_dragging_model", False) or getattr(self, "is_rotating_model", False)
             ):
-                self.update_initial_state(self.selected)
+                self.selected.position[1] = self.selected.altitude
+                self.update()
             self.is_dragging_model = False
             self.is_rotating_model = False
             self.is_rotating_camera = False

@@ -5,6 +5,7 @@ import math
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any
 
 import numpy as np
 
@@ -57,7 +58,7 @@ class Flight:
         self.classes = classes  # app підставляє класи, які вміють себе малювати
         self.objects: list[SceneObject] = []
         self.speed_factor = 1.0  # у скільки разів швидше програвати політ; на сам політ не впливає
-        self.start_states: dict[str, tuple[list[float], list[float]]] = {}  # ім'я → позиція й поворот
+        self._start: list[tuple[SceneObject, dict[str, Any]]] | None = None  # сцена на мить «Старту»
 
     # --- об'єкти ---
     @property
@@ -103,6 +104,7 @@ class Flight:
 
     def load(self, objects: Iterable[dict]) -> None:
         """Замінює всі об'єкти на записані в шаблоні."""
+        self._start = None
         self.objects.clear()
         for data in objects:
             kind, name, position, rotation = data["type"], data["id"], data["position"], data["rotation"]
@@ -116,22 +118,23 @@ class Flight:
             side, _, forward = data.get("move_vector", (0, 0, 1))
             obj.rotation[1] += math.degrees(math.atan2(side, forward))
             self.objects.append(obj)
-        self.start_states.clear()
-        self.remember_start(self.objects)
         self.apply_altitudes()
         logger.info("Шаблон завантажено, об'єктів: %d", len(self.objects))
 
     # --- старт і стоп ---
-    def remember_start(self, objects: Iterable[SceneObject]) -> None:
-        """Запам'ятовує, куди повернути об'єкти кнопкою «Стоп»."""
-        for obj in objects:
-            self.start_states[obj.name] = (obj.position.copy(), obj.rotation.copy())
+    @property
+    def in_progress(self) -> bool:
+        """Політ триває від «Старту» до «Стопу», на паузі теж."""
+        return self._start is not None
 
     def reset(self) -> None:
-        for obj in self.objects:
-            if obj.name in self.start_states:
-                position, rotation = self.start_states[obj.name]
-                obj.position, obj.rotation = position.copy(), rotation.copy()
+        """Закінчує політ і повертає сцену такою, якою вона була на «Старті»."""
+        if self._start is None:
+            return
+        self.objects[:] = [obj for obj, _ in self._start]
+        for obj, snapshot in self._start:
+            obj.restore(snapshot)
+        self._start = None
 
     def apply_altitudes(self) -> None:
         """Ставить об'єкти на задану висоту: далі їм нікуди підійматися чи спускатися."""
@@ -140,7 +143,12 @@ class Flight:
             obj.target_altitude = obj.altitude
 
     def prepare_start(self) -> StartProblem | None:
-        """Готує об'єкти до польоту. Повертає причину, якщо летіти не можна."""
+        """
+        Починає політ і запам'ятовує сцену, щоб «Стоп» її повернув. Повертає причину, якщо летіти не можна.
+        Політ, який уже почато, триває далі з того самого місця.
+        """
+        if self.in_progress:
+            return None
         if self.network is None:
             return StartProblem(Reason.NO_NETWORK)
         if self.uav is None:
@@ -148,10 +156,11 @@ class Flight:
         for obj in self.objects:
             if obj.moves and (obj.speed <= 0 or obj.altitude <= 0):
                 return StartProblem(Reason.NOT_SET_UP, obj.name)
-        self.apply_altitudes()
         for uav in self.uavs:
             if uav.altitude < self.min_altitude_for(uav):
                 return StartProblem(Reason.TOO_LOW, uav.name, self.min_altitude_for(uav))
+        self._start = [(obj, obj.snapshot()) for obj in self.objects]
+        self.apply_altitudes()
         return None
 
     # --- ризик ---

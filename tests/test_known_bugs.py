@@ -194,7 +194,6 @@ def test_flight_time_matches_the_speed():
 # --- політ і файли ---
 
 
-@known_bug("UW-FIX-013")
 def test_stop_and_start_repeat_the_same_flight():
     world = World(scenario_1())
     first = world.fly(operator="Спуск")

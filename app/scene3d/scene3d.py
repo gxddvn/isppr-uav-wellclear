@@ -67,7 +67,6 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         # --- Стартова сцена: по одному апарату кожного типу, для якого є 3D-модель ---
         for kind, mesh in self.meshes.items():
             flight.add(kind).mesh = mesh
-        flight.remember_start(flight.objects)
         flight.apply_altitudes()
 
         self.selected = None
@@ -163,11 +162,6 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         """Вибір моделі зі сцени."""
         self.selected = obj
         self.update()
-
-    def update_initial_state(self, obj):
-        """Запам'ятовує нове місце об'єкта після змін: туди його поверне «Стоп»."""
-        obj.position[1] = obj.altitude
-        self.flight.remember_start([obj])
 
     def start_simulation(self):
         problem = self.flight.prepare_start()

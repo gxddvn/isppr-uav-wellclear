@@ -1,6 +1,8 @@
 """Апарати й перешкоди на сцені: де вони, куди й як швидко рухаються. Як їх малювати, знає app/scene3d."""
 
+import copy
 from collections.abc import Mapping, Sequence
+from typing import Any
 
 import numpy as np
 
@@ -13,6 +15,8 @@ class SceneObject:
     default_altitude = 0.0
     default_course = 0.0
     moves = True
+    # поля, які міняє політ: їх повертає «Стоп»
+    flight_state: tuple[str, ...] = ("position", "rotation", "speed", "altitude", "target_altitude", "turn")
 
     def __init__(
         self, name: str, position: Sequence[float] = (0.0, 0.0, 0.0), rotation: Sequence[float] | None = None
@@ -33,6 +37,14 @@ class SceneObject:
         """
         return self.rotation[1] + self.turn
 
+    def snapshot(self) -> dict[str, Any]:
+        """Стан об'єкта, який можна повернути через restore."""
+        return {name: copy.copy(getattr(self, name)) for name in self.flight_state}
+
+    def restore(self, snapshot: dict[str, Any]) -> None:
+        for name, value in snapshot.items():
+            setattr(self, name, copy.copy(value))
+
     def surface_distance(self, offset: np.ndarray) -> np.ndarray:
         """Від поверхні об'єкта до точки, зсунутої від його місця на offset (x, висота, z), метри."""
         return np.linalg.norm(offset, axis=-1)
@@ -41,6 +53,7 @@ class SceneObject:
 class UAV(SceneObject):
     kind = "UAV"
     base_name = "UAV"
+    flight_state = (*SceneObject.flight_state, "maneuver_in_progress", "maneuver_hold_ticks")
 
     def __init__(
         self, name: str, position: Sequence[float] = (0.0, 0.0, 0.0), rotation: Sequence[float] | None = None
