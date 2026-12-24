@@ -7,13 +7,15 @@ import pandas as pd
 import torch
 from sklearn.preprocessing import StandardScaler
 
+from core import config
 from core.data_generator import generate_synthetic_dataset
+from core.features import FEATURES
 from core.paths import DATASET_DIR, ML_MODELS_DIR, MODEL_SCALER_PATH, MODEL_WEIGHTS_PATH
 from ml.models import CollisionModel
 
 logger = logging.getLogger(__name__)
 
-INPUT_DIM = 10
+INPUT_DIM = len(FEATURES)
 
 # Так PyTorch і joblib реагують на зламані файли ваг, нормалізатора й набору даних.
 LOAD_ERRORS = (OSError, ValueError, LookupError, RuntimeError, EOFError, pickle.UnpicklingError)
@@ -88,11 +90,22 @@ class MLSystem:
         torch.save(model.state_dict(), self.model_path)
         self.model = model
 
+    @staticmethod
+    def knows(row):
+        """Чи вчилась мережа на таких числах. Поза ними вона лише вгадує."""
+        return all(low <= row[FEATURES.index(name)] <= high for name, (low, high) in config.NETWORK_RANGE.items())
+
     def predict(self, features):
         return self.predict_many([features])[0]
 
     def predict_many(self, rows):
-        """Ризик для кожного рядка ознак. Сто рядків разом коштують майже стільки ж, скільки один."""
+        """Ризик для кожного рядка ознак, None — такого мережа не вчила."""
+        known = [row for row in rows if self.knows(row)]
+        answers = iter(self._ask(known) if known else [])
+        return [next(answers) if self.knows(row) else None for row in rows]
+
+    def _ask(self, rows):
+        """Сто рядків разом коштують майже стільки ж, скільки один."""
         if self.model is None or self.scaler is None:
             raise RuntimeError("ML System is not initialized correctly")
         features_scaled = self.scaler.transform(rows)

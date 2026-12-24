@@ -1,13 +1,35 @@
 import logging
+import math
 import os
 from os import PathLike
 
 import numpy as np
 import pandas as pd
 
+from core import config
+from core.features import FEATURES, pair_features
+from core.objects import UAV, Obstacle
 from core.paths import DATASET_DIR
 
 logger = logging.getLogger(__name__)
+
+
+def _random_pair(course_diff: float, distance: float, altitude_diff: float | None) -> list[float]:
+    """Ознаки БПЛА й літака на такій відстані. Без altitude_diff висота літака теж випадкова."""
+    uav, plane = UAV("UAV"), Obstacle("Plane")
+    course = np.random.uniform(0, 360)
+    uav.rotation[1], plane.rotation[1] = course, course - course_diff
+    uav.speed = np.random.uniform(*config.NETWORK_RANGE["speed"])
+    plane.speed = np.random.uniform(*config.NETWORK_RANGE["other_speed"])
+    uav.altitude = np.random.uniform(*config.NETWORK_RANGE["altitude"])
+    if altitude_diff is None:
+        plane.altitude = np.random.uniform(*config.NETWORK_RANGE["other_altitude"])
+    else:
+        plane.altitude = uav.altitude - altitude_diff
+    above = uav.altitude - plane.altitude
+    uav.position[1], plane.position[1] = uav.altitude, plane.altitude
+    plane.position[2] = math.sqrt(max(distance**2 - above**2, 0.0))
+    return pair_features(uav, plane)
 
 
 def generate_synthetic_dataset(
@@ -20,64 +42,34 @@ def generate_synthetic_dataset(
     num_safe = num_samples - num_danger
 
     for _ in range(num_safe):
-        v1 = np.random.uniform(5, 50)
-        v2 = np.random.uniform(5, 50)
-        heading1 = np.random.uniform(0, 360)
-        heading2 = np.random.uniform(0, 360)
-        distance = np.random.uniform(500, 5000)
-        alt1 = np.random.uniform(0, 500)
-        alt2 = np.random.uniform(0, 500)
-
-        alt_diff = alt1 - alt2
-        heading_diff = (heading1 - heading2 + 180) % 360 - 180
-        speed_diff = v1 - v2
-
+        row = _random_pair(
+            course_diff=np.random.uniform(0, 360),
+            distance=np.random.uniform(500, 5000),
+            altitude_diff=None,
+        )
+        distance, alt_diff, heading_diff = (
+            row[FEATURES.index(n)] for n in ("distance", "altitude_diff", "course_diff")
+        )
         collision_risk = np.clip(
             0.2 * (1 - distance / 5000) + 0.3 * (1 - abs(heading_diff) / 180) + 0.3 * (1 - abs(alt_diff) / 500), 0, 0.3
         )
-
-        data.append(
-            [v1, v2, heading1, heading2, distance, alt1, alt2, alt_diff, heading_diff, speed_diff, collision_risk]
-        )
+        data.append([*row, collision_risk])
 
     for _ in range(num_danger):
-        v1 = np.random.uniform(5, 50)
-        v2 = np.random.uniform(5, 50)
-        heading1 = np.random.uniform(0, 360)
-        heading2 = (heading1 + np.random.uniform(-30, 30)) % 360
-        distance = np.random.uniform(50, 300)
-        alt1 = np.random.uniform(0, 500)
-        alt2 = alt1 + np.random.uniform(-20, 20)
-
-        # Похідні ознаки
-        alt_diff = alt1 - alt2
-        heading_diff = (heading1 - heading2 + 180) % 360 - 180
-        speed_diff = v1 - v2
-
+        row = _random_pair(
+            course_diff=np.random.uniform(-30, 30),
+            distance=np.random.uniform(50, 300),
+            altitude_diff=np.random.uniform(-20, 20),
+        )
+        distance, alt_diff, heading_diff = (
+            row[FEATURES.index(n)] for n in ("distance", "altitude_diff", "course_diff")
+        )
         collision_risk = np.clip(
             0.5 + 0.5 * (1 - distance / 300) + 0.2 * (1 - abs(heading_diff) / 30) + 0.2 * (1 - abs(alt_diff) / 20), 0, 1
         )
+        data.append([*row, collision_risk])
 
-        data.append(
-            [v1, v2, heading1, heading2, distance, alt1, alt2, alt_diff, heading_diff, speed_diff, collision_risk]
-        )
-
-    df = pd.DataFrame(
-        data,
-        columns=[
-            "v1",
-            "v2",
-            "heading1",
-            "heading2",
-            "distance",
-            "alt1",
-            "alt2",
-            "alt_diff",
-            "heading_diff",
-            "speed_diff",
-            "collision_risk",
-        ],
-    )
+    df = pd.DataFrame(data, columns=[*FEATURES, "collision_risk"])
 
     output_path = os.path.join(output_dir, "synthetic_dataset.csv")
     df.to_csv(output_path, index=False)

@@ -5,11 +5,14 @@ from typing import Protocol
 import numpy as np
 
 from core import config
+from core.features import pair_features
 from core.objects import UAV, SceneObject
 
 
 class Network(Protocol):
-    def predict_many(self, rows: list[list[float]]) -> Sequence[float]: ...
+    def predict_many(self, rows: list[list[float]]) -> Sequence[float | None]:
+        """Ризик для кожного рядка ознак (core.features). None — такого мережа не вчила."""
+        ...
 
 
 Forecast = Callable[[SceneObject], np.ndarray]  # шлях об'єкта вперед: рядок (x, висота, z) на кожну мить
@@ -25,10 +28,13 @@ class Threat:
     closest: float  # найменша відстань за час прогнозу, метри
     closest_in: float  # через скільки секунд вона буде; 0 — ближче вже не стане
     leaving: bool  # розходяться і самі вийдуть із жовтої зони
+    unknown_to_network: bool = False  # мережу не питали: таких швидкостей, відстаней чи висот вона не вчила
 
     def __str__(self) -> str:
         text = f"{self.other.name} {self.risk:.3f}, до нього {self.distance:.0f} м"
-        return f"{text}, через {self.closest_in:.1f} с буде {self.closest:.0f} м" if self.closest_in else text
+        if self.closest_in:
+            text += f", через {self.closest_in:.1f} с буде {self.closest:.0f} м"
+        return f"{text}, мережа такого не вчила" if self.unknown_to_network else text
 
 
 def risk_at(distance: np.ndarray, zones: Mapping[str, float]) -> np.ndarray:
@@ -57,7 +63,7 @@ def find_threats(uav: UAV, others: Sequence[SceneObject], network: Network, fore
     distances = np.array([other.surface_distance(uav_path - forecast(other)) for other in others])
     risks = (risk_at(distances, uav.safe_zones) * urgency).max(axis=1).tolist()
     closest = distances.argmin(axis=1).tolist()
-    opinions = ask_network(uav, others, distances[:, 0].tolist(), network)
+    opinions = ask_network(uav, others, network)
     threats = []
     for other, distance, risk, when in zip(others, distances, risks, closest, strict=True):
         risk = with_network(risk, opinions.get(other.name, 0.0))
@@ -69,6 +75,7 @@ def find_threats(uav: UAV, others: Sequence[SceneObject], network: Network, fore
                 closest=float(distance[when]),
                 closest_in=when / (len(distance) - 1) * config.FORECAST_S,
                 leaving=when == 0 and float(distance[-1]) > uav.safe_zones["yellow"],
+                unknown_to_network=other.moves and other.name not in opinions,
             )
         )
     return sorted(threats, key=lambda threat: threat.risk, reverse=True)
@@ -79,30 +86,16 @@ def with_network(risk: float, opinion: float) -> float:
     return min(max(risk, config.FORMULA_WEIGHT * risk + config.NETWORK_WEIGHT * opinion), 1.0)
 
 
-def ask_network(
-    uav: UAV, others: Sequence[SceneObject], distances: Sequence[float], network: Network
-) -> dict[str, float]:
-    """Думка нейромережі про кожен апарат, за його іменем. Питаємо про всіх разом: по одному в багато разів довше."""
-    rows = {}
-    for other, distance in zip(others, distances, strict=True):
-        if not other.moves:  # мережа вчилась лише на парах апаратів
-            continue
-        heading_diff = abs((uav.course - other.course + 180) % 360 - 180)
-        rows[other.name] = [
-            uav.speed,
-            other.speed,
-            uav.course,
-            other.course,
-            distance,
-            uav.altitude,
-            other.altitude,
-            abs(uav.altitude - other.altitude),
-            heading_diff,
-            abs(uav.speed - other.speed),
-        ]
-    if not rows:
+def ask_network(uav: UAV, others: Sequence[SceneObject], network: Network) -> dict[str, float]:
+    """
+    Думка нейромережі про кожен апарат, за його іменем. Питаємо про всіх разом: по одному в багато разів довше.
+    Апарата, про якого мережа нічого не знає, у відповіді немає. Перешкод теж: вона вчилась лише на парах апаратів.
+    """
+    moving = [other for other in others if other.moves]
+    if not moving:
         return {}
-    return dict(zip(rows, map(float, network.predict_many(list(rows.values()))), strict=True))
+    answers = network.predict_many([pair_features(uav, other) for other in moving])
+    return {other.name: float(risk) for other, risk in zip(moving, answers, strict=True) if risk is not None}
 
 
 def total_risk(threats: Sequence[Threat]) -> float:

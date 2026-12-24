@@ -428,7 +428,7 @@ class Flight:
     def _is_clear(self, uav: UAV, ahead_s: float, needed: dict[str, float]) -> bool:
         """Чи ні до кого так не підійдемо ближче за needed і чи не буде по дорозі тривоги."""
         distances = self._distances(uav, ahead_s)
-        opinions = self._worst_opinions(uav, distances)
+        opinions = self._worst_opinions(uav)
         for other, distance in distances:
             closest = float(distance.min())
             if closest <= uav.safe_zones["yellow"] or closest < needed.get(other.name, 0.0) - config.SAME_DISTANCE:
@@ -439,11 +439,10 @@ class Flight:
                 return False
         return True
 
-    def _worst_opinions(self, uav: UAV, distances: list[tuple[SceneObject, np.ndarray]]) -> dict[str, float]:
+    def _worst_opinions(self, uav: UAV) -> dict[str, float]:
         """Що мережа думає про кожен апарат. Вона зважає на курс, тож питаємо і про поворот, і про курс маршруту."""
         assert self.network is not None  # без неї політ не почати
         straight = copy.copy(uav)
         straight.turn = 0.0
-        others, now = [other for other, _ in distances], [float(distance[0]) for _, distance in distances]
-        turning, on_course = (ask_network(tried, others, now, self.network) for tried in (uav, straight))
-        return {name: max(opinion, on_course[name]) for name, opinion in turning.items()}
+        turning, on_course = (ask_network(tried, self.others(uav), self.network) for tried in (uav, straight))
+        return {name: max(turning.get(name, 0.0), on_course.get(name, 0.0)) for name in turning | on_course}
