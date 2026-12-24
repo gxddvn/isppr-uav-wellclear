@@ -41,23 +41,8 @@ class MainWindow(QMainWindow):
         self.console = ConsolePanel()
         main_layout.addWidget(self.console, stretch=2)
 
-        if ml_system is not None:
-            self.ml_system = ml_system
-        else:
-            from ml.ml_system import MLSystem
-            self.ml_system = MLSystem(log_func=self.console.log)
+        self.ml_system = ml_system or MLSystem(log_func=self.console.log)
 
-        v1, v2, heading1, heading2, distance, alt1, alt2 = 30, 25, 10, 20, 400, 100, 110
-
-        alt_diff = alt1 - alt2
-        heading_diff = (heading1 - heading2 + 180) % 360 - 180
-        speed_diff = v1 - v2
-
-        features = [v1, v2, heading1, heading2, distance, alt1, alt2, alt_diff, heading_diff, speed_diff]
-
-        risk = ml_system.predict(features)
-        print(f"Collision risk: {risk:.2f}")
-        
         self.scene3d = Scene3D(self, ml_system=self.ml_system, log_func=self.console.log)
         splitter.addWidget(self.scene3d)
         
@@ -190,17 +175,6 @@ class MainWindow(QMainWindow):
 
 if __name__ == "__main__":
     ml_system = MLSystem()
-
-    v1, v2, heading1, heading2, distance, alt1, alt2 = 30, 25, 10, 20, 400, 100, 110
-
-    alt_diff = alt1 - alt2
-    heading_diff = (heading1 - heading2 + 180) % 360 - 180
-    speed_diff = v1 - v2
-
-    features = [v1, v2, heading1, heading2, distance, alt1, alt2, alt_diff, heading_diff, speed_diff]
-
-    risk = ml_system.predict(features)
-    print(f"Collision risk: {risk:.2f}")
 
     app = QApplication(sys.argv)
     app.setStyleSheet(STYLE_PATH.read_text(encoding="utf-8"))
