@@ -93,7 +93,7 @@ class MainWindow(QMainWindow):
         self.scene3d.model_browser = self.model_browser
 
         self.district_heights_panel.heights_updated.connect(self.scene3d.update)
-        self.templates_panel.template_loaded.connect(self.district_heights_panel.reload_table)
+        self.scene3d.scene_replaced.connect(self.district_heights_panel.reload_table)
         self.model_browser.selection_changed.connect(self.properties_panel.set_model)
         self.properties_panel.model_updated.connect(self.on_model_updated)
         self.scene3d.editing_allowed.connect(self.set_editable)
@@ -118,6 +118,7 @@ class MainWindow(QMainWindow):
         self.sim_panel.stop_clicked.connect(self.scene3d.stop_simulation)
 
         self.sim_panel.speed_changed.connect(self.on_speed_changed)
+        self.scene3d.scene_replaced.connect(lambda: self.sim_panel.show_speed(self.flight.speed_factor))
 
         self.load_errors += self.scene3d.load_errors
         if self.load_errors:

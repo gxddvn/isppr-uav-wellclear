@@ -214,7 +214,6 @@ def test_playback_speed_does_not_change_the_flight():
     assert max(closest) - min(closest) < 0.5
 
 
-@known_bug("UW-FIX-026")
 def test_saved_scene_opens_with_its_tower_and_sphere():
     world = World([uav()])
     world.add("Cylinder", z=100)
@@ -223,7 +222,6 @@ def test_saved_scene_opens_with_its_tower_and_sphere():
     assert [o["type"] for o in World(saved).save()] == [o["type"] for o in saved]
 
 
-@known_bug("UW-FIX-026")
 def test_broken_file_leaves_the_scene_alone():
     world = World([uav()])
     before = copy.deepcopy(world.save())

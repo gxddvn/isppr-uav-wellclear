@@ -7,10 +7,9 @@ from PyQt6.QtCore import QEvent, QPointF, Qt
 from PyQt6.QtGui import QMouseEvent
 from PyQt6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMessageBox
 
-from app.main import MainWindow
 from core.scenario import read_scenario
-from tests import ui  # noqa: F401  створює QApplication
-from tests.world import FixedModel, plane, uav
+from tests.ui import open_window
+from tests.world import plane, uav
 
 FAR = [uav(), plane(x=500, z=3000)]  # ніхто нікому не заважає
 
@@ -19,11 +18,7 @@ FAR = [uav(), plane(x=500, z=3000)]  # ніхто нікому не заважа
 def window(monkeypatch):
     for kind in ("information", "warning", "critical"):
         monkeypatch.setattr(QMessageBox, kind, lambda *args: None)
-    window = MainWindow(ml_system=FixedModel())
-    for mesh in window.scene3d.meshes.copy():
-        window.scene3d.meshes[mesh] = None  # щоб підготувати 3D-модель, потрібна відеокарта
-    window.scene3d.load_objects(copy.deepcopy(FAR))
-    return window
+    return open_window(FAR)
 
 
 def drag(scene, dx=100, dy=0, modifiers=Qt.KeyboardModifier.NoModifier):

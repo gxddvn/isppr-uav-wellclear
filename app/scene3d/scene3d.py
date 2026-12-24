@@ -56,6 +56,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
     """
 
     editing_allowed = pyqtSignal(bool)  # політ закінчився чи почався
+    scene_replaced = pyqtSignal()  # на сцені все нове: об'єкти, висоти районів, швидкість програвання
 
     def __init__(self, flight: Flight, files: SceneFiles, parent=None):
         super().__init__(parent)
@@ -154,17 +155,21 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         if model.mesh:
             model.display_list = create_display_list(model.mesh)
 
-    def load_objects(self, objects_data):
-        """Замінює об'єкти на сцені на записані в шаблоні. Політ на цьому закінчується."""
-        self.stop_simulation()
+    def load_objects(self, objects, min_altitudes=None, speed_factor=None):
+        """
+        Замінює сцену на записану у файлі, і політ на цьому закінчується.
+        Якщо файл зламано, кидає помилку: сцена лишається, політ триває.
+        """
+        self.flight.load(objects, min_altitudes, speed_factor)
+        self._end_simulation()
         self.selected = None
-        self.flight.load(objects_data)
         for model in self.objects:
             self._attach_mesh(model)
         self.update()
 
         if hasattr(self, "model_browser") and self.model_browser:
             self.model_browser.show_new_scene()
+        self.scene_replaced.emit()
 
     def select_model(self, obj):
         """Вибір моделі зі сцени."""
@@ -226,12 +231,15 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         """Закінчує політ і повертає сцену, якою вона була на «Старті»."""
         if not self.flight.in_progress:
             return
-        self.is_simulating = False
-        self.timer.stop()
         self.flight.reset()
-        self.editing_allowed.emit(True)
+        self._end_simulation()
         self.update()
         logger.info("Симуляцію зупинено")
+
+    def _end_simulation(self):
+        self.is_simulating = False
+        self.timer.stop()
+        self.editing_allowed.emit(True)
 
     def update_simulation_step(self):
         try:

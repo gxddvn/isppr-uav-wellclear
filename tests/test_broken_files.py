@@ -189,7 +189,7 @@ def test_template_keeps_the_district_heights(tmp_path, messages, monkeypatch):
 
     scene = open_scene([uav()])
     heights, templates = DistrictHeightsPanel(scene.kyiv_map), main_module.TemplatesPanel(scene)
-    templates.template_loaded.connect(heights.reload_table)
+    scene.scene_replaced.connect(heights.reload_table)
     templates._load_template_from_path(path)
     assert set(scene.kyiv_map.min_altitudes().values()) == {30}
     assert heights.table.cellWidget(0, 1).value() == 30

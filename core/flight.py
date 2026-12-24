@@ -3,7 +3,7 @@
 import copy
 import logging
 import math
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
@@ -11,9 +11,9 @@ from typing import Any
 import numpy as np
 
 from core import config, motion
-from core.kyiv_map import KyivMap
+from core.kyiv_map import KyivMap, to_number
 from core.maneuvers import Decision, Option, danger_decision, start_maneuver, warning_options
-from core.objects import CLASSES, UAV, Mode, ObjectClasses, Obstacle, SceneObject
+from core.objects import CLASSES, UAV, Mode, ObjectClasses, SceneObject
 from core.risk_model import Network, Threat, find_threats, total_risk
 
 logger = logging.getLogger(__name__)
@@ -90,7 +90,7 @@ class Flight:
         return f"{base_name} #{number}"
 
     def save(self) -> list[dict]:
-        """Об'єкти у вигляді, в якому їх записано в шаблоні. Посеред польоту — такі, якими вони були на «Старті»."""
+        """Об'єкти у вигляді, в якому їх записано у файлі. Посеред польоту — такі, якими вони були на «Старті»."""
         scene = self._start or [(obj, obj.snapshot()) for obj in self.objects]
         return [
             {
@@ -100,28 +100,53 @@ class Flight:
                 "rotation": [0, state["rotation"][1] + state["turn"], 0],
                 "altitude": state["altitude"],
                 "speed": state["speed"],
+                **{size: getattr(obj, size) for size in obj.sizes},
             }
             for obj, state in scene
         ]
 
-    def load(self, objects: Iterable[dict]) -> None:
-        """Замінює всі об'єкти на записані в шаблоні. Політ, якщо він тривав, на цьому закінчено."""
+    def load(
+        self,
+        objects: Iterable[dict],
+        min_altitudes: Mapping[str, float] | None = None,
+        speed_factor: float | None = None,
+    ) -> None:
+        """
+        Замінює сцену на записану у файлі; чого у файлі немає, те лишається, як було. Політ на цьому закінчено.
+        Якщо файл зламано, кидає помилку й нічого не міняє: спершу читає все, а вже потім замінює.
+        """
+        loaded = [self._read_object(data) for data in objects]
+        if len({obj.name for obj in loaded}) < len(loaded):
+            raise ValueError("два об'єкти з однаковим іменем")
+        speed_factor = self.speed_factor if speed_factor is None else to_number(speed_factor)
+        if speed_factor <= 0:
+            raise ValueError(f"швидкість {speed_factor}")
+        if min_altitudes and self.kyiv_map.districts:  # районів немає, якщо не прочитано карту
+            self.kyiv_map.set_min_altitudes(min_altitudes)
+
         self._start = None
-        self.objects.clear()
-        for data in objects:
-            kind, name, position, rotation = data["type"], data["id"], data["position"], data["rotation"]
-            if kind not in (UAV.kind, Obstacle.kind):
-                logger.warning("Шаблон: пропущено %s, тип %s невідомий", name, kind)
-                continue
-            obj = self.classes[kind](name, position, rotation)
-            obj.altitude = data.get("altitude", position[1])
-            obj.speed = data.get("speed", 0.0)
-            # у старих файлах курс складався з повороту 3D-моделі й окремого напряму руху (збоку, вгору, вперед)
-            side, _, forward = data.get("move_vector", (0, 0, 1))
-            obj.rotation[1] += math.degrees(math.atan2(side, forward))
-            self.objects.append(obj)
+        self.speed_factor = speed_factor
+        self.objects[:] = loaded
         self.apply_altitudes()
-        logger.info("Шаблон завантажено, об'єктів: %d", len(self.objects))
+        logger.info("Сцену відкрито, об'єктів: %d", len(self.objects))
+
+    def _read_object(self, data: dict) -> SceneObject:
+        kind, name, position, rotation = data["type"], data["id"], data["position"], data["rotation"]
+        if kind not in self.classes:
+            raise ValueError(f"тип {kind} невідомий")
+        x, y, z = map(to_number, position)
+        tilt, course, roll = map(to_number, rotation)
+        # у старих файлах курс складався з повороту 3D-моделі й окремого напряму руху (збоку, вгору, вперед)
+        side, _, forward = data.get("move_vector", (0, 0, 1))
+        obj = self.classes[kind](str(name), (x, y, z), (tilt, course + math.degrees(math.atan2(side, forward)), roll))
+        obj.altitude = to_number(data.get("altitude", y))
+        obj.speed = to_number(data.get("speed", 0.0))
+        for name in obj.sizes:
+            size = to_number(data.get(name, getattr(obj, name)))
+            if size <= 0:
+                raise ValueError(f"{name}: {size}")
+            setattr(obj, name, size)
+        return obj
 
     # --- старт і стоп ---
     @property

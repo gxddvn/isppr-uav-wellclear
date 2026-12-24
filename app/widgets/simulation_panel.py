@@ -1,4 +1,4 @@
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import QSignalBlocker, Qt, pyqtSignal
 from PyQt6.QtWidgets import QLabel, QPushButton, QSlider, QVBoxLayout, QWidget
 
 from app import texts
@@ -33,3 +33,11 @@ class SimulationPanel(QWidget):
         self.btn_pause.clicked.connect(lambda: self.pause_clicked.emit())
         self.btn_stop.clicked.connect(lambda: self.stop_clicked.emit())
         self.speed_slider.valueChanged.connect(lambda val: self.speed_changed.emit(val / 5.0))
+
+    def show_speed(self, speed_factor: float):
+        """Ставить повзунок на швидкість із файлу. Швидкість поза його межами стає крайньою."""
+        with QSignalBlocker(self.speed_slider):
+            self.speed_slider.setValue(round(speed_factor * 5))
+        shown = self.speed_slider.value() / 5.0
+        if shown != speed_factor:
+            self.speed_changed.emit(shown)

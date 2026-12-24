@@ -18,6 +18,7 @@ class SceneObject:
     moves = True
     # поля, які міняє політ: їх повертає «Стоп»
     flight_state: tuple[str, ...] = ("position", "rotation", "speed", "altitude", "target_altitude", "turn")
+    sizes: tuple[str, ...] = ()  # поля з розмірами, які записуємо у файл
 
     def __init__(
         self, name: str, position: Sequence[float] = (0.0, 0.0, 0.0), rotation: Sequence[float] | None = None
@@ -100,6 +101,7 @@ class StaticObstacle(SceneObject):
 class Cylinder(StaticObstacle):  # розміри в метрах
     kind = "CylinderModel"
     base_name = "Cylinder"
+    sizes = ("radius", "height")
     radius = config.CYLINDER_RADIUS
     height = config.CYLINDER_HEIGHT
 
@@ -113,6 +115,7 @@ class Cylinder(StaticObstacle):  # розміри в метрах
 class Sphere(StaticObstacle):
     kind = "SphereModel"
     base_name = "Sphere"
+    sizes = ("diameter",)
     diameter = config.SPHERE_DIAMETER
 
     def surface_distance(self, offset: np.ndarray) -> np.ndarray:

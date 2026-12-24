@@ -6,6 +6,7 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from os import PathLike
+from typing import Any
 
 from core import config
 
@@ -20,6 +21,14 @@ class District:
     name: str
     min_altitude: float  # метри
     polygons: list[Polygon]
+
+
+def to_number(value: Any) -> float:
+    """Число з файлу. NaN і нескінченність JSON теж дозволяє, але на карті їм немає місця."""
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError(f"{value} — не число")
+    return number
 
 
 def point_in_polygon(x: float, z: float, polygon: Sequence[Point]) -> bool:
@@ -108,7 +117,7 @@ class KyivMap:
 
     def set_min_altitudes(self, data: Mapping[str, float]) -> None:
         """Висоти за назвами районів. Районів, яких немає в data, не чіпає. Помилка в data нічого не міняє."""
-        altitudes = {d.name: float(data[d.name]) for d in self.districts if d.name in data}
+        altitudes = {d.name: to_number(data[d.name]) for d in self.districts if d.name in data}
         if not altitudes:
             raise ValueError("жодного знайомого району")
         for district in self.districts:
