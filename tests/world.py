@@ -10,6 +10,8 @@ import copy
 import json
 import math
 
+import numpy as np
+
 from app import texts
 from core import config
 from core.flight import Flight
@@ -127,21 +129,19 @@ class World:
 
     def step(self, operator="Підйом"):
         """Один крок. Повертає рішення, які під час нього ухвалили оператор і програма."""
-        step = self.flight.step(lambda options: next(o for o in options if texts.MANEUVERS[o.maneuver] == operator))
-        if step.by_operator:
-            return [f"оператор: {operator}"]
-        if step.by_program:
-            return [f"програма: {texts.MANEUVERS[step.by_program.option.maneuver]}"]
-        return []
+        steps = self.flight.step(lambda _, options: next(o for o in options if texts.MANEUVERS[o.maneuver] == operator))
+        decisions = []
+        for step in steps:
+            if step.by_operator:
+                decisions.append(f"оператор: {operator}")
+            if step.by_program:
+                decisions.append(f"програма: {texts.MANEUVERS[step.by_program.option.maneuver]}")
+        return decisions
 
     def distance(self, other=None):
-        """Найменша відстань від БПЛА до інших апаратів."""
+        """Найменша відстань від БПЛА до інших об'єктів."""
         others = [other] if other else self.others
-        a = self.uav
-        return min(
-            math.dist((a.position[0], a.altitude, a.position[2]), (o.position[0], o.altitude, o.position[2]))
-            for o in others
-        )
+        return min(float(o.surface_distance(np.array(self.uav.position) - np.array(o.position))) for o in others)
 
     def fly_to_alarm(self):
         """Летить до миті, коли оператор уперше бачить вибір маневру."""

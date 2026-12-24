@@ -15,5 +15,5 @@ class UAVModel(BaseModel3D, UAV):
         inner = 0.0
         for name, radius in self.safe_zones.items():
             outer = radius * RING_SCALE
-            draw_ring((0, 0, 0), inner_radius=inner, outer_radius=outer, color=ZONE_COLORS[name], alpha=0.25)
+            draw_ring(self.position, inner_radius=inner, outer_radius=outer, color=ZONE_COLORS[name], alpha=0.25)
             inner = outer

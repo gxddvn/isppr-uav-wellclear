@@ -1,12 +1,8 @@
-import logging
-
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QVBoxLayout, QWidget
 
 from app import texts
 from core.objects import UAV, Cylinder, Obstacle, Sphere
-
-logger = logging.getLogger(__name__)
 
 
 class ModelBrowser(QWidget):
@@ -26,6 +22,7 @@ class ModelBrowser(QWidget):
 
         row1 = QHBoxLayout()
         self.btn_add_uav = QPushButton(texts.ADD_UAV)
+        self.btn_add_uav.setToolTip(texts.ADD_UAV_HINT)
         self.btn_add_plane = QPushButton(texts.ADD_PLANE)
         row1.addWidget(self.btn_add_uav)
         row1.addWidget(self.btn_add_plane)
@@ -65,24 +62,6 @@ class ModelBrowser(QWidget):
             self.list.addItem(obj.name)
         self.list.blockSignals(False)
 
-        # --- Перевірка наявності UAV ---
-        has_uav = self.scene3d.flight.uav is not None
-
-        if has_uav:
-            self.btn_add_uav.setEnabled(False)
-            self.btn_add_uav.setStyleSheet("""
-                QPushButton {
-                    color: gray;
-                    background-color: #2b2b2b;
-                    border: 1px solid #555;
-                }
-            """)
-            self.btn_add_uav.setToolTip(texts.SECOND_UAV_HINT)
-        else:
-            self.btn_add_uav.setEnabled(True)
-            self.btn_add_uav.setStyleSheet("")
-            self.btn_add_uav.setToolTip(texts.ADD_UAV_HINT)
-
     def on_model_selected(self, name):
         """Коли користувач вибрав модель у списку."""
         if not name:
@@ -111,10 +90,6 @@ class ModelBrowser(QWidget):
 
     def add_model(self, kind: str):
         """Додає нову модель до сцени."""
-        if kind == UAV.kind and self.scene3d.flight.uav is not None:
-            logger.warning("Другий БПЛА додати не можна: один уже є")
-            return None
-
         model = self.scene3d.add_model(kind)
         if model:
             self.refresh_list()

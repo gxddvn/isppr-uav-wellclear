@@ -81,20 +81,17 @@ def test_no_maneuver_goes_below_the_minimum_altitude():
 # --- ризик ---
 
 
-@known_bug("UW-FIX-006")
 def test_tower_ahead_raises_the_alarm():
     world = World([uav()])
     world.add("Cylinder", z=100)
     assert world.fly(max_steps=100)["max_risk"] >= 0.3
 
 
-@known_bug("UW-FIX-006")
 def test_two_uavs_see_each_other():
     world = World([uav(), uav(z=60, course=180, name="UAV #2")])
     assert world.risk() >= 0.3
 
 
-@known_bug("UW-FIX-006")
 def test_tower_stands_on_the_ground():
     world = World([uav()])
     tower = world.add("Cylinder", z=100)

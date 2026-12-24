@@ -9,12 +9,12 @@ from enum import StrEnum
 from core import config
 from core.kyiv_map import KyivMap
 from core.maneuvers import Decision, Option, danger_decision, warning_options
-from core.objects import CLASSES, UAV, Cylinder, ObjectClasses, Obstacle, SceneObject, Sphere, turn_of
+from core.objects import CLASSES, UAV, ObjectClasses, Obstacle, SceneObject, turn_of
 from core.risk_model import Network, Threat, find_threats, total_risk
 
 logger = logging.getLogger(__name__)
 
-AskOperator = Callable[[list[Option]], Option | None]  # None — оператор нічого не обрав
+AskOperator = Callable[[UAV, list[Option]], Option | None]  # None — оператор нічого не обрав
 
 
 class Reason(StrEnum):
@@ -34,11 +34,13 @@ class StartProblem:
 
 
 @dataclass
-class Step:
-    """Що сталося за один крок. Рішення є, лише якщо його ухвалили саме на цьому кроці."""
+class UavStep:
+    """Що сталося з одним БПЛА за один крок. Рішення є, лише якщо його ухвалили саме на цьому кроці."""
 
+    uav: UAV
     threats: list[Threat]  # найнебезпечніша перша
     by_operator: Option | None = None
+    cancelled: bool = False  # оператор закрив вікно вибору
     by_program: Decision | None = None
 
     @property
@@ -57,13 +59,17 @@ class Flight:
 
     # --- об'єкти ---
     @property
-    def uav(self) -> UAV | None:
-        return next((o for o in self.objects if isinstance(o, UAV)), None)
+    def uavs(self) -> list[UAV]:
+        return [o for o in self.objects if isinstance(o, UAV)]
 
     @property
-    def others(self) -> list[SceneObject]:
-        """Апарати, з якими можна зіткнутися."""
-        return [o for o in self.objects if isinstance(o, Obstacle)]
+    def uav(self) -> UAV | None:
+        return next(iter(self.uavs), None)
+
+    def others(self, uav: UAV) -> list[SceneObject]:
+        """Усе, з чим цей БПЛА може зіткнутися: літаки, інші БПЛА, вежі й сфери."""
+        # за ім'ям, а не за самим об'єктом: маневри приміряють на копії БПЛА
+        return [o for o in self.objects if o.name != uav.name]
 
     def add(self, kind: str) -> SceneObject:
         cls = self.classes[kind]
@@ -137,12 +143,12 @@ class Flight:
         if self.uav is None:
             return StartProblem(Reason.NO_UAV)
         for obj in self.objects:
-            if not isinstance(obj, (Cylinder, Sphere)) and (obj.speed <= 0 or obj.altitude <= 0):
+            if obj.moves and (obj.speed <= 0 or obj.altitude <= 0):
                 return StartProblem(Reason.NOT_SET_UP, obj.name)
         self.apply_altitudes()
-        for obj in self.objects:
-            if isinstance(obj, UAV) and obj.altitude < self.min_altitude_for(obj):
-                return StartProblem(Reason.TOO_LOW, obj.name, self.min_altitude_for(obj))
+        for uav in self.uavs:
+            if uav.altitude < self.min_altitude_for(uav):
+                return StartProblem(Reason.TOO_LOW, uav.name, self.min_altitude_for(uav))
         return None
 
     # --- ризик ---
@@ -153,7 +159,7 @@ class Flight:
     def threats_to(self, uav: UAV) -> list[Threat]:
         if self.network is None:
             raise RuntimeError("ризик не порахувати без нейромережі")
-        return find_threats(uav, self.others, self.network)
+        return find_threats(uav, self.others(uav), self.network)
 
     def risk_of(self, uav: UAV) -> float:
         return total_risk(self.threats_to(uav))
@@ -163,34 +169,45 @@ class Flight:
 
     def decide_in_danger(self, uav: UAV) -> Decision:
         """Програма обирає маневр і одразу починає його."""
-        decision = danger_decision(uav, self.others, self.risk_of, self.min_altitude_for(uav))
+        decision = danger_decision(uav, self.others(uav), self.risk_of, self.min_altitude_for(uav))
         uav.target_altitude = decision.option.altitude
         uav.move_vector = decision.option.move_vector
         uav.maneuver_hold_ticks = int(config.MANEUVER_HOLD_S / config.STEP_S)
         return decision
 
     # --- крок ---
-    def step(self, ask_operator: AskOperator) -> Step | None:
-        """Один крок симуляції. None — на сцені немає БПЛА, ніхто нікуди не рухається."""
-        uav = self.uav
-        if uav is None:
-            return None
-        step = Step(self.threats_to(uav))
-        logger.info("Ризик %.3f: %s", step.risk, ", ".join(f"{t.other.name} {t.risk:.3f}" for t in step.threats))
-
-        if uav.maneuver_in_progress:
-            self._move(self.objects)
-            risk = self.risk_of(uav)
-            if risk < config.WARNING_RISK or risk >= config.DANGER_RISK:
+    def step(self, ask_operator: AskOperator) -> list[UavStep]:
+        """Один крок симуляції: що сталося з кожним БПЛА. Якщо їх немає, ніхто нікуди не рухається."""
+        steps: list[UavStep] = []
+        flying_maneuver = [uav for uav in self.uavs if uav.maneuver_in_progress]
+        for uav in self.uavs:
+            # рахуємо по черзі: наступний БПЛА вже бачить маневр попереднього
+            step = UavStep(uav, self.threats_to(uav))
+            risks = ", ".join(f"{t.other.name} {t.risk:.3f}" for t in step.threats)
+            logger.info("%s, ризик %.3f: %s", uav.name, step.risk, risks or "нікого поруч")
+            # скасував — симуляція вже на паузі, про інші БПЛА цього разу не питаємо
+            may_ask = not any(earlier.cancelled for earlier in steps)
+            self._decide(step, ask_operator if may_ask else None)
+            steps.append(step)
+        if steps:
+            for obj in self.objects:
+                if obj.moves:
+                    self._move(obj)
+        for uav in flying_maneuver:
+            if not config.WARNING_RISK <= self.risk_of(uav) < config.DANGER_RISK:
                 uav.maneuver_in_progress = False
-            return step
+        return steps
 
-        if step.risk < config.WARNING_RISK:
-            self._move(self.objects)
-            return step
-
+    def _decide(self, step: UavStep, ask_operator: AskOperator | None) -> None:
+        """Середній ризик — маневр обирає оператор, великий — програма."""
+        uav = step.uav
+        if step.risk < config.WARNING_RISK or uav.maneuver_in_progress:
+            return
         if step.risk < config.DANGER_RISK:
-            step.by_operator = ask_operator(self.warning_options(uav))
+            if ask_operator is None:
+                return
+            step.by_operator = ask_operator(uav, self.warning_options(uav))
+            step.cancelled = step.by_operator is None
             if step.by_operator:
                 uav.target_altitude = step.by_operator.altitude
                 uav.move_vector = step.by_operator.move_vector
@@ -200,14 +217,7 @@ class Flight:
         else:
             step.by_program = self.decide_in_danger(uav)
 
-        self._move(o for o in self.objects if isinstance(o, (UAV, Obstacle)))
-        return step
-
-    def _move(self, objects: Iterable[SceneObject]) -> None:
-        for obj in objects:
-            self._move_one(obj)
-
-    def _move_one(self, obj: SceneObject) -> None:
+    def _move(self, obj: SceneObject) -> None:
         """Зсуває об'єкт за напрямом і наближає його висоту до target_altitude."""
         yaw = math.radians(-obj.rotation[1])
         side, _, forward = obj.move_vector
@@ -217,7 +227,8 @@ class Flight:
 
         if obj.target_altitude is None:
             obj.target_altitude = obj.altitude
-        floor = self.min_altitude_for(obj)
+        # мінімальна висота району — правило для БПЛА, чужі апарати про неї не знають
+        floor = self.min_altitude_for(obj) if isinstance(obj, UAV) else 0.0
         climb = max(obj.target_altitude, floor) - obj.altitude
         if abs(climb) > 1e-6:
             obj.altitude += math.copysign(min(abs(climb), config.CLIMB_PER_STEP), climb)

@@ -34,8 +34,9 @@ def find_threats(uav: UAV, obstacles: Sequence[SceneObject], ml_system: Network)
     threats = []
 
     for obs in obstacles:
-        dist = np.linalg.norm(np.array(uav.position) - np.array(obs.position))
-        alt_diff = abs(uav.altitude - obs.altitude)
+        dist = float(obs.surface_distance(np.array(uav.position) - np.array(obs.position)))
+        # відстань до поверхні вежі чи кулі вже враховує висоту
+        alt_diff = abs(uav.altitude - obs.altitude) if obs.moves else 0.0
         heading_diff = abs((uav.course - obs.course + 180) % 360 - 180)
         speed_diff = abs(uav.speed - obs.speed)
 
@@ -66,6 +67,10 @@ def find_threats(uav: UAV, obstacles: Sequence[SceneObject], ml_system: Network)
 
             geo_risk = min_risk + base * (max_risk - min_risk)
             geo_risk = np.clip(geo_risk, min_risk, max_risk)
+
+        if not obs.moves:  # мережа вчилась лише на парах апаратів
+            threats.append(Threat(obs, float(geo_risk)))
+            continue
 
         features = [
             uav.speed,

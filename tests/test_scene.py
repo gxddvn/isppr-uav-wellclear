@@ -4,6 +4,7 @@ import pytest
 from PyQt6.QtWidgets import QInputDialog
 
 from app import texts
+from app.widgets.model_browser import ModelBrowser
 from core.objects import CLASSES
 from tests.ui import open_scene
 from tests.world import plane, uav
@@ -49,6 +50,15 @@ def test_simulation_without_uav_pauses():
     scene.objects.clear()
     scene.update_simulation_step()
     assert not scene.is_simulating
+
+
+def test_second_uav_can_be_added_from_the_panel():
+    scene = open_scene([uav()])
+    browser = ModelBrowser(scene)
+    browser.btn_add_uav.click()
+    assert [o.name for o in scene.flight.uavs] == ["UAV #1", "UAV #2"]
+    browser.btn_add_uav.click()
+    assert browser.list.count() == 3
 
 
 def test_every_kind_can_be_added_and_gets_unique_name():

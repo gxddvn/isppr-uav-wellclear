@@ -82,7 +82,7 @@ MANEUVERS = {
     "left": "Вліво",
     "right": "Вправо",
 }  # ключі — core.maneuvers.Maneuver
-WARNING_ZONE_TITLE = "Жовта зона"
+WARNING_ZONE_TITLE = "Жовта зона: {name}"
 WARNING_ZONE_QUESTION = "Оберіть маневр:"
 MANEUVER_OPTION = "{name} (ризик {percent}%)"
 
@@ -94,7 +94,6 @@ ADD_CYLINDER = "➕ Додати циліндр"
 ADD_SPHERE = "➕ Додати сферу"
 DELETE_MODEL = "🗑 Видалити модель"
 ADD_UAV_HINT = "Додати безпілотник (UAV) до сцени."
-SECOND_UAV_HINT = "UAV вже існує у сцені — не можна створити другий."
 DELETE_MODEL_HINT = "Видалити вибрану модель із сцени"
 MODEL_NOT_FOUND = "Модель '{name}' не знайдена у сцені."
 NO_MODEL_SELECTED = "Не вибрано жодної моделі."

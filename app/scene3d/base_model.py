@@ -15,10 +15,7 @@ class BaseModel3D:
         """enlarge — у скільки разів збільшити модель, щоб її було видно здалеку. На розрахунки не впливає."""
         glPushMatrix()
         glTranslatef(*self.position)
-        glRotatef(self.course, 0, 1, 0)
-
-        glPushMatrix()
-        glRotatef(self.model_yaw, 0, 1, 0)
+        glRotatef(self.course + self.model_yaw, 0, 1, 0)
         glScalef(*[self.scale * enlarge] * 3)
         if self.display_list:
             glCallList(self.display_list)
@@ -27,11 +24,8 @@ class BaseModel3D:
             draw_axis_gizmo()
         glPopMatrix()
 
-        self.draw_surroundings()
-        glPopMatrix()
-
     def draw_surroundings(self):
-        """Те, що навколо моделі, у справжньому розмірі."""
+        """Напівпрозоре навколо моделі, у справжньому розмірі. Сцена малює це після всіх моделей."""
 
     def draw_trajectory(self, enlarge=1.0):
         draw_trajectory(self.position, self.course, (0.2, 1.0, 0.2), length=50.0 * enlarge, width=4.0)

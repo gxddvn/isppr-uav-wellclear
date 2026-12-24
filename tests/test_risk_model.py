@@ -86,3 +86,50 @@ def test_every_threat_is_listed_with_its_own_risk():
         [threat] = [t for t in world.threats() if t.other.name == name]
         assert threat.risk == World([uav(), plane(z=z)]).risk()
     assert world.risk() == world.threats()[0].risk
+
+
+# --- нерухомі перешкоди й інші БПЛА ---
+@pytest.mark.parametrize(
+    ("kind", "x", "y", "z", "distance"),
+    [
+        ("Cylinder", 0, 50, 100, 80),  # поруч із вежею: до її стінки, радіус 20 м
+        ("Cylinder", 0, 110, 0, 30),  # над вежею: до її верху, висота 80 м
+        ("Cylinder", 30, 120, 40, 50),  # збоку й вище
+        ("Sphere", 0, 20, 100, 80),  # куля діаметром 40 м лежить на землі
+        ("Sphere", 0, 75, 0, 35),
+    ],
+)
+def test_distance_to_an_obstacle_is_counted_to_its_surface(kind, x, y, z, distance):
+    world = World([uav(y=y)])
+    world.add(kind, x=x, z=z)
+    assert world.distance() == pytest.approx(distance)
+
+
+def test_each_uav_decides_for_itself():
+    asked = []
+
+    def first_option(uav, options):
+        asked.append(uav.name)
+        return options[0]
+
+    world = World([uav(), uav(z=60, course=180, name="UAV #2")])
+    world.start()
+    world.flight.step(first_option)
+    assert asked == ["UAV #1", "UAV #2"]
+
+
+def test_cancelled_choice_ends_the_questions_of_this_step():
+    asked = []
+    world = World([uav(), uav(z=60, course=180, name="UAV #2")])
+    world.start()
+    world.flight.step(lambda uav, options: asked.append(uav.name))  # нічого не обрав
+    assert asked == ["UAV #1"]
+
+
+def test_obstacles_do_not_move():
+    world = World([uav()], min_altitude=30)
+    tower, ball = world.add("Cylinder", z=300), world.add("Sphere", x=300)
+    world.start()
+    for _ in range(50):
+        world.step()
+    assert (tower.position, ball.position) == ([0, 0, 300], [300, 0, 0])

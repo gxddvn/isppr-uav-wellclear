@@ -3,6 +3,8 @@
 import math
 from collections.abc import Mapping, Sequence
 
+import numpy as np
+
 from core import config
 
 
@@ -15,8 +17,9 @@ def turn_of(vector: Sequence[float]) -> float:
 class SceneObject:
     kind: str  # так тип об'єкта записано у файлах шаблонів
     base_name: str  # з цього починається ім'я нового об'єкта: «UAV #1»
-    default_altitude = config.DEFAULT_ALTITUDE
+    default_altitude = 0.0
     default_course = 0.0
+    moves = True
 
     def __init__(
         self, name: str, position: Sequence[float] = (0.0, 0.0, 0.0), rotation: Sequence[float] | None = None
@@ -35,11 +38,14 @@ class SceneObject:
         """Куди об'єкт справді летить, градуси від півночі. Одне число для руху, ризику й малювання."""
         return self.rotation[1] + turn_of(self.move_vector)
 
+    def surface_distance(self, offset: np.ndarray) -> np.ndarray:
+        """Від поверхні об'єкта до точки, зсунутої від його місця на offset (x, висота, z), метри."""
+        return np.linalg.norm(offset, axis=-1)
+
 
 class UAV(SceneObject):
     kind = "UAV"
     base_name = "UAV"
-    default_altitude = 0.0
 
     def __init__(
         self, name: str, position: Sequence[float] = (0.0, 0.0, 0.0), rotation: Sequence[float] | None = None
@@ -55,21 +61,37 @@ class Obstacle(SceneObject):
 
     kind = "Obstacle"
     base_name = "Plane"
-    default_altitude = 0.0
     default_course = -90.0  # новий літак летить на схід, упоперек курсу нового БПЛА
 
 
-class Cylinder(SceneObject):  # розміри в метрах
+class StaticObstacle(SceneObject):
+    """Те, що не рухається. Висота — це висота основи: нова перешкода стоїть на землі."""
+
+    moves = False
+
+
+class Cylinder(StaticObstacle):  # розміри в метрах
     kind = "CylinderModel"
     base_name = "Cylinder"
     radius = config.CYLINDER_RADIUS
     height = config.CYLINDER_HEIGHT
 
+    def surface_distance(self, offset: np.ndarray) -> np.ndarray:
+        x, y, z = np.moveaxis(offset, -1, 0)
+        aside = np.maximum(np.hypot(x, z) - self.radius, 0.0)
+        above_or_below = np.maximum(np.maximum(y - self.height, -y), 0.0)
+        return np.hypot(aside, above_or_below)
 
-class Sphere(SceneObject):
+
+class Sphere(StaticObstacle):
     kind = "SphereModel"
     base_name = "Sphere"
     diameter = config.SPHERE_DIAMETER
+
+    def surface_distance(self, offset: np.ndarray) -> np.ndarray:
+        radius = self.diameter / 2
+        from_centre = offset - np.array([0.0, radius, 0.0])  # куля лежить на своїй основі
+        return np.maximum(np.linalg.norm(from_centre, axis=-1) - radius, 0.0)
 
 
 ObjectClasses = Mapping[str, type[SceneObject]]

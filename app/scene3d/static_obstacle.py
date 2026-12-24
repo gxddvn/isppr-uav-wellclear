@@ -39,7 +39,8 @@ class SphereModel(BaseModel3D, Sphere):
 
     def draw(self, selected=False, enlarge=1.0):
         glPushMatrix()
-        glTranslatef(*self.position)
+        x, base, z = self.position
+        glTranslatef(x, base + self.diameter / 2, z)
         glColor3f(*self.color)
         gluSphere(gluNewQuadric(), self.diameter / 2, 32, 32)
         glPopMatrix()
