@@ -36,14 +36,14 @@ class Threat:
 
 
 def risk_at(distance: np.ndarray, zones: Mapping[str, float]) -> np.ndarray:
-    """Наскільки небезпечно бути на такій відстані, від 0 до 1. Куди летять апарати, тут не враховано."""
-    risk = np.zeros_like(distance)
-    for zone in ("green", "yellow", "red"):
-        radius = zones[zone]
-        low, high = config.ZONE_RISK[zone]
-        closeness = (radius - distance) / radius * (config.RED_ZONE_BOOST if zone == "red" else 1.0)
-        risk = np.where(distance <= radius, np.clip(low + closeness * (high - low), low, high), risk)
-    return risk
+    """
+    Наскільки небезпечно бути на такій відстані, від 0 до 1. Куди летять апарати, тут не враховано.
+
+    На межах зон ризик рівно такий, з якого починається тривога, а між ними росте без стрибків:
+    тому зона на сцені й рівень тривоги завжди збігаються.
+    """
+    borders = (0.0, zones["red"], zones["yellow"], zones["green"])
+    return np.interp(distance, borders, (1.0, config.DANGER_RISK, config.WARNING_RISK, 0.0))
 
 
 def find_threats(uav: UAV, others: Sequence[SceneObject], network: Network, forecast: Forecast) -> list[Threat]:
@@ -76,7 +76,7 @@ def find_threats(uav: UAV, others: Sequence[SceneObject], network: Network, fore
 
 
 def _with_network(risk: float, uav: UAV, other: SceneObject, distance: float, network: Network) -> float:
-    """Додає до формули думку нейромережі."""
+    """Додає до формули думку нейромережі. Мережа може лише підняти ризик: зменшити тривогу їй не можна."""
     heading_diff = abs((uav.course - other.course + 180) % 360 - 180)
     features = [
         uav.speed,
@@ -91,9 +91,7 @@ def _with_network(risk: float, uav: UAV, other: SceneObject, distance: float, ne
         abs(uav.speed - other.speed),
     ]
     mixed = config.FORMULA_WEIGHT * risk + config.NETWORK_WEIGHT * float(network.predict(features))
-    if distance <= uav.safe_zones["red"]:
-        mixed = max(mixed, config.DANGER_RISK)
-    return min(max(mixed, 0.0), 1.0)
+    return min(max(risk, mixed), 1.0)
 
 
 def total_risk(threats: Sequence[Threat]) -> float:

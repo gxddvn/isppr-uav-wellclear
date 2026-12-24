@@ -45,6 +45,13 @@ def test_plane_above_a_uav_on_the_floor_means_a_sideways_maneuver():
 
 
 @known_bug("UW-FIX-005")
+def test_every_maneuver_shows_its_own_risk():
+    """Літак летить назустріч на 10 м вище: підніматися небезпечніше, ніж спускатися."""
+    options = World([uav(), plane(y=60, z=300)]).warning_options()
+    assert options["Підйом"]["risk"] > options["Спуск"]["risk"]
+    assert len({option["risk"] for option in options.values()}) == 4
+
+
 def test_maneuver_with_the_lowest_shown_risk_gives_the_largest_distance():
     wrong = {}
     for title, scenario in load_scenarios().items():
@@ -135,13 +142,11 @@ def test_alarm_comes_before_the_yellow_zone(title):
     assert world.distance() > 90
 
 
-@known_bug("UW-FIX-030")
 @pytest.mark.parametrize("distance", [85, 89])
 def test_yellow_zone_always_means_a_yellow_alarm(distance):
     assert min(World([uav(), plane(z=distance, course=course)]).risk() for course in (0, 180)) >= 0.3
 
 
-@known_bug("UW-FIX-030")
 def test_risk_grows_smoothly_as_the_plane_gets_closer():
     jumps = []
     for course in (0, 180):  # літак летить геть і назустріч

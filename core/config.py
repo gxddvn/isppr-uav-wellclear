@@ -24,9 +24,6 @@ ZONE_RADIUS = {"red": 30.0, "yellow": 90.0, "green": 290.0}
 # --- ризик, частка від 0 до 1 ---
 WARNING_RISK = 0.3  # від цього ризику вирішує оператор
 DANGER_RISK = 0.7  # від цього ризику маневрує програма
-ZONE_RISK = {"green": (0.0, WARNING_RISK), "yellow": (WARNING_RISK, DANGER_RISK), "red": (DANGER_RISK, 1.0)}
-
-RED_ZONE_BOOST = 1.5  # у червоній зоні ризик росте швидше в стільки разів
 
 FORMULA_WEIGHT = 0.8  # частка формули в ризику
 NETWORK_WEIGHT = 0.2  # частка нейромережі в ризику

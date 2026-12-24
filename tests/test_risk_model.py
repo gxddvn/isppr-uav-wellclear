@@ -27,8 +27,20 @@ def test_risk_stays_between_zero_and_one(distance, ml_risk):
 
 
 def test_network_is_one_fifth_of_the_risk():
-    calm, alarmed = (World([uav(), plane(z=200)], ml_risk=r).risk() for r in (0.0, 1.0))
+    calm, alarmed = (World([uav(), plane(z=2000)], ml_risk=r).risk() for r in (0.0, 1.0))
     assert alarmed - calm == pytest.approx(0.2)
+
+
+@pytest.mark.parametrize("distance", [20, 60, 200])
+def test_network_never_lowers_the_risk(distance):
+    calmer, as_formula = (World([uav(), plane(z=distance)], ml_risk=r).risk() for r in (0.0, 0.5))
+    assert calmer == as_formula
+
+
+@pytest.mark.parametrize("distance, risk", [(0, 1.0), (30, 0.7), (90, 0.3), (290, 0.0)])
+def test_zone_borders_are_the_alarm_thresholds(distance, risk):
+    """Обидва летять поруч тим самим курсом, тож відстань не міняється."""
+    assert World([uav(), plane(x=distance, course=0, speed=120)], ml_risk=0.0).risk() == pytest.approx(risk)
 
 
 def test_wald_picks_the_best_worst_case():
