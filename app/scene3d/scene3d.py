@@ -17,6 +17,7 @@ from core.risk_model import compute_distance, compute_alt_diff, compute_heading_
 import math
 import numpy as np
 import copy
+from core.paths import MAPS_DIR, MODELS_3D_DIR
 from .kyiv_map import KyivMapLayer, load_map_bounds
 from .static_obstacle import CylinderModel, SphereModel
 
@@ -24,13 +25,10 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
     def __init__(self, parent=None, ml_system=None, log_func=print):
         super().__init__(parent)
         
-        BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        maps_dir = os.path.join(BASE_DIR, "assets", "maps")
-
         self.kyiv_map = KyivMapLayer(
-            texture_path=os.path.join(maps_dir, "kyiv_map.png"),
-            geojson_path=os.path.join(maps_dir, "kyiv_districts_clean.geojson"),
-            bounds=load_map_bounds(os.path.join(maps_dir, "kyiv_map_bounds.json"))
+            texture_path=str(MAPS_DIR / "kyiv_map.png"),
+            geojson_path=str(MAPS_DIR / "kyiv_districts_clean.geojson"),
+            bounds=load_map_bounds(str(MAPS_DIR / "kyiv_map_bounds.json"))
         )
 
         self.setMinimumSize(800, 600)
@@ -51,9 +49,8 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         self.min_vertical_buffer = 5.0
 
         self.load_errors = []
-        models_dir = os.path.join(BASE_DIR, "assets", "models")
-        self.mesh_uav = self._load_mesh(os.path.join(models_dir, "uav", "scene.gltf"))
-        self.mesh_plane = self._load_mesh(os.path.join(models_dir, "plane", "scene.gltf"))
+        self.mesh_uav = self._load_mesh(str(MODELS_3D_DIR / "uav" / "scene.gltf"))
+        self.mesh_plane = self._load_mesh(str(MODELS_3D_DIR / "plane" / "scene.gltf"))
 
         # --- Масив моделей у сцені ---
         self.objects = []

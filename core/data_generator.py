@@ -2,10 +2,12 @@ import numpy as np
 import pandas as pd
 import os
 
+from core.paths import DATASET_DIR
+
 def generate_synthetic_dataset(
     num_samples=10000,
     danger_ratio=0.3,
-    output_dir="../ml/datasets/synthetic"
+    output_dir=DATASET_DIR
 ):
     os.makedirs(output_dir, exist_ok=True)
 

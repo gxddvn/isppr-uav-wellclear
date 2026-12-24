@@ -6,16 +6,16 @@ import pandas as pd
 from sklearn.preprocessing import StandardScaler
 from ml.models import CollisionModel
 from core.data_generator import generate_synthetic_dataset
+from core.paths import DATASET_DIR, ML_MODELS_DIR, MODEL_SCALER_PATH, MODEL_WEIGHTS_PATH
 
-MODEL_PATH = "./ml/models/collision_model_weights.pt"
 INPUT_DIM = 10
 
 class MLSystem:
-    def __init__(self, dataset_dir="./ml/datasets/synthetic", model_dir="./ml/models", log_func=print):
+    def __init__(self, dataset_dir=DATASET_DIR, model_dir=ML_MODELS_DIR, log_func=print):
         self.dataset_dir = dataset_dir
         self.model_dir = model_dir
-        self.model_path = MODEL_PATH
-        self.scaler_path = self.model_path.replace("_weights.pt", "_scaler.pkl")
+        self.model_path = os.path.join(self.model_dir, MODEL_WEIGHTS_PATH.name)
+        self.scaler_path = os.path.join(self.model_dir, MODEL_SCALER_PATH.name)
         self.log = log_func
         self.model = None
         self.scaler = None

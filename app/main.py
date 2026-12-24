@@ -4,6 +4,7 @@ ROOT = os.path.dirname(os.path.dirname(__file__))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
+from core.paths import STYLE_PATH
 from ml.ml_system import MLSystem
 
 from PyQt6.QtWidgets import (
@@ -202,7 +203,7 @@ if __name__ == "__main__":
     print(f"Collision risk: {risk:.2f}")
 
     app = QApplication(sys.argv)
-    app.setStyleSheet(open("app/style.qss", encoding="utf-8").read())
+    app.setStyleSheet(STYLE_PATH.read_text(encoding="utf-8"))
     window = MainWindow(ml_system=ml_system)
     window.show()
     sys.exit(app.exec())

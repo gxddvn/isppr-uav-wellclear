@@ -8,13 +8,12 @@
     python -m core.map_generator
 """
 import json
-from pathlib import Path
 
 import osmnx as ox
 import matplotlib.pyplot as plt
 from PIL import Image
 
-MAPS_DIR = Path(__file__).resolve().parent.parent / "app" / "assets" / "maps"
+from core.paths import MAPS_DIR
 
 def generate_kyiv_map_png(output_path="kyiv_map.png"):
     """

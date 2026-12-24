@@ -6,6 +6,8 @@ from PyQt6.QtWidgets import (
     QPushButton, QFileDialog, QMessageBox
 )
 
+from core.paths import TEMPLATES_DIR
+
 class TemplatesPanel(QWidget):
     """Панель керування шаблонами симуляцій."""
     def __init__(self, scene3d, parent=None):
@@ -13,7 +15,7 @@ class TemplatesPanel(QWidget):
         self.scene3d = scene3d
 
         # 📁 Папка для збереження шаблонів за замовчуванням
-        self.templates_dir = os.path.join(os.getcwd(), "templates")
+        self.templates_dir = str(TEMPLATES_DIR)
         os.makedirs(self.templates_dir, exist_ok=True)
 
         # --- UI ---

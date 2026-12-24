@@ -1,3 +1,5 @@
 # Лише для оновлення карти: python -m core.map_generator
 -r requirements.txt
-osmnx
+osmnx==2.2.0
+matplotlib==3.11.2
+Pillow==13.0.0

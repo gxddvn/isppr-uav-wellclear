@@ -1,13 +1,9 @@
-import os
 import torch
 import numpy as np
 import joblib
 from sklearn.metrics import roc_auc_score, accuracy_score
+from core.paths import DATASET_PATH, MODEL_SCALER_PATH, MODEL_WEIGHTS_PATH
 from ml.models import CollisionModel
-
-MODEL_PATH = "./ml/models/collision_model_weights.pt"
-SCALER_PATH = MODEL_PATH.replace("_weights.pt", "_scaler.pkl")
-DATASET_PATH = "./ml/datasets/synthetic/synthetic_dataset.csv"
 
 def load_dataset(path):
     data = np.loadtxt(path, delimiter=",")
@@ -15,16 +11,16 @@ def load_dataset(path):
     return X, y
 
 def evaluate_model():
-    if not os.path.exists(MODEL_PATH) or not os.path.exists(SCALER_PATH):
+    if not MODEL_WEIGHTS_PATH.exists() or not MODEL_SCALER_PATH.exists():
         raise FileNotFoundError("Модель или scaler не найдены. Сначала выполните train_and_save().")
     
-    scaler = joblib.load(SCALER_PATH)
+    scaler = joblib.load(MODEL_SCALER_PATH)
     
     input_dim = None
     X, y = load_dataset(DATASET_PATH)
     input_dim = X.shape[1]
     model = CollisionModel(input_dim)
-    state_dict = torch.load(MODEL_PATH, map_location=torch.device("cpu"))
+    state_dict = torch.load(MODEL_WEIGHTS_PATH, map_location=torch.device("cpu"))
     model.load_state_dict(state_dict)
     model.eval()
     

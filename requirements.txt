@@ -1,21 +1,18 @@
-# === Core ML / AI ===
-# CPU-only версия (по умолчанию):
-torch
-torchvision
+# Python 3.12 (див. .python-version).
+# Тут пакети, які програма імпортує сама. Версії решти записано в constraints.txt.
+-c constraints.txt
 
-# Если есть GPU (CUDA 12.8), устанавливай вручную:
-# pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+# Нейромережа. Для відеокарти NVIDIA постав збірку torch тієї ж версії з pytorch.org.
+torch==2.16.0
+scikit-learn==1.10.0
+joblib==1.6.0
 
-# UI + 3D
-PyQt6
-PyOpenGL
-PyOpenGL_accelerate
-trimesh
-pygltflib
+# Вікно й 3D
+PyQt6==6.12.2
+PyOpenGL==4.0.0
+PyOpenGL-accelerate==4.0.0
+trimesh==5.2.6
 
-# Наука та аналітика
-numpy
-pandas
-scipy
-scikit-learn
-matplotlib
+# Дані
+numpy==2.5.5
+pandas==3.1.2
