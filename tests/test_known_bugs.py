@@ -135,7 +135,6 @@ def test_risk_grows_smoothly_as_the_plane_gets_closer():
 # --- карта й одиниці ---
 
 
-@known_bug("UW-FIX-008")
 def test_point_over_a_drawn_district_gets_its_altitude():
     world = World([uav()])
     districts = world.drawn_districts()

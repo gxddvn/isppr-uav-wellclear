@@ -12,7 +12,7 @@ import math
 
 from app import texts
 from core.flight import Flight
-from core.kyiv_map import KyivMap, mirror_x, point_in_polygon
+from core.kyiv_map import KyivMap, point_in_polygon
 from core.paths import MAPS_DIR, TEMPLATES_DIR
 
 MANEUVERS = tuple(texts.MANEUVERS.values())
@@ -162,7 +162,7 @@ class World:
     # --- карта ---
     def drawn_districts(self):
         """Райони так, як їх видно на сцені: назва й перший контур."""
-        return [(d.name, mirror_x(d.polygons[0])) for d in self.flight.kyiv_map.districts]
+        return [(d.name, d.polygons[0]) for d in self.flight.kyiv_map.districts]
 
     def set_min_altitude(self, name, value):
         self.flight.kyiv_map.set_min_altitude(name, value)

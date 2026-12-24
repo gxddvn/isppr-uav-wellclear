@@ -24,6 +24,34 @@ def test_distance_on_the_map_is_the_real_one(a, b):
     assert math.dist(city.to_scene(*a), city.to_scene(*b)) == pytest.approx(earth_distance(a, b), rel=0.005)
 
 
+@pytest.mark.parametrize(
+    "place, district",
+    [
+        ((30.5170, 50.4540), "Шевченківський район"),  # Золоті ворота
+        ((30.5573, 50.4346), "Печерський район"),  # Лавра
+        ((30.5157, 50.4640), "Подільський район"),  # Контрактова площа
+        ((30.4776, 50.3817), "Голосіївський район"),  # ВДНГ
+        ((30.4482, 50.4017), "Солом’янський район"),  # аеропорт «Київ»
+        ((30.3553, 50.4577), "Святошинський район"),  # метро «Академмістечко»
+        ((30.4983, 50.5012), "Оболонський район"),  # метро «Оболонь»
+        ((30.6020, 50.5120), "Деснянський район"),  # Троєщина
+        ((30.5980, 50.4559), "Дніпровський район"),  # метро «Лівобережна»
+        ((30.6845, 50.4093), "Дарницький район"),  # метро «Бориспільська»
+    ],
+)
+def test_known_places_are_in_their_districts(place, district):
+    city = kyiv_map()
+    assert city.find_district(*city.to_scene(*place)).name == district
+
+
+def test_east_is_on_the_right_when_north_is_ahead():
+    """Камера дивиться на північ, уздовж +z, тому праворуч від неї — від'ємний x."""
+    city = kyiv_map()
+    (maidan_x, maidan_z), (troieshchyna_x, troieshchyna_z) = city.to_scene(*MAIDAN), city.to_scene(*TROIESHCHYNA)
+    assert troieshchyna_x < maidan_x
+    assert troieshchyna_z > maidan_z
+
+
 def test_flight_between_two_places_takes_as_long_as_the_speed_says():
     start, finish = (kyiv_map().to_scene(*place) for place in (MAIDAN, VDNH))
     course = math.degrees(math.atan2(finish[0] - start[0], finish[1] - start[1]))

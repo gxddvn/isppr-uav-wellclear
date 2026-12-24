@@ -11,7 +11,7 @@ from core import config
 
 logger = logging.getLogger(__name__)
 
-Point = tuple[float, float]  # x, z: метри від центру карти
+Point = tuple[float, float]  # x (на захід), z (на північ): метри від центру карти
 Polygon = list[Point]
 
 
@@ -20,11 +20,6 @@ class District:
     name: str
     min_altitude: float  # метри
     polygons: list[Polygon]
-
-
-def mirror_x(polygon: Sequence[Point]) -> Polygon:
-    """Контур району так, як його намальовано на сцені: карту там віддзеркалено по x."""
-    return [(-x, z) for x, z in polygon]
 
 
 def point_in_polygon(x: float, z: float, polygon: Sequence[Point]) -> bool:
@@ -67,16 +62,19 @@ class KyivMap:
 
     # --- координати ---
     def to_scene(self, lon: float, lat: float) -> Point:
-        """З градусів у метри від центру карти."""
+        """
+        З градусів у метри від центру карти. Це єдине місце, де їх переводять: і для малювання, і для пошуку.
+        Вісь x дивиться на захід: лише так північ попереду, висота вгорі, а схід праворуч.
+        """
         centre_lon, centre_lat = (self.west + self.east) / 2, (self.south + self.north) / 2
         # градус довготи коротший за градус широти; у межах міста ця різниця стала
         metres_per_lon = config.METRES_PER_DEGREE * math.cos(math.radians(centre_lat))
-        return (lon - centre_lon) * metres_per_lon, (lat - centre_lat) * config.METRES_PER_DEGREE
+        return (centre_lon - lon) * metres_per_lon, (lat - centre_lat) * config.METRES_PER_DEGREE
 
     @property
     def half_size(self) -> Point:
         """Від центру карти до її краю по x і по z, метри."""
-        return self.to_scene(self.east, self.north)
+        return self.to_scene(self.west, self.north)
 
     # --- пошук ---
     def find_district(self, x: float, z: float) -> District | None:

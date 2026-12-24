@@ -43,7 +43,7 @@ from OpenGL.GLU import (
 from PyQt6.QtGui import QImage
 from PyQt6.QtOpenGL import QOpenGLTexture
 
-from core.kyiv_map import KyivMap, mirror_x
+from core.kyiv_map import KyivMap
 
 logger = logging.getLogger(__name__)
 
@@ -128,9 +128,8 @@ class KyivMapLayer(KyivMap):
         for i, dist in enumerate(self.districts):
             glColor3f(*self.district_colors[i % len(self.district_colors)])
             for poly in dist.polygons:
-                mirrored = mirror_x(poly)
                 glBegin(GL_LINE_LOOP)
-                for x, z in mirrored:
+                for x, z in poly:
                     glVertex3f(x, 0.1, z)
                 glEnd()
 
@@ -242,8 +241,7 @@ class KyivMapLayer(KyivMap):
 
             # Для кожного полігона району малюємо екструзію
             for poly in dist.polygons:
-                mirrored = mirror_x(poly)
-                self._draw_extruded_polygon_immediate(mirrored, h)
+                self._draw_extruded_polygon_immediate(poly, h)
 
             glEndList()
             self.district_dl.append(dl)
