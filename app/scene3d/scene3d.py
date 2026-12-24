@@ -50,13 +50,10 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
 
         self.min_vertical_buffer = 5.0
 
-        try:
-            self.mesh_uav = load_gltf_model(os.path.join(BASE_DIR, r"assets\models\uav", "scene.gltf"))
-            self.mesh_plane = load_gltf_model(os.path.join(BASE_DIR, r"assets\models\plane", "scene.gltf"))
-        except FileNotFoundError as e:
-            print(f"[Scene3D] ⚠️ Model load failed: {e}")
-            self.mesh_uav = None
-            self.mesh_plane = None
+        self.load_errors = []
+        models_dir = os.path.join(BASE_DIR, "assets", "models")
+        self.mesh_uav = self._load_mesh(os.path.join(models_dir, "uav", "scene.gltf"))
+        self.mesh_plane = self._load_mesh(os.path.join(models_dir, "plane", "scene.gltf"))
 
         # --- Масив моделей у сцені ---
         self.objects = []
@@ -78,6 +75,16 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         self.timer.timeout.connect(self.update_simulation_step)
         self.sim_speed = 1.0  # множник швидкості
         self.apply_model_altitudes()
+
+    def _load_mesh(self, path: str):
+        """Завантажує модель. Якщо файлу немає, запам'ятовує помилку, щоб головне вікно її показало."""
+        try:
+            return load_gltf_model(path)
+        except FileNotFoundError as e:
+            message = f"Не вдалося завантажити модель «{os.path.basename(os.path.dirname(path))}»: {e}"
+            self.load_errors.append(message)
+            self.log_func(f"[Scene3D] ⚠️ {message}")
+            return None
 
     def generate_unique_name(self, base_name: str) -> str:
         """

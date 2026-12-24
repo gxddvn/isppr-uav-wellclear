@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout,
     QTabWidget, QSplitter, QMenuBar, QStatusBar, QFileDialog, QMessageBox
 )
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QTimer
 
 from app.widgets.model_browser import ModelBrowser
 from app.widgets.properties_panel import PropertiesPanel
@@ -111,6 +111,13 @@ class MainWindow(QMainWindow):
 
         # регулювання швидкості
         self.sim_panel.speed_changed.connect(self.on_speed_changed)
+
+        if self.scene3d.load_errors:
+            # вікно ще не показано, тому повідомлення відкриваємо після старту
+            QTimer.singleShot(0, self.show_load_errors)
+
+    def show_load_errors(self):
+        QMessageBox.warning(self, "Моделі не завантажено", "\n".join(self.scene3d.load_errors))
 
     def on_speed_changed(self, speed_factor: float):
         self.scene3d.sim_speed = speed_factor
