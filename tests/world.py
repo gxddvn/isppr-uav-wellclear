@@ -11,7 +11,6 @@ import json
 import math
 
 from app import texts
-from core import config
 from core.flight import Flight
 from core.kyiv_map import KyivMap, mirror_x, point_in_polygon
 from core.paths import MAPS_DIR, TEMPLATES_DIR
@@ -177,4 +176,5 @@ class World:
     def metres_per_unit(self):
         """Скільки метрів землі в одній одиниці карти (з півдня на північ)."""
         city = self.flight.kyiv_map
-        return (city.north - city.south) * 111_320 / (2 * config.MAP_HALF_SIZE)
+        (_, south), (_, north) = (city.to_scene(city.west, lat) for lat in (city.south, city.north))
+        return (city.north - city.south) * 111_320 / (north - south)

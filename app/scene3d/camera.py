@@ -10,20 +10,25 @@ from OpenGL.GL import (
     glTranslatef,
 )
 
+from core import config
+
 
 def apply_camera(scene):
+    """Дивиться на scene.camera_target з відстані, яку обрав користувач."""
     ex = scene.camera_distance * math.cos(math.radians(scene.camera_pitch)) * math.sin(math.radians(scene.camera_yaw))
     ey = scene.camera_distance * math.sin(math.radians(scene.camera_pitch))
     ez = scene.camera_distance * math.cos(math.radians(scene.camera_pitch)) * math.cos(math.radians(scene.camera_yaw))
+    x, y, z = scene.camera_target
     glLoadIdentity()
-    _glu_look_at(ex, ey, ez, 0, 0, 0, 0, 1, 0)
+    _glu_look_at(x + ex, y + ey, z + ez, x, y, z, 0, 1, 0)
 
 
-def set_projection(w, h):
+def set_projection(w, h, distance):
+    """distance — від камери до цілі, метри. Ближня межа росте разом із нею, інакше глибині бракує точності."""
     aspect = w / max(h, 1)
     glMatrixMode(GL_PROJECTION)
     glLoadIdentity()
-    _glu_perspective(45.0, aspect, 1.0, 5000.0)
+    _glu_perspective(45.0, aspect, max(1.0, distance / 100), distance + config.CAMERA_VIEW_BEYOND)
     glMatrixMode(GL_MODELVIEW)
 
 

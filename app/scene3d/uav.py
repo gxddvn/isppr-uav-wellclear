@@ -1,36 +1,19 @@
-from OpenGL.GL import glCallList, glPopMatrix, glPushMatrix, glRotatef, glScalef, glTranslatef
-
+from core import config
 from core.objects import UAV
 
 from .base_model import BaseModel3D
-from .draw_utils import draw_axis_gizmo, draw_outline, draw_ring
+from .draw_utils import draw_ring
+
+ZONE_COLORS = {"green": (0, 1, 0), "yellow": (1, 1, 0), "red": (1, 0, 0)}
+RING_SCALE = 0.7  # кільця на 30 % менші за зони в розрахунку: UW-FIX-012
 
 
 class UAVModel(BaseModel3D, UAV):
-    def draw(self, selected=False):
-        glPushMatrix()
-        glTranslatef(*self.position)
-        glRotatef(self.rotation[1], 0, 1, 0)
-        glScalef(self.scale, self.scale, self.scale)
+    scale = config.AIRCRAFT_SCALE
 
-        if self.display_list:
-            glCallList(self.display_list)
-
-        visual_scale = self.scale + 0.5
-        colors = {"green": (0, 1, 0), "yellow": (1, 1, 0), "red": (1, 0, 0)}
-        prev_radius = 0
+    def draw_surroundings(self):
+        inner = 0.0
         for name, radius in self.safe_zones.items():
-            draw_ring(
-                position=(0, 0, 0),
-                inner_radius=prev_radius * visual_scale,
-                outer_radius=radius * visual_scale,
-                color=colors[name],
-                alpha=0.25,
-            )
-            prev_radius = radius
-
-        if selected:
-            draw_outline(self.display_list)
-            draw_axis_gizmo()
-
-        glPopMatrix()
+            outer = radius * RING_SCALE
+            draw_ring((0, 0, 0), inner_radius=inner, outer_radius=outer, color=ZONE_COLORS[name], alpha=0.25)
+            inner = outer

@@ -8,7 +8,6 @@ from core import config
 class SceneObject:
     kind: str  # так тип об'єкта записано у файлах шаблонів
     base_name: str  # з цього починається ім'я нового об'єкта: «UAV #1»
-    scale = 1.0
     default_altitude = config.DEFAULT_ALTITUDE
     default_move_vector: Sequence[float] = (0, 0, 1)
 
@@ -20,7 +19,7 @@ class SceneObject:
     ) -> None:
         self.name = name
         # власні копії: політ міняє їх на місці
-        self.position = list(position)
+        self.position = list(position)  # x, висота, z: метри від центру карти
         self.rotation = list(rotation)
         self.speed = 0.0  # км/год
         self.altitude = self.default_altitude
@@ -31,12 +30,11 @@ class SceneObject:
 class UAV(SceneObject):
     kind = "UAV"
     base_name = "UAV"
-    scale = config.AIRCRAFT_SCALE
     default_altitude = 0.0
 
     def __init__(self, name: str, position: Sequence[float] = (0, 0, 0), rotation: Sequence[float] = (0, 0, 0)) -> None:
         super().__init__(name, position, rotation)
-        self.safe_zones = dict(config.ZONE_RADIUS)
+        self.safe_zones = dict(config.ZONE_RADIUS)  # метри
         self.maneuver_in_progress = False  # летить маневром, який обрав оператор
         self.maneuver_hold_ticks = 0  # стільки кроків програма ще тримає свій маневр
 
@@ -46,12 +44,11 @@ class Obstacle(SceneObject):
 
     kind = "Obstacle"
     base_name = "Plane"
-    scale = config.AIRCRAFT_SCALE
     default_altitude = 0.0
     default_move_vector = (-1, 0, 0)
 
 
-class Cylinder(SceneObject):
+class Cylinder(SceneObject):  # розміри в метрах
     kind = "CylinderModel"
     base_name = "Cylinder"
     radius = config.CYLINDER_RADIUS

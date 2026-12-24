@@ -3,6 +3,7 @@ import logging
 from OpenGL.GL import (
     GL_BLEND,
     GL_COMPILE,
+    GL_DEPTH_TEST,
     GL_LIGHTING,
     GL_LINE_LOOP,
     GL_ONE_MINUS_SRC_ALPHA,
@@ -42,7 +43,6 @@ from OpenGL.GLU import (
 from PyQt6.QtGui import QImage
 from PyQt6.QtOpenGL import QOpenGLTexture
 
-from core import config
 from core.kyiv_map import KyivMap, mirror_x
 
 logger = logging.getLogger(__name__)
@@ -59,7 +59,6 @@ class KyivMapLayer(KyivMap):
         self.texture_path = texture_path
         self.image = None  # прочитана картинка; None після того, як вона потрапила у відеокарту
         self.texture = None
-        self.scale = config.MAP_HALF_SIZE
         self.district_dl = []
         self.drawn_altitudes = None  # для яких висот зібрано district_dl
 
@@ -103,15 +102,16 @@ class KyivMapLayer(KyivMap):
         glEnable(GL_TEXTURE_2D)
         self.texture.bind()
 
+        x, z = self.half_size
         glBegin(GL_QUADS)
         glTexCoord2f(0, 0)
-        glVertex3f(-self.scale, 0, -self.scale)
+        glVertex3f(-x, 0, -z)
         glTexCoord2f(1, 0)
-        glVertex3f(self.scale, 0, -self.scale)
+        glVertex3f(x, 0, -z)
         glTexCoord2f(1, 1)
-        glVertex3f(self.scale, 0, self.scale)
+        glVertex3f(x, 0, z)
         glTexCoord2f(0, 1)
-        glVertex3f(-self.scale, 0, self.scale)
+        glVertex3f(-x, 0, z)
         glEnd()
 
         self.texture.release()
@@ -122,6 +122,7 @@ class KyivMapLayer(KyivMap):
 
     def _draw_district_borders(self):
         glDisable(GL_LIGHTING)
+        glDisable(GL_DEPTH_TEST)  # лінії лежать на самій карті, інакше здалеку вони мерехтять
         glLineWidth(3.0)
 
         for i, dist in enumerate(self.districts):
@@ -134,6 +135,7 @@ class KyivMapLayer(KyivMap):
                 glEnd()
 
         glLineWidth(1.0)
+        glEnable(GL_DEPTH_TEST)
         glEnable(GL_LIGHTING)
 
     # ---------------------------

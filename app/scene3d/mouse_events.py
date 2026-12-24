@@ -51,7 +51,7 @@ class SceneMouseHandler:
             dx = mx - self.drag_start_pos[0]
             dz = my - self.drag_start_pos[1]  # використовуємо Y миші як вісь Z
 
-            factor = config.DRAG_UNITS_PER_PIXEL
+            factor = config.DRAG_METRES_PER_PIXEL * self.camera_distance / config.CAMERA_DISTANCE
 
             new_pos = list(self.start_model_pos)
             new_pos[0] = self.start_model_pos[0] - dx * factor

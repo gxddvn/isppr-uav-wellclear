@@ -20,7 +20,6 @@ from OpenGL.GL import (
     glClearColor,
     glEnable,
     glLightfv,
-    glLoadIdentity,
     glShadeModel,
 )
 from PyQt6.QtCore import Qt, QTimer
@@ -81,6 +80,12 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
     def objects(self):
         return self.flight.objects
 
+    @property
+    def camera_target(self):
+        """Камера тримає в центрі БПЛА: на карті всього міста апарат завбільшки 10 м не видно."""
+        focus = self.flight.uav or next(iter(self.objects), None)
+        return (focus.position[0], focus.altitude, focus.position[2]) if focus else (0.0, 0.0, 0.0)
+
     def initializeGL(self):
         glClearColor(0.1, 0.1, 0.12, 1.0)
         glEnable(GL_DEPTH_TEST)
@@ -103,12 +108,9 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
             if obj.mesh:
                 obj.display_list = create_display_list(obj.mesh)
 
-    def resizeGL(self, w, h):
-        set_projection(w, h)
-
     def paintGL(self):
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
-        glLoadIdentity()
+        set_projection(self.width(), self.height(), self.camera_distance)
         apply_camera(self)
 
         draw_grid(step=500)
@@ -117,15 +119,19 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
             self.kyiv_map.draw()
             self.kyiv_map.draw_min_altitude_boxes()
 
+        enlarge = max(1.0, self.camera_distance / config.CAMERA_DISTANCE)
         for obj in self.objects:
-            obj.draw(selected=(self.selected == obj))
+            obj.draw(selected=(self.selected == obj), enlarge=enlarge)
 
         # --- Траєкторії для UAV та Obstacle ---
         for obj in self.objects:
-            obj.draw_trajectory()
+            obj.draw_trajectory(enlarge)
 
     def add_model(self, kind: str):
+        """Новий об'єкт з'являється там, куди дивиться камера, інакше на карті міста його не знайти."""
+        x, _, z = self.camera_target
         model = self.flight.add(kind)
+        model.position[0], model.position[2] = x, z
         self._attach_mesh(model)
         self.update()
         return model

@@ -9,7 +9,7 @@ from .base_model import BaseModel3D
 class CylinderModel(BaseModel3D, Cylinder):
     color = (1.0, 1.0, 0.0)
 
-    def draw(self, selected=False):
+    def draw(self, selected=False, enlarge=1.0):
         glPushMatrix()
         glTranslatef(*self.position)
 
@@ -37,7 +37,7 @@ class CylinderModel(BaseModel3D, Cylinder):
 class SphereModel(BaseModel3D, Sphere):
     color = (0.6, 0.0, 0.8)
 
-    def draw(self, selected=False):
+    def draw(self, selected=False, enlarge=1.0):
         glPushMatrix()
         glTranslatef(*self.position)
         glColor3f(*self.color)

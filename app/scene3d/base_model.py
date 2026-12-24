@@ -8,22 +8,35 @@ class BaseModel3D:
 
     mesh = None
     display_list = None
+    scale = 1.0  # масштаб 3D-моделі
 
-    def draw(self, selected=False):
-        """Малювання моделі та її обгортки, якщо selected=True"""
+    def draw(self, selected=False, enlarge=1.0):
+        """enlarge — у скільки разів збільшити модель, щоб її було видно здалеку. На розрахунки не впливає."""
         glPushMatrix()
         glTranslatef(*self.position)
         glRotatef(self.rotation[1], 0, 1, 0)
-        glScalef(self.scale, self.scale, self.scale)
 
-        if self.mesh and self.display_list:
+        glPushMatrix()
+        glScalef(*[self.scale * enlarge] * 3)
+        if self.display_list:
             glCallList(self.display_list)
-
         if selected:
             draw_outline(self.display_list)
             draw_axis_gizmo()
-
         glPopMatrix()
 
-    def draw_trajectory(self):
-        draw_trajectory(self.position, self.rotation[1], (0.2, 1.0, 0.2), forward_vector=self.move_vector, width=4.0)
+        self.draw_surroundings()
+        glPopMatrix()
+
+    def draw_surroundings(self):
+        """Те, що навколо моделі, у справжньому розмірі."""
+
+    def draw_trajectory(self, enlarge=1.0):
+        draw_trajectory(
+            self.position,
+            self.rotation[1],
+            (0.2, 1.0, 0.2),
+            length=50.0 * enlarge,
+            forward_vector=self.move_vector,
+            width=4.0,
+        )

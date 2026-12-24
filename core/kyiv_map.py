@@ -2,6 +2,7 @@
 
 import json
 import logging
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from os import PathLike
@@ -10,7 +11,7 @@ from core import config
 
 logger = logging.getLogger(__name__)
 
-Point = tuple[float, float]  # x, z в одиницях сцени
+Point = tuple[float, float]  # x, z: метри від центру карти
 Polygon = list[Point]
 
 
@@ -61,17 +62,21 @@ class KyivMap:
         return District(
             name=properties.get("name", "unknown"),
             min_altitude=float(properties.get("min_altitude", 0)),
-            polygons=[self._to_scene(ring) for ring in rings],
+            polygons=[[self.to_scene(lon, lat) for lon, lat in ring] for ring in rings],
         )
 
-    def _to_scene(self, ring: Sequence[Sequence[float]]) -> Polygon:
-        """З градусів в одиниці сцени: карта займає квадрат від -MAP_HALF_SIZE до MAP_HALF_SIZE."""
-        polygon = []
-        for lon, lat in ring:
-            across = (lon - self.west) / (self.east - self.west)
-            along = (lat - self.south) / (self.north - self.south)
-            polygon.append(((across - 0.5) * config.MAP_HALF_SIZE * 2, (along - 0.5) * config.MAP_HALF_SIZE * 2))
-        return polygon
+    # --- координати ---
+    def to_scene(self, lon: float, lat: float) -> Point:
+        """З градусів у метри від центру карти."""
+        centre_lon, centre_lat = (self.west + self.east) / 2, (self.south + self.north) / 2
+        # градус довготи коротший за градус широти; у межах міста ця різниця стала
+        metres_per_lon = config.METRES_PER_DEGREE * math.cos(math.radians(centre_lat))
+        return (lon - centre_lon) * metres_per_lon, (lat - centre_lat) * config.METRES_PER_DEGREE
+
+    @property
+    def half_size(self) -> Point:
+        """Від центру карти до її краю по x і по z, метри."""
+        return self.to_scene(self.east, self.north)
 
     # --- пошук ---
     def find_district(self, x: float, z: float) -> District | None:

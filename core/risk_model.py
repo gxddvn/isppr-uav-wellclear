@@ -26,9 +26,9 @@ def compute_collaborative_risk(
     if not obstacles:
         return 0.0
 
-    red_R = uav.safe_zones["red"] * uav.scale
-    yellow_R = uav.safe_zones["yellow"] * uav.scale
-    green_R = uav.safe_zones["green"] * uav.scale
+    red_R = uav.safe_zones["red"]
+    yellow_R = uav.safe_zones["yellow"]
+    green_R = uav.safe_zones["green"]
 
     risks = []
 
@@ -55,7 +55,7 @@ def compute_collaborative_risk(
             min_risk, max_risk = config.ZONE_RISK[zone]
 
             factor = np.clip((zone_R - dist) / zone_R, 0.0, 1.0)
-            height_factor = (1 - min(alt_diff / (config.ALTITUDE_DIFF_SAFE * uav.scale), 1.0)) ** 2
+            height_factor = (1 - min(alt_diff / config.ALTITUDE_DIFF_SAFE, 1.0)) ** 2
             heading_factor = 1.0 + config.HEADING_WEIGHT * (1.0 - math.cos(math.radians(heading_diff)))
             speed_factor = 1.0 + min(speed_diff / config.SPEED_DIFF_MAX, 1.0) * config.SPEED_WEIGHT
             base = factor * height_factor * heading_factor * speed_factor
