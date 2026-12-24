@@ -14,7 +14,7 @@ from core import config, motion
 from core.kyiv_map import KyivMap, to_number
 from core.maneuvers import Decision, Option, danger_decision, start_maneuver, warning_options
 from core.objects import CLASSES, UAV, Mode, ObjectClasses, SceneObject
-from core.risk_model import Network, Threat, find_threats, total_risk
+from core.risk_model import Network, Threat, ask_network, find_threats, risk_at, total_risk, with_network
 
 logger = logging.getLogger(__name__)
 
@@ -335,9 +335,24 @@ class Flight:
         uav.maneuver_hold_ticks = 0
 
     def _is_clear(self, uav: UAV, ahead_s: float, needed: dict[str, float]) -> bool:
-        """Чи нікого так не зустрінемо в жовтій зоні й ні до кого не підійдемо ближче, ніж needed."""
-        for other, distance in self._distances(uav, ahead_s):
+        """Чи ні до кого так не підійдемо ближче за needed і чи не буде по дорозі тривоги."""
+        distances = self._distances(uav, ahead_s)
+        opinions = self._worst_opinions(uav, distances)
+        for other, distance in distances:
             closest = float(distance.min())
             if closest <= uav.safe_zones["yellow"] or closest < needed.get(other.name, 0.0) - config.SAME_DISTANCE:
                 return False
+            # мережа буває обережнішою за зони: тоді тривога почалась би й далі за жовту, і оператора питали б знову
+            risk = with_network(float(risk_at(distance.min(), uav.safe_zones)), opinions.get(other.name, 0.0))
+            if risk >= config.WARNING_RISK:
+                return False
         return True
+
+    def _worst_opinions(self, uav: UAV, distances: list[tuple[SceneObject, np.ndarray]]) -> dict[str, float]:
+        """Що мережа думає про кожен апарат. Вона зважає на курс, тож питаємо і про поворот, і про курс маршруту."""
+        assert self.network is not None  # без неї політ не почати
+        straight = copy.copy(uav)
+        straight.turn = 0.0
+        others, now = [other for other, _ in distances], [float(distance[0]) for _, distance in distances]
+        turning, on_course = (ask_network(tried, others, now, self.network) for tried in (uav, straight))
+        return {name: max(opinion, on_course[name]) for name, opinion in turning.items()}

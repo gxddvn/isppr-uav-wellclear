@@ -57,13 +57,10 @@ def find_threats(uav: UAV, others: Sequence[SceneObject], network: Network, fore
     distances = np.array([other.surface_distance(uav_path - forecast(other)) for other in others])
     risks = (risk_at(distances, uav.safe_zones) * urgency).max(axis=1).tolist()
     closest = distances.argmin(axis=1).tolist()
-    opinions = _ask_network(uav, others, distances[:, 0].tolist(), network)
+    opinions = ask_network(uav, others, distances[:, 0].tolist(), network)
     threats = []
     for other, distance, risk, when in zip(others, distances, risks, closest, strict=True):
-        if other.name in opinions:
-            # мережа може лише підняти ризик: зменшити тривогу їй не можна
-            mixed = config.FORMULA_WEIGHT * risk + config.NETWORK_WEIGHT * opinions[other.name]
-            risk = min(max(risk, mixed), 1.0)
+        risk = with_network(risk, opinions.get(other.name, 0.0))
         threats.append(
             Threat(
                 other,
@@ -77,7 +74,12 @@ def find_threats(uav: UAV, others: Sequence[SceneObject], network: Network, fore
     return sorted(threats, key=lambda threat: threat.risk, reverse=True)
 
 
-def _ask_network(
+def with_network(risk: float, opinion: float) -> float:
+    """Додає до формули думку нейромережі. Мережа може лише підняти ризик: зменшити тривогу їй не можна."""
+    return min(max(risk, config.FORMULA_WEIGHT * risk + config.NETWORK_WEIGHT * opinion), 1.0)
+
+
+def ask_network(
     uav: UAV, others: Sequence[SceneObject], distances: Sequence[float], network: Network
 ) -> dict[str, float]:
     """Думка нейромережі про кожен апарат, за його іменем. Питаємо про всіх разом: по одному в багато разів довше."""

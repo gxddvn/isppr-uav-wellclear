@@ -167,3 +167,18 @@ def test_forecast_knows_about_the_turn_back_to_the_route():
         world.step("Вліво")
     assert world.uav.mode == "route"
     assert world.uav.position == pytest.approx(forecast[200].tolist())
+
+
+@pytest.mark.parametrize("operator", MANEUVERS)
+@pytest.mark.parametrize("on_other_courses", [0.62, 0.3])
+def test_operator_is_not_asked_again_and_again_about_the_same_plane(operator, on_other_courses):
+    """Повільних апаратів мережа боїться більше: тривога є, хоч найближче буде 110 м. Її думка залежить і від курсу."""
+    world = World([uav(y=100, course=10, speed=30), plane(x=89, y=100, z=67, course=20, speed=25)])
+    world.model.predict_many = lambda rows: [0.62 if row[8] < 30 else on_other_courses for row in rows]
+    world.start()
+    questions = 0
+    for _ in range(60 * 20):
+        questions += len(world.step(operator))
+    assert questions == 1
+    assert world.uav.mode == "route"
+    assert world.uav.altitude == 100
