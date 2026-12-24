@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from os import PathLike
 from typing import Any
 
+import numpy as np
+
 from core import config
 
 logger = logging.getLogger(__name__)
@@ -22,12 +24,14 @@ class District:
     min_altitude: float  # метри
     polygons: list[Polygon]
     boxes: list[tuple[float, float, float, float]] = field(init=False)  # прямокутник навколо кожного контуру
+    corners: list[np.ndarray] = field(init=False)  # ті самі контури для швидких розрахунків: рядок — точка (x, z)
 
     def __post_init__(self) -> None:
         self.boxes = []
         for polygon in self.polygons:
             xs, zs = zip(*polygon, strict=True)
             self.boxes.append((min(xs), max(xs), min(zs), max(zs)))
+        self.corners = [np.array(polygon, dtype=float) for polygon in self.polygons]
 
     def contains(self, x: float, z: float) -> bool:
         """Контур має сотні точок, тому спершу дивимось, чи ми взагалі поруч із ним."""
@@ -35,6 +39,22 @@ class District:
             west <= x <= east and south <= z <= north and point_in_polygon(x, z, polygon)
             for (west, east, south, north), polygon in zip(self.boxes, self.polygons, strict=True)
         )
+
+    def border_crossed(self, start: Point, finish: Point) -> bool:
+        """Чи перетинає відрізок межу району."""
+        (x1, z1), (x2, z2) = start, finish
+        for (west, east, south, north), corners in zip(self.boxes, self.corners, strict=True):
+            if max(x1, x2) < west or min(x1, x2) > east or max(z1, z2) < south or min(z1, z2) > north:
+                continue
+            side_x, side_z = (np.roll(corners, -1, axis=0) - corners).T
+            to_x, to_z = (corners - np.array(start)).T
+            with np.errstate(divide="ignore", invalid="ignore"):  # сторона, паралельна відрізку, його не перетинає
+                scale = (x2 - x1) * side_z - (z2 - z1) * side_x
+                along = (to_x * side_z - to_z * side_x) / scale
+                on_side = (to_x * (z2 - z1) - to_z * (x2 - x1)) / scale
+            if ((along >= 0) & (along <= 1) & (on_side >= 0) & (on_side <= 1)).any():
+                return True
+        return False
 
 
 def to_number(value: Any) -> float:
@@ -112,6 +132,10 @@ class KyivMap:
     def min_altitude_at(self, x: float, z: float) -> float:
         district = self.find_district(x, z)
         return district.min_altitude if district else 0.0
+
+    def higher_districts(self, altitude: float) -> list[District]:
+        """Райони, де мінімальна висота більша за цю."""
+        return [district for district in self.districts if district.min_altitude > altitude]
 
     # --- мінімальні висоти ---
     def min_altitudes(self) -> dict[str, float]:
