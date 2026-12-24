@@ -15,6 +15,8 @@ JSON_OR_ANY_FILTER = "JSON Files (*.json);;All Files (*)"
 # --- меню ---
 MENU_FILE = "Файл"
 MENU_NEW_PROJECT = "Новий проєкт"
+MENU_OPEN_PROJECT = "Відкрити проєкт…"
+MENU_SAVE_PROJECT = "Зберегти проєкт…"
 MENU_EXIT = "Вихід"
 MENU_VIEW = "Вид"
 MENU_TOGGLE_CONSOLE = "Показати/сховати консоль"
@@ -36,11 +38,13 @@ ABOUT = (
 )
 
 # --- проєкт ---
-NEW_PROJECT_QUESTION = (
-    "Ви впевнені, що хочете створити новий проєкт?\nУсі поточні моделі та налаштування сцени буде втрачено."
-)
+UNSAVED_TITLE = "Незбережені зміни"
+UNSAVED_QUESTION = "Зберегти зміни у файл?\nЯкщо не зберегти, їх буде втрачено."
 OPEN_PROJECT_TITLE = "Відкрити файл проєкту"
 SAVE_PROJECT_TITLE = "Зберегти проєкт"
+PROJECT_FILE = "New_Project.json"
+PROJECT_LOAD_FAILED = "Не вдалося відкрити проєкт:\n{error}"
+PROJECT_SAVE_FAILED = "Не вдалося зберегти проєкт:\n{error}"
 
 # --- вкладки ---
 TAB_DISTRICT_HEIGHTS = "Мін. висоти районів"

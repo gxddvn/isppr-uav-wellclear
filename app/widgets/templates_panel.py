@@ -6,7 +6,6 @@ from PyQt6.QtWidgets import QFileDialog, QLabel, QListWidget, QMessageBox, QPush
 from app import texts
 from app.errors import FILE_ERRORS, describe
 from core.paths import TEMPLATES_DIR
-from core.scenario import read_scenario, write_scenario
 
 logger = logging.getLogger(__name__)
 
@@ -14,9 +13,11 @@ logger = logging.getLogger(__name__)
 class TemplatesPanel(QWidget):
     """Панель керування шаблонами симуляцій."""
 
-    def __init__(self, scene3d, parent=None):
+    def __init__(self, project, may_replace_scene=lambda: True, parent=None):
         super().__init__(parent)
-        self.scene3d = scene3d
+        self.project = project
+        self.may_replace_scene = may_replace_scene  # питає про незбережені зміни
+        self.scene3d = project.scene3d
 
         # 📁 Папка для збереження шаблонів за замовчуванням
         self.templates_dir = str(TEMPLATES_DIR)
@@ -77,8 +78,7 @@ class TemplatesPanel(QWidget):
             return
 
         try:
-            flight = self.scene3d.flight
-            write_scenario(path, flight.save(), flight.kyiv_map.min_altitudes(), flight.speed_factor)
+            self.project.save(path)
             QMessageBox.information(self, texts.SUCCESS, texts.TEMPLATE_SAVED.format(path=path))
             self.refresh_list()
         except OSError as e:
@@ -89,6 +89,8 @@ class TemplatesPanel(QWidget):
     # ---------------------------------------------------------
     def load_template_dialog(self):
         with self.scene3d.paused():
+            if not self.may_replace_scene():
+                return
             path, _ = QFileDialog.getOpenFileName(self, texts.LOAD_TEMPLATE, self.templates_dir, texts.TEMPLATE_FILTER)
             if path:
                 self._load_template_from_path(path)
@@ -103,16 +105,15 @@ class TemplatesPanel(QWidget):
             if not os.path.exists(path):
                 QMessageBox.warning(self, texts.ERROR, texts.TEMPLATE_FILE_MISSING)
                 return
-            self._load_template_from_path(path)
+            if self.may_replace_scene():
+                self._load_template_from_path(path)
 
     # ---------------------------------------------------------
     # 🧠 Реальне завантаження шаблону з JSON
     # ---------------------------------------------------------
     def _load_template_from_path(self, path):
         try:
-            template = read_scenario(path)
-            # висот і швидкості у старих шаблонах немає, тоді лишаються ті, що є
-            self.scene3d.load_objects(template["objects"], template.get("min_altitudes"), template.get("speed_factor"))
+            self.project.open(path)
             logger.info("Відкрито шаблон %s", path)
             QMessageBox.information(self, texts.DONE, texts.TEMPLATE_LOADED.format(name=os.path.basename(path)))
         except FILE_ERRORS as e:

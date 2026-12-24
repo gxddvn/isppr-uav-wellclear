@@ -142,7 +142,9 @@ def answer(monkeypatch, window, button):
 
 
 def test_new_project_ends_the_flight(window, monkeypatch):
-    flying = answer(monkeypatch, window, QMessageBox.StandardButton.Yes)
+    window.model_browser.btn_add_sphere.click()  # незбережена зміна, тож програма спитає про неї
+    flying = answer(monkeypatch, window, QMessageBox.StandardButton.Discard)
+    window.model_browser.list.setCurrentRow(0)
     window.sim_panel.btn_start.click()
     window.new_project()
     assert flying == [False]
@@ -154,21 +156,18 @@ def test_new_project_ends_the_flight(window, monkeypatch):
     assert window.model_browser.btn_add_uav.isEnabled()
 
 
-def test_refused_new_project_lets_the_flight_continue(window, monkeypatch):
-    answer(monkeypatch, window, QMessageBox.StandardButton.No)
+@pytest.mark.parametrize("paused", [False, True])
+def test_refused_new_project_leaves_the_flight_as_it_was(window, monkeypatch, paused):
+    window.model_browser.btn_add_sphere.click()
+    flying = answer(monkeypatch, window, QMessageBox.StandardButton.Cancel)
     window.sim_panel.btn_start.click()
+    if paused:
+        window.sim_panel.btn_pause.click()
     window.new_project()
-    assert window.scene3d.timer.isActive()
-    assert len(window.flight.objects) == 2
-
-
-def test_refused_new_project_leaves_a_paused_flight_paused(window, monkeypatch):
-    answer(monkeypatch, window, QMessageBox.StandardButton.No)
-    window.sim_panel.btn_start.click()
-    window.sim_panel.btn_pause.click()
-    window.new_project()
-    assert not window.scene3d.timer.isActive()
+    assert flying == [False]
+    assert window.scene3d.timer.isActive() is not paused
     assert window.flight.in_progress
+    assert len(window.flight.objects) == 3
 
 
 def test_template_ends_the_flight(window):

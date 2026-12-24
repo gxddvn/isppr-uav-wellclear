@@ -1,51 +1,14 @@
 """Файл сцени: що записали, те й відкрили, а зламаний файл нічого не міняє."""
 
-import copy
 import json
 
 import pytest
-from PyQt6.QtWidgets import QFileDialog, QMessageBox
+from PyQt6.QtWidgets import QFileDialog
 
 from core.paths import TEMPLATES_DIR
 from core.scenario import read_scenario
-from tests.ui import open_window
-from tests.world import World, plane, uav
-
-
-@pytest.fixture
-def messages(monkeypatch):
-    shown = []
-    for kind in ("information", "warning", "critical"):
-        monkeypatch.setattr(QMessageBox, kind, lambda parent, title, text, *args: shown.append(text))
-    return shown
-
-
-@pytest.fixture
-def path(monkeypatch, tmp_path):
-    """Файл, який користувач вибирає і щоб зберегти, і щоб відкрити."""
-    path = str(tmp_path / "scene.json")
-    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (path, ""))
-    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: (path, ""))
-    return path
-
-
-def full_scene():
-    """Вікно, в якому змінено все, що зберігає файл."""
-    window = open_window([uav(x=12.5, y=61, z=-3, course=33), plane(x=500, z=3000), uav(x=900, name="UAV #2")])
-    tower, sphere = window.scene3d.add_model("CylinderModel"), window.scene3d.add_model("SphereModel")
-    tower.position[:], tower.altitude, tower.radius, tower.height = [100.0, 5.0, 700.0], 5.0, 33.0, 140.0
-    sphere.position[:], sphere.altitude, sphere.diameter = [-80.0, 70.0, 650.0], 70.0, 25.0
-    window.district_heights_panel.table.cellWidget(2, 1).setValue(41)
-    window.sim_panel.speed_slider.setValue(8)
-    return window
-
-
-def contents(window):
-    objects = [
-        (type(o), o.name, o.position, o.rotation, o.altitude, o.speed, [getattr(o, size) for size in o.sizes])
-        for o in window.flight.objects
-    ]
-    return copy.deepcopy((objects, window.flight.kyiv_map.min_altitudes(), window.flight.speed_factor))
+from tests.ui import contents, full_scene, open_window
+from tests.world import World, uav
 
 
 def test_saved_scene_opens_the_same(messages, path):
