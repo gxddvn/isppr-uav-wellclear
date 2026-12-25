@@ -102,7 +102,7 @@ MANEUVERS = {
     "right": "Вправо",
 }  # ключі — core.maneuvers.Maneuver
 LEVELS = {  # ключі — core.risk_model.Level
-    "green": "Безпечно",
+    "green": "Тривоги немає",
     "yellow": "Жовта зона: {name}",
     "red": "Червона зона: {name}",
 }

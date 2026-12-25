@@ -285,7 +285,7 @@ def background(label):
 @pytest.mark.parametrize(
     "z, level, title",
     [
-        (2000, Level.SAFE, "Безпечно"),
+        (2000, Level.SAFE, "Тривоги немає"),
         (450, Level.WARNING, "Жовта зона: UAV #1"),
         (150, Level.DANGER, "Червона зона: UAV #1"),
     ],
@@ -331,7 +331,7 @@ def test_nearest_object_is_named_while_nobody_is_dangerous():
     assert alarm(window)[1].startswith("Ближчий: ")
     alone = open_window([uav()])
     fly_window(alone, 0.05)
-    assert alarm(alone) == ["Безпечно", "Поруч нікого немає."]
+    assert alarm(alone) == ["Тривоги немає", "Поруч нікого немає."]
 
 
 def test_numbers_of_the_threat_can_be_read():
