@@ -218,7 +218,8 @@ def test_saved_scene_opens_with_its_tower_and_sphere():
     world.add("Cylinder", z=100)
     world.add("Sphere", x=50)
     saved = world.save()
-    assert [o["type"] for o in World(saved).save()] == [o["type"] for o in saved]
+    assert [o["type"] for o in saved] == ["UAV", "CylinderModel", "SphereModel"]
+    assert World(saved).save() == saved
 
 
 def test_broken_file_leaves_the_scene_alone():
