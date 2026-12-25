@@ -78,7 +78,9 @@ def save(rows: np.ndarray, path: str | PathLike[str]) -> None:
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     formats = ["%.2f"] * len(FEATURES) + ["%d"]
     header = ",".join([*FEATURES, LABEL])
-    np.savetxt(path, rows, fmt=formats, delimiter=",", header=header, comments="", newline="\n", encoding="utf-8")
+    unfinished = Path(path).with_suffix(".tmp")  # якщо запис перервуть, навчання не візьме половину даних за всі
+    np.savetxt(unfinished, rows, fmt=formats, delimiter=",", header=header, comments="", newline="\n", encoding="utf-8")
+    unfinished.replace(path)
 
 
 def load(path: str | PathLike[str]) -> tuple[np.ndarray, np.ndarray]:

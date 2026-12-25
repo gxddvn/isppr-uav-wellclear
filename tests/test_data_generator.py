@@ -95,3 +95,14 @@ def test_command_creates_both_files(tmp_path, monkeypatch):
     monkeypatch.setattr(data_generator, "DATASETS", files)
     data_generator.main()
     assert all(len(load(path)[0]) == 20 for path in files)
+
+
+def test_interrupted_writing_does_not_leave_half_of_the_data(tmp_path, monkeypatch):
+    def interrupted(path, *args, **kwargs):
+        path.write_text("половина", encoding="utf-8")
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(data_generator.np, "savetxt", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        data_generator.save(np.zeros((1, 1)), tmp_path / "training.csv")
+    assert not (tmp_path / "training.csv").exists()  # наступна команда створить дані заново
