@@ -309,6 +309,9 @@ class MainWindow(QMainWindow):
 
 def prepare_app(app: QApplication):
     """Спільне для всіх вікон: тема й українські кнопки в готових вікнах Qt, як-от «Зберегти» і «Скасувати»."""
+    # Свій стиль у кожної системи малює віджети по-різному, а світла система лишала б білі поля на темному вікні.
+    app.setStyle("Fusion")
+    app.styleHints().setColorScheme(Qt.ColorScheme.Dark)
     app.setStyleSheet(STYLE_PATH.read_text(encoding="utf-8"))
     translator = QTranslator(app)
     if translator.load("qtbase_uk", QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):

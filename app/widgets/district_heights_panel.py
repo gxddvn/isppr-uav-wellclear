@@ -2,6 +2,7 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QMessageBox,
     QPushButton,
@@ -37,6 +38,8 @@ class DistrictHeightsPanel(QWidget):
         self.table.setColumnCount(2)
         self.table.setHorizontalHeaderLabels([texts.DISTRICT, texts.MIN_ALTITUDE])
         self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        self.table.verticalHeader().hide()  # номери рядків нічого не кажуть, а назвам районів бракує місця
         layout.addWidget(self.table)
         self.problem = ProblemLabel()
         layout.addWidget(self.problem)

@@ -44,9 +44,12 @@ def app_theme():
     from app.main import prepare_app
 
     app = QApplication.instance() or QApplication([])
+    style = app.style().name()
     prepare_app(app)
     yield app
     app.setStyleSheet("")
+    app.setStyle(style)
+    app.styleHints().unsetColorScheme()
     for translator in app.findChildren(QTranslator):
         app.removeTranslator(translator)
         translator.setParent(None)

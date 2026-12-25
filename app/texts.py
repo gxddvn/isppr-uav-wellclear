@@ -47,7 +47,7 @@ PROJECT_LOAD_FAILED = "Не вдалося відкрити проєкт:\n{erro
 PROJECT_SAVE_FAILED = "Не вдалося зберегти проєкт:\n{error}"
 
 # --- вкладки ---
-TAB_DISTRICT_HEIGHTS = "Мін. висоти районів"
+TAB_DISTRICT_HEIGHTS = "Райони"
 TAB_MODELS = "Моделі"
 TAB_PROPERTIES = "Параметри"
 TAB_TEMPLATES = "Шаблони"
@@ -81,9 +81,9 @@ CONTROL_HINT = (
     "Маневрує сама: програма спершу радить, а якщо оператор мовчить {answer:.0f}\u00a0с "
     "(у червоній зоні {in_danger:.0f}\u00a0с), обирає маневр сама."
 )
-START = "▶ Старт"
-PAUSE = "⏸ Пауза"
-STOP = "⏹ Стоп"
+START = "Старт"
+PAUSE = "Пауза"
+STOP = "Стоп"
 EDITING_LOCKED = "Під час польоту сцену не змінити. Спершу натисніть «Стоп»."
 START_PROBLEMS = {  # ключі — core.flight.Reason
     "no_uav": "На сцені немає БПЛА, симуляцію не запущено.",
@@ -120,11 +120,11 @@ CHOSEN_BY_PROGRAM = "{name}: програма сама обрала «{maneuver}
 
 # --- список моделей ---
 MODEL_LIST = "Список моделей:"
-ADD_UAV = "➕ Додати UAV"
-ADD_PLANE = "➕ Додати перешкоду"
-ADD_CYLINDER = "➕ Додати циліндр"
-ADD_SPHERE = "➕ Додати сферу"
-DELETE_MODEL = "🗑 Видалити модель"
+ADD_UAV = "Додати UAV"
+ADD_PLANE = "Додати перешкоду"
+ADD_CYLINDER = "Додати циліндр"
+ADD_SPHERE = "Додати сферу"
+DELETE_MODEL = "Видалити модель"
 ADD_UAV_HINT = "Додати безпілотник (UAV) до сцени."
 DELETE_MODEL_HINT = "Видалити вибрану модель із сцени"
 MODEL_NOT_FOUND = "Модель '{name}' не знайдена у сцені."
@@ -181,7 +181,7 @@ IMPORT_FAILED = "Не вдалося імпортувати файл: {error}"
 TEMPLATES = "Шаблони симуляцій"
 LOAD_TEMPLATE = "Завантажити шаблон"
 SAVE_TEMPLATE = "Зберегти шаблон"
-REFRESH_TEMPLATES = "🔄 Оновити список"
+REFRESH_TEMPLATES = "Оновити список"
 NO_TEMPLATES = "— Немає збережених шаблонів —"
 TEMPLATE_FILTER = "Template Files (*.json)"
 TEMPLATE_SAVED = "Шаблон збережено у:\n{path}"

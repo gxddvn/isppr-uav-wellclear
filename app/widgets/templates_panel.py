@@ -20,7 +20,7 @@ class TemplatesPanel(QWidget):
         self.apply_typed = apply_typed  # щойно введене в поля теж має потрапити в шаблон
         self.scene3d = project.scene3d
 
-        # 📁 Папка для збереження шаблонів за замовчуванням
+        # Папка для збереження шаблонів за замовчуванням
         self.templates_dir = str(TEMPLATES_DIR)
         os.makedirs(self.templates_dir, exist_ok=True)
 
@@ -48,9 +48,6 @@ class TemplatesPanel(QWidget):
         # --- Початкове завантаження ---
         self.refresh_list()
 
-    # ---------------------------------------------------------
-    # 📜 Оновлення списку шаблонів у директорії templates
-    # ---------------------------------------------------------
     def refresh_list(self):
         self.list.clear()
         if not os.path.exists(self.templates_dir):
@@ -66,12 +63,9 @@ class TemplatesPanel(QWidget):
                 self.list.addItem(f)
         logger.debug("Шаблонів у теці: %d", len(files))
 
-    # ---------------------------------------------------------
-    # 💾 Збереження шаблону
-    # ---------------------------------------------------------
     def save_template(self):
         self.apply_typed()
-        # 🔸 Пропонуємо користувачу вибрати шлях, але дефолтно відкриваємо templates/
+        # Пропонуємо користувачу вибрати шлях, але дефолтно відкриваємо templates/
         with self.scene3d.paused():
             path, _ = QFileDialog.getSaveFileName(
                 self, texts.SAVE_TEMPLATE, os.path.join(self.templates_dir, "New_Template.json"), texts.TEMPLATE_FILTER
@@ -86,9 +80,6 @@ class TemplatesPanel(QWidget):
         except OSError as e:
             QMessageBox.critical(self, texts.ERROR, describe(texts.TEMPLATE_SAVE_FAILED, e))
 
-    # ---------------------------------------------------------
-    # 📂 Завантаження шаблону через діалог (вибір вручну)
-    # ---------------------------------------------------------
     def load_template_dialog(self):
         with self.scene3d.paused():
             if not self.may_replace_scene():
@@ -97,9 +88,6 @@ class TemplatesPanel(QWidget):
             if path:
                 self._load_template_from_path(path)
 
-    # ---------------------------------------------------------
-    # 📦 Завантаження шаблону при кліку на елемент списку
-    # ---------------------------------------------------------
     def load_selected_template(self, item):
         filename = item.text()
         path = os.path.join(self.templates_dir, filename)
@@ -110,9 +98,6 @@ class TemplatesPanel(QWidget):
             if self.may_replace_scene():
                 self._load_template_from_path(path)
 
-    # ---------------------------------------------------------
-    # 🧠 Реальне завантаження шаблону з JSON
-    # ---------------------------------------------------------
     def _load_template_from_path(self, path):
         try:
             self.project.open(path)

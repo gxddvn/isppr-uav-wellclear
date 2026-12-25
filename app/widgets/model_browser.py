@@ -37,6 +37,7 @@ class ModelBrowser(QWidget):
         layout.addLayout(row2)
 
         self.btn_delete = QPushButton(texts.DELETE_MODEL)
+        self.btn_delete.setObjectName("delete")  # за цим ім'ям style.qss робить її червоною
         self.btn_delete.setToolTip(texts.DELETE_MODEL_HINT)
         layout.addWidget(self.btn_delete)
 
@@ -81,7 +82,6 @@ class ModelBrowser(QWidget):
             button.setEnabled(self.editable)
         can_delete = self.editable and self.list.currentItem() is not None
         self.btn_delete.setEnabled(can_delete)
-        self.btn_delete.setStyleSheet("color: #ff5555;" if can_delete else "color: gray;")
 
     def select(self, model):
         """Вибирає модель, на яку натиснули на сцені. None — знімає вибір."""
