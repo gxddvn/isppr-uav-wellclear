@@ -12,8 +12,7 @@ STYLE_PATH = ROOT / "app" / "style.qss"
 TEMPLATES_DIR = ROOT / "templates"
 DEMO_PATH = TEMPLATES_DIR / "Demo.json"  # сценарій, з яким відкривається програма
 
-DATASET_DIR = ROOT / "ml" / "datasets" / "synthetic"
-DATASET_PATH = DATASET_DIR / "synthetic_dataset.csv"
-ML_MODELS_DIR = ROOT / "ml" / "models"
-MODEL_WEIGHTS_PATH = ML_MODELS_DIR / "collision_model_weights.pt"
-MODEL_SCALER_PATH = ML_MODELS_DIR / "collision_model_scaler.pkl"
+DATASETS_DIR = ROOT / "ml" / "datasets"
+TRAINING_DATA_PATH = DATASETS_DIR / "training.csv"
+CHECK_DATA_PATH = DATASETS_DIR / "check.csv"  # на ньому перевіряємо, як мережа навчилась
+NETWORK_PATH = ROOT / "ml" / "models" / "collision_model.npz"

@@ -2,10 +2,12 @@
 
 import json
 import logging
+import pickle
 import shutil
 import sys
 from unittest import mock
 
+import numpy as np
 import pytest
 from PyQt6.QtCore import QEventLoop, QTimer
 from PyQt6.QtWidgets import QApplication, QFileDialog
@@ -14,7 +16,10 @@ from app import errors, scene_files, texts
 from app import main as main_module
 from app.project import Project
 from app.widgets.district_heights_panel import DistrictHeightsPanel
-from core.paths import MAPS_DIR, ML_MODELS_DIR, MODEL_SCALER_PATH, MODEL_WEIGHTS_PATH, MODELS_3D_DIR, TEMPLATES_DIR
+from core import config
+from core.features import FEATURES
+from core.paths import MAPS_DIR, MODELS_3D_DIR, NETWORK_PATH, TEMPLATES_DIR
+from ml import ml_system
 from ml.ml_system import LOAD_ERRORS, MLSystem
 from tests.ui import open_scene
 from tests.world import kyiv_map, plane, uav
@@ -95,28 +100,70 @@ def test_broken_model(models, file, content, reason):
 
 
 # --- вікно показує все, що не завантажилось ---
-def test_window_opens_and_lists_everything_broken(maps, models, messages):
+def test_window_opens_and_lists_everything_broken(maps, models, messages, monkeypatch):
     (maps / "kyiv_map.png").write_bytes(b"")
     (maps / "kyiv_map_bounds.json").write_text(NOT_JSON, encoding="utf-8")
     (models / "uav" / "scene.gltf").write_text(NOT_JSON, encoding="utf-8")
-    with mock.patch.object(main_module, "MLSystem", side_effect=EOFError):
+    monkeypatch.setattr(config, "NETWORK_ENABLED", True)
+    with mock.patch.object(ml_system, "MLSystem", side_effect=EOFError):
         window = main_module.MainWindow()
     assert messages == []
     QApplication.processEvents()  # повідомлення відкривається саме, щойно програма почала працювати
     [text] = messages
-    assert window.flight.network is None
+    window.sim_panel.btn_start.click()
+    assert window.scene3d.is_simulating  # без мережі ризик рахує формула
     for part in ("картинку карти", "райони", "модель «uav»", "нейромережу"):
         assert part in text
 
 
-@pytest.mark.parametrize("path", [MODEL_WEIGHTS_PATH, MODEL_SCALER_PATH], ids=["weights", "scaler"])
-@pytest.mark.parametrize("content", [b"", b"hello world"])
-def test_broken_network_files_are_expected_errors(tmp_path, path, content):
-    folder = tmp_path / "models"
-    shutil.copytree(ML_MODELS_DIR, folder)
-    (folder / path.name).write_bytes(content)
+@pytest.mark.parametrize(
+    "content",
+    [b"", b"hello world", NETWORK_PATH.read_bytes()[:3000], pickle.dumps({"net.0.weight": 1})],
+    ids=["empty", "text", "cut", "pickle"],
+)
+def test_broken_network_file_is_an_expected_error(tmp_path, content):
+    (tmp_path / "network.npz").write_bytes(content)
     with pytest.raises(LOAD_ERRORS):
-        MLSystem(model_dir=str(folder))
+        MLSystem(tmp_path / "network.npz")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"features": np.array(["speed", "color"])},
+        {"mean": None},
+        {"net.0.weight": None},
+        {"std": np.ones(3)},  # не на кожну ознаку
+        {"low": np.zeros(1)},
+        {"high": np.array(["багато"] * len(FEATURES))},
+        {"net.0.weight": np.array(["слово"])},
+    ],
+)
+def test_network_file_with_other_contents_is_an_expected_error(tmp_path, change):
+    with np.load(NETWORK_PATH) as file:
+        saved = {**file, **change}
+    np.savez(tmp_path / "network.npz", **{name: value for name, value in saved.items() if value is not None})
+    with pytest.raises(LOAD_ERRORS):
+        MLSystem(tmp_path / "network.npz")
+
+
+def test_other_numpy_file_instead_of_the_network_is_an_expected_error(tmp_path):
+    with open(tmp_path / "network.npz", "wb") as file:
+        np.save(file, np.zeros(3))
+    with pytest.raises(LOAD_ERRORS):
+        MLSystem(tmp_path / "network.npz")
+
+
+def test_code_hidden_in_the_network_file_is_not_run(tmp_path):
+    class Trap:
+        def __reduce__(self):
+            return (tmp_path / "trap").mkdir, ()
+
+    with np.load(NETWORK_PATH) as file:
+        np.savez(tmp_path / "network.npz", **{**file, "mean": np.array([Trap()], dtype=object)})
+    with pytest.raises(LOAD_ERRORS):
+        MLSystem(tmp_path / "network.npz")
+    assert not (tmp_path / "trap").exists()
 
 
 # --- шаблон і висоти ---
@@ -195,19 +242,16 @@ def test_template_without_heights_leaves_them_alone(messages):
 
 # --- старт пояснює, чому не летимо ---
 @pytest.mark.parametrize(
-    "objects, network, reason",
+    "objects, reason",
     [
-        ([uav()], False, "no_network"),
-        ([plane()], True, "no_uav"),
-        ([uav(speed=0)], True, "not_set_up"),
-        ([uav(y=20)], True, "too_low"),
-        ([uav()], True, None),
+        ([plane()], "no_uav"),
+        ([uav(speed=0)], "not_set_up"),
+        ([uav(y=20)], "too_low"),
+        ([uav()], None),
     ],
 )
-def test_start_explains_refusal(messages, objects, network, reason):
+def test_start_explains_refusal(messages, objects, reason):
     scene = open_scene(objects, min_altitude=30)
-    if not network:
-        scene.flight.network = None
     scene.start_simulation()
     assert messages == ([texts.START_PROBLEMS[reason].format(name="UAV #1", altitude=35, margin=5)] if reason else [])
     assert scene.is_simulating is (reason is None)

@@ -119,7 +119,6 @@ def test_head_on_is_riskier_than_the_same_course():
     assert World([uav(), plane(z=60, course=180)]).risk() > World([uav(), plane(z=60, course=0)]).risk()
 
 
-@known_bug("UW-FIX-011")
 def test_network_gets_signed_differences_like_in_its_dataset():
     world = World([uav(y=50, speed=120), plane(y=60, z=60, speed=180)])
     world.risk()

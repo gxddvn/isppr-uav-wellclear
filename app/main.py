@@ -35,9 +35,9 @@ from app.widgets.model_browser import ModelBrowser
 from app.widgets.properties_panel import PropertiesPanel
 from app.widgets.simulation_panel import SimulationPanel
 from app.widgets.templates_panel import TemplatesPanel
+from core import config
 from core.flight import Control, Flight, UavStep
 from core.paths import DEMO_PATH, STYLE_PATH
-from ml.ml_system import LOAD_ERRORS, MLSystem
 
 logger = logging.getLogger("app.main")  # не __name__: під час запуску це «__main__»
 
@@ -137,6 +137,10 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, self.show_load_errors)
 
     def _load_ml_system(self):
+        if not config.NETWORK_ENABLED:
+            return None
+        from ml.ml_system import LOAD_ERRORS, MLSystem  # тут, а не вгорі: PyTorch вантажиться пів секунди
+
         try:
             return MLSystem()
         except LOAD_ERRORS as e:

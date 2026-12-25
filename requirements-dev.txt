@@ -1,6 +1,5 @@
 # Для розробки: програма + перевірки (python check.py).
 -r requirements.txt
 mypy==2.5.0
-pandas-stubs==3.1.2.261202
 pytest==9.2.0
 ruff==0.17.8

@@ -1,6 +1,7 @@
 """Політ: об'єкти на сцені, їхній рух і рішення на кожному кроці. Про вікна й малювання нічого не знає."""
 
 import copy
+import itertools
 import logging
 import math
 from collections.abc import Callable, Iterable, Mapping
@@ -11,7 +12,7 @@ from typing import Any
 import numpy as np
 
 from core import config, motion
-from core.kyiv_map import KyivMap, to_number
+from core.kyiv_map import District, KyivMap, to_number
 from core.maneuvers import Decision, Option, danger_decision, start_maneuver, warning_options
 from core.objects import CLASSES, UAV, Mode, ObjectClasses, SceneObject
 from core.risk_model import Network, Threat, ask_network, find_threats, risk_at, total_risk, with_network
@@ -42,7 +43,6 @@ class Advice:
 class Reason(StrEnum):
     """Чому політ не можна почати."""
 
-    NO_NETWORK = "no_network"
     NO_UAV = "no_uav"
     NOT_SET_UP = "not_set_up"
     TOO_LOW = "too_low"
@@ -85,7 +85,7 @@ def describe_threats(threats: list[Threat]) -> str:
 class Flight:
     def __init__(self, kyiv_map: KyivMap, network: Network | None, classes: ObjectClasses = CLASSES) -> None:
         self.kyiv_map = kyiv_map
-        self.network = network
+        self.network = network  # None — ризик рахує лише формула
         self.classes = classes  # app підставляє класи, які вміють себе малювати
         self.objects: list[SceneObject] = []
         self.speed_factor = 1.0  # у скільки разів швидше програвати політ; на сам політ не впливає
@@ -215,8 +215,6 @@ class Flight:
         """
         if self.in_progress:
             return None
-        if self.network is None:
-            return StartProblem(Reason.NO_NETWORK)
         if self.uav is None:
             return StartProblem(Reason.NO_UAV)
         for obj in self.objects:
@@ -237,8 +235,28 @@ class Flight:
         return self.kyiv_map.min_altitude_at(obj.position[0], obj.position[2]) + config.MIN_ALTITUDE_MARGIN
 
     def _floor_for(self, obj: SceneObject) -> float:
-        """Нижче об'єкт не опуститься. Висоти районів — правило для БПЛА, чужі апарати про них не знають."""
-        return self.min_altitude_for(obj) if isinstance(obj, UAV) else 0.0
+        """
+        Нижче об'єкт не опуститься. Висоти районів — правило для БПЛА, чужі апарати про них не знають.
+        Коли попереду вищий район, ця межа діє заздалегідь: щойно лишається рівно стільки часу, скільки треба на підйом.
+        """
+        if not isinstance(obj, UAV):
+            return 0.0
+        floor = self.min_altitude_for(obj)
+        # підйом починаємо трохи раніше, тож і район шукаємо так, ніби БПЛА летить трохи нижче
+        lower = obj.altitude - config.CLIMB_EARLY_S * config.CLIMB_SPEED - config.MIN_ALTITUDE_MARGIN
+        for district in self.kyiv_map.higher_districts(max(lower, floor - config.MIN_ALTITUDE_MARGIN)):
+            climb_s = (district.min_altitude - lower) / config.CLIMB_SPEED
+            if self._reaches(obj, district, climb_s):
+                floor = max(floor, district.min_altitude + config.MIN_ALTITUDE_MARGIN)
+        return floor
+
+    @staticmethod
+    def _reaches(uav: UAV, district: District, ahead_s: float) -> bool:
+        """Чи дійде БПЛА за стільки секунд до межі району."""
+        turn_s = min(motion.seconds_to_route(uav), ahead_s) if uav.mode == Mode.RETURN else ahead_s
+        x, _, z = motion.path(uav, np.array([0.0, turn_s, ahead_s])).T
+        points = list(zip(x.tolist(), z.tolist(), strict=True))
+        return any(district.border_crossed(a, b) for a, b in itertools.pairwise(points))
 
     def forecast(self, obj: SceneObject, ahead_s: float = config.FORECAST_S) -> np.ndarray:
         """Шлях об'єкта на стільки секунд уперед, якщо ніхто не змінить того, що робить зараз."""
@@ -250,20 +268,18 @@ class Flight:
         return self._forecasts[key]
 
     def threats_to(self, uav: UAV) -> list[Threat]:
-        if self.network is None:
-            raise RuntimeError("ризик не порахувати без нейромережі")
         return find_threats(uav, self.others(uav), self.network, self.forecast)
 
     def risk_of(self, uav: UAV) -> float:
         return total_risk(self.threats_to(uav))
 
     def warning_options(self, uav: UAV) -> list[Option]:
-        return warning_options(uav, self.others(uav), self.forecast, self.min_altitude_for(uav))
+        return warning_options(uav, self.others(uav), self.forecast, self._floor_for(uav))
 
     def decide(self, uav: UAV) -> Decision:
         """Програма обирає маневр і одразу починає його."""
         risk = self.risk_of(uav)
-        decision = danger_decision(uav, self.others(uav), self.forecast, self.min_altitude_for(uav), risk)
+        decision = danger_decision(uav, self.others(uav), self.forecast, self._floor_for(uav), risk)
         self._maneuver(uav, decision.option, risk)
         return decision
 
@@ -407,7 +423,7 @@ class Flight:
     def _is_clear(self, uav: UAV, ahead_s: float, needed: dict[str, float]) -> bool:
         """Чи ні до кого так не підійдемо ближче за needed і чи не буде по дорозі тривоги."""
         distances = self._distances(uav, ahead_s)
-        opinions = self._worst_opinions(uav, distances)
+        opinions = self._worst_opinions(uav)
         for other, distance in distances:
             closest = float(distance.min())
             if closest <= uav.safe_zones["yellow"] or closest < needed.get(other.name, 0.0) - config.SAME_DISTANCE:
@@ -418,11 +434,11 @@ class Flight:
                 return False
         return True
 
-    def _worst_opinions(self, uav: UAV, distances: list[tuple[SceneObject, np.ndarray]]) -> dict[str, float]:
+    def _worst_opinions(self, uav: UAV) -> dict[str, float]:
         """Що мережа думає про кожен апарат. Вона зважає на курс, тож питаємо і про поворот, і про курс маршруту."""
-        assert self.network is not None  # без неї політ не почати
+        if self.network is None:
+            return {}
         straight = copy.copy(uav)
         straight.turn = 0.0
-        others, now = [other for other, _ in distances], [float(distance[0]) for _, distance in distances]
-        turning, on_course = (ask_network(tried, others, now, self.network) for tried in (uav, straight))
-        return {name: max(opinion, on_course[name]) for name, opinion in turning.items()}
+        turning, on_course = (ask_network(tried, self.others(uav), self.network) for tried in (uav, straight))
+        return {name: max(turning.get(name, 0.0), on_course.get(name, 0.0)) for name in turning | on_course}

@@ -10,17 +10,21 @@ from OpenGL.GL import (
     GL_DEPTH_TEST,
     GL_DIFFUSE,
     GL_LIGHT0,
+    GL_LIGHT_MODEL_TWO_SIDE,
     GL_LIGHTING,
     GL_NORMALIZE,
+    GL_ONE,
     GL_ONE_MINUS_SRC_ALPHA,
     GL_POSITION,
     GL_SMOOTH,
     GL_SRC_ALPHA,
-    glBlendFunc,
+    GL_TRUE,
+    glBlendFuncSeparate,
     glClear,
     glClearColor,
     glEnable,
     glLightfv,
+    glLightModeli,
     glShadeModel,
 )
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
@@ -35,7 +39,7 @@ from core.maneuvers import Maneuver, Option
 from core.objects import UAV
 
 from .camera import apply_camera, set_projection
-from .draw_utils import create_display_list, draw_grid
+from .draw_utils import create_display_list
 from .mouse_events import SceneMouseHandler
 from .obstacle import PlaneModel
 from .static_obstacle import CylinderModel, SphereModel
@@ -43,6 +47,8 @@ from .uav import UAVModel
 
 logger = logging.getLogger(__name__)
 
+
+SUN = (0.4, 1.0, -0.7, 0.0)  # звідки світить: згори, з південного заходу; 0 наприкінці — світло звідусіль однакове
 
 MODEL_CLASSES = {cls.kind: cls for cls in (UAVModel, PlaneModel, CylinderModel, SphereModel)}
 
@@ -75,6 +81,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         self.camera_pitch = config.CAMERA_PITCH
 
         self.selected = None
+        self.display_lists: dict[str, int] = {}  # тип об'єкта → його 3D-модель, підготовлена для відеокарти
 
         # --- Симуляція ---
         self.is_simulating = False
@@ -102,15 +109,17 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
 
         glEnable(GL_LIGHTING)
         glEnable(GL_LIGHT0)
-        glLightfv(GL_LIGHT0, GL_POSITION, [1.0, 1.0, 1.0, 0.0])
-        glLightfv(GL_LIGHT0, GL_DIFFUSE, [1.0, 1.0, 1.0, 1.0])
+        glLightfv(GL_LIGHT0, GL_DIFFUSE, [0.7, 0.7, 0.7, 1.0])
         glLightfv(GL_LIGHT0, GL_AMBIENT, [0.2, 0.2, 0.2, 1.0])
+        glLightModeli(GL_LIGHT_MODEL_TWO_SIDE, GL_TRUE)  # деталі моделей пласкі, їх видно з обох боків
 
         glEnable(GL_BLEND)
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+        # Друга пара — для прозорості самої картинки: вона лишається повністю непрозорою.
+        # Інакше вікно ще раз змішує сцену зі своїм тлом, і світлі кольори стають зовсім іншими.
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
 
         self.kyiv_map.load_texture_qt()
-        self.display_lists = {}  # тип об'єкта → його 3D-модель, підготовлена для відеокарти
+        self.display_lists.clear()  # підготовлене для попереднього з'єднання з відеокартою вже не існує
 
     def _display_list(self, kind: str):
         """Модель готуємо, коли її вперше малюємо: лише тоді вікно вже має справу з відеокартою."""
@@ -122,25 +131,26 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
         set_projection(self.width(), self.height(), self.camera_distance)
         apply_camera(self)
+        glLightfv(GL_LIGHT0, GL_POSITION, SUN)  # після камери: сонце стоїть на місці, коли її повертають
 
-        draw_grid(step=500)
-
-        if self.kyiv_map:
-            self.kyiv_map.draw()
-            self.kyiv_map.draw_min_altitude_boxes()
+        self.kyiv_map.draw()
 
         enlarge = max(1.0, self.camera_distance / config.CAMERA_DISTANCE)
         for obj in self.objects:
             obj.display_list = self._display_list(obj.kind)
-            obj.draw(selected=(self.selected == obj), enlarge=enlarge)
+            obj.draw(enlarge)
 
         # --- Траєкторії для UAV та Obstacle ---
         for obj in self.objects:
             obj.draw_trajectory(enlarge)
 
-        # --- Зони навколо БПЛА: напівпрозорі, тому після всього, що видно крізь них ---
+        # --- Райони й зони навколо БПЛА: напівпрозорі, тому після всього, що видно крізь них ---
+        self.kyiv_map.draw_min_altitude_boxes()
         for obj in self.objects:
             obj.draw_surroundings()
+
+        if self.selected:
+            self.selected.draw_outline(enlarge)
 
     def add_model(self, kind: str):
         """Новий об'єкт з'являється там, куди дивиться камера, інакше на карті міста його не знайти."""

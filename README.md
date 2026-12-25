@@ -36,6 +36,23 @@ pip install -r requirements.txt
 # Запуск симуляції або модуля прийняття рішень
 python run_simulation.py
 
+# Neural network / Нейромережа
+
+Нейромережа вчиться оцінювати, чи закінчиться зустріч небезпечним зближенням. За замовчуванням її **вимкнено**, ризик рахує формула: на 10 000 зустрічей, яких мережа не бачила, вона помиляється більше за правило з одного рядка.
+
+| | Квадрат помилки (менше — краще) | ROC AUC (більше — краще) |
+|---|---|---|
+| Правило «зараз ближче 34 м» | 0,0606 | 0,764 |
+| Правило «за прогнозом буде ближче 32 м» | **0,0397** | **0,960** |
+| Нейромережа | 0,0451 | 0,946 |
+
+```bash
+python -m ml.train_model   # навчити
+python -m ml.evaluation    # порівняти з правилами
+```
+
+Увімкнути мережу можна в `core/config.py`, `NETWORK_ENABLED`. Вона може лише підняти ризик, а не знизити.
+
 # License / Ліцензія
 
 Apache License 2.0 – див. LICENSE
@@ -84,6 +101,23 @@ pip install -r requirements.txt
 
 # Run the simulation or decision module
 python run_simulation.py
+
+# Neural network
+
+The network learns to tell whether an encounter ends in a dangerous approach. It is **off by default** and the risk comes from a formula: on 10,000 encounters it has never seen, the network makes larger errors than a one-line rule.
+
+| | Squared error (lower is better) | ROC AUC (higher is better) |
+|---|---|---|
+| Rule "closer than 34 m now" | 0.0606 | 0.764 |
+| Rule "forecast to come closer than 32 m" | **0.0397** | **0.960** |
+| Neural network | 0.0451 | 0.946 |
+
+```bash
+python -m ml.train_model   # train
+python -m ml.evaluation    # compare with the rules
+```
+
+To turn it on, set `NETWORK_ENABLED` in `core/config.py`. The network can only raise the risk, never lower it.
 
 # License
 

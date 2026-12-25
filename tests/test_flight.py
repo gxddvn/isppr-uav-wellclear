@@ -4,6 +4,7 @@ import copy
 
 import pytest
 
+from core.features import FEATURES
 from tests.golden import load_scenarios, objects_of
 from tests.world import MANEUVERS, World, plane, uav
 
@@ -175,7 +176,9 @@ def test_forecast_knows_about_the_turn_back_to_the_route():
 def test_operator_is_not_asked_again_and_again_about_the_same_plane(operator, on_other_courses):
     """Повільних апаратів мережа боїться більше: тривога є, хоч найближче буде 110 м. Її думка залежить і від курсу."""
     world = World([uav(y=100, course=10, speed=30), plane(x=89, y=100, z=67, course=20, speed=25)])
-    world.model.predict_many = lambda rows: [0.62 if row[8] < 30 else on_other_courses for row in rows]
+    world.model.predict_many = lambda rows: [
+        0.62 if row[FEATURES.index("course_diff")] < 30 else on_other_courses for row in rows
+    ]
     world.start()
     questions = 0
     for _ in range(60 * 20):

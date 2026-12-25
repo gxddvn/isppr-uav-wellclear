@@ -1,4 +1,4 @@
-"""Вікно програми складається зі справжніх частин: мережі, моделей, карти й панелей."""
+"""Вікно програми складається зі справжніх частин: моделей, карти й панелей."""
 
 import logging
 import math
@@ -12,6 +12,7 @@ from app import texts
 from app.logs import configure
 from app.main import MainWindow
 from core import config
+from ml.ml_system import MLSystem
 from tests import ui  # noqa: F401  створює QApplication
 
 
@@ -19,7 +20,17 @@ def test_window_opens_without_arguments():
     window = MainWindow()
     assert window.scene3d.load_errors == []
     assert [o.name for o in window.scene3d.objects] == ["UAV #1", "Plane #1"]
-    assert window.ml_system is window.flight.network
+    assert window.flight.network is None  # вимкнено: UW-FIX-034
+
+
+def test_network_can_be_enabled(monkeypatch):
+    monkeypatch.setattr(config, "NETWORK_ENABLED", True)
+    window = MainWindow()
+    assert window.load_errors == []
+    window.sim_panel.btn_start.click()
+    [step] = window.flight.step(lambda *_: None)
+    assert isinstance(window.flight.network, MLSystem)
+    assert not step.threats[0].unknown_to_network
 
 
 def test_first_start_shows_a_flight_and_an_alarm():

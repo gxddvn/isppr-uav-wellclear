@@ -18,6 +18,18 @@ def test_core_does_not_import_app(module):
     subprocess.run([sys.executable, "-c", code], cwd=ROOT, check=True)
 
 
+def test_program_with_the_network_off_does_not_load_pytorch():
+    """Інакше вікно відкривалося б на пів секунди довше."""
+    code = """
+import sys
+from app.main import MainWindow, QApplication
+application = QApplication([])
+window = MainWindow()
+assert "torch" not in sys.modules
+"""
+    subprocess.run([sys.executable, "-c", code], cwd=ROOT, check=True)
+
+
 def test_logic_tests_run_without_ui_libraries():
     """Політ зі сценарію, коли PyQt і OpenGL імпортувати неможливо."""
     code = f"""

@@ -4,18 +4,18 @@ from OpenGL.GL import (
     GL_BLEND,
     GL_COMPILE,
     GL_DEPTH_TEST,
+    GL_FALSE,
     GL_LIGHTING,
     GL_LINE_LOOP,
-    GL_ONE_MINUS_SRC_ALPHA,
     GL_QUADS,
-    GL_SRC_ALPHA,
     GL_TEXTURE_2D,
+    GL_TRUE,
     glBegin,
-    glBlendFunc,
     glCallList,
     glColor3f,
     glColor4f,
     glDeleteLists,
+    glDepthMask,
     glDisable,
     glEnable,
     glEnd,
@@ -101,6 +101,7 @@ class KyivMapLayer(KyivMap):
         glDisable(GL_LIGHTING)
         glEnable(GL_TEXTURE_2D)
         self.texture.bind()
+        glColor3f(1.0, 1.0, 1.0)  # на цей колір множиться картинка: інакше на неї лягав би колір останнього об'єкта
 
         x, z = self.half_size
         glBegin(GL_QUADS)
@@ -155,11 +156,10 @@ class KyivMapLayer(KyivMap):
         # coords — три числа, повертаємо їх як нову вершину
         return (coords[0], coords[1], coords[2])
 
-    def tessellate_polygon(self, poly, y):
+    def tessellate_polygons(self, polygons, y):
         """
-        Виконує тесселяцію одного контуру (poly) на висоті y.
-        poly: list of (x,z)
-        y: height (float)
+        Заливає район на висоті y. Усі контури йдуть разом: точки між парною кількістю контурів GLU лишає
+        порожніми, і дірка в районі виходить діркою.
         """
         tess = gluNewTess()
 
@@ -169,14 +169,13 @@ class KyivMapLayer(KyivMap):
         gluTessCallback(tess, GLU_TESS_COMBINE, self._glu_tess_combine)
 
         gluTessBeginPolygon(tess, None)
-        gluTessBeginContour(tess)
-
-        for x, z in poly:
-            v = (x, y, z)
-            # PyOpenGL поверне цей кортеж у _glu_tess_vertex
-            gluTessVertex(tess, v, v)
-
-        gluTessEndContour(tess)
+        for poly in polygons:
+            gluTessBeginContour(tess)
+            for x, z in poly:
+                v = (x, y, z)
+                # PyOpenGL поверне цей кортеж у _glu_tess_vertex
+                gluTessVertex(tess, v, v)
+            gluTessEndContour(tess)
         gluTessEndPolygon(tess)
 
         gluDeleteTess(tess)
@@ -184,28 +183,17 @@ class KyivMapLayer(KyivMap):
     # ---------------------------
     # ПРИЗМА РАЙОНУ (для списків OpenGL)
     # ---------------------------
-    def _draw_extruded_polygon_immediate(self, poly, height):
-        """
-        Малює екструдований полігон у immediate mode.
-        Використовується при побудові display list.
-        """
-        # Верх
-        self.tessellate_polygon(poly, height)
+    def _draw_district_volume(self, polygons, height):
+        """Верх і стіни району. Низу немає: він лежав би точно на карті й мерехтів."""
+        self.tessellate_polygons(polygons, height)
 
-        # Низ
-        self.tessellate_polygon(poly, 0.0)
-
-        # Стіни
         glBegin(GL_QUADS)
-        n = len(poly)
-        for i in range(n):
-            x1, z1 = poly[i]
-            x2, z2 = poly[(i + 1) % n]
-
-            glVertex3f(x1, 0.0, z1)
-            glVertex3f(x2, 0.0, z2)
-            glVertex3f(x2, height, z2)
-            glVertex3f(x1, height, z1)
+        for poly in polygons:
+            for (x1, z1), (x2, z2) in zip(poly, poly[1:] + poly[:1], strict=True):
+                glVertex3f(x1, 0.0, z1)
+                glVertex3f(x2, 0.0, z2)
+                glVertex3f(x2, height, z2)
+                glVertex3f(x1, height, z1)
         glEnd()
 
     # ---------------------------
@@ -239,9 +227,7 @@ class KyivMapLayer(KyivMap):
             r, g, b = self.district_colors[i % len(self.district_colors)]
             glColor4f(r, g, b, 0.3)
 
-            # Для кожного полігона району малюємо екструзію
-            for poly in dist.polygons:
-                self._draw_extruded_polygon_immediate(poly, h)
+            self._draw_district_volume(dist.polygons, h)
 
             glEndList()
             self.district_dl.append(dl)
@@ -253,19 +239,21 @@ class KyivMapLayer(KyivMap):
     # ---------------------------
     def draw_min_altitude_boxes(self):
         """
-        Основна функція рендеру — використовує display lists.
+        Об'єми мінімальних висот. Малювати їх треба після всього, що має бути видно крізь них,
+        і без запису в глибину: інакше стінка закривала б те, що намальовано потім.
         """
         if self.drawn_altitudes != self.min_altitudes():
             self.build_altitude_display_lists()
 
         glDisable(GL_LIGHTING)
         glEnable(GL_BLEND)
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+        glDepthMask(GL_FALSE)
 
         # Викликаємо списки
         for dl in self.district_dl:
             if dl:
                 glCallList(dl)
 
+        glDepthMask(GL_TRUE)
         glDisable(GL_BLEND)
         glEnable(GL_LIGHTING)

@@ -4,8 +4,6 @@
 
 # Нейромережа. Для відеокарти NVIDIA постав збірку torch тієї ж версії з pytorch.org.
 torch==2.16.0
-scikit-learn==1.10.0
-joblib==1.6.0
 
 # Вікно й 3D
 PyQt6==6.12.2
@@ -15,4 +13,3 @@ trimesh==5.2.6
 
 # Дані
 numpy==2.5.5
-pandas==3.1.2
