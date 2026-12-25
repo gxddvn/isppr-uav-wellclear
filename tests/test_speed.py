@@ -6,7 +6,7 @@ import time
 from PyQt6.QtWidgets import QTextEdit
 
 from app.widgets.console_panel import ConsolePanel
-from core import config, kyiv_map
+from core import config, kyiv_map, motion
 from tests import ui  # noqa: F401  створює QApplication
 from tests.world import World, plane, uav
 
@@ -20,7 +20,7 @@ def crowd(uavs=5, planes=35, towers=10, size=1500):
 
     world = World(
         [uav(**place(), y=rnd.uniform(55, 70), name=f"UAV #{i}") for i in range(uavs)]
-        + [plane(**place(), y=rnd.uniform(45, 75), name=f"Plane #{i}") for i in range(planes)]
+        + [plane(**place(), y=rnd.uniform(45, 75), name=f"Plane #{i}") for i in range(planes)],
     )
     for _ in range(towers):
         world.add("Cylinder", x=rnd.uniform(-size, size), z=rnd.uniform(-size, size))
@@ -38,6 +38,18 @@ def test_fifty_objects_keep_the_pace():
         seconds.append(time.perf_counter() - begin)
     # запас великий, на Mac крок триває 4 мс: тест має помітити сповільнення в рази, а не завантажений комп'ютер
     assert sorted(seconds)[len(seconds) // 2] < config.STEP_S
+
+
+def test_forecast_of_every_object_is_made_once_per_step(monkeypatch):
+    made = []
+    path = motion.path
+    monkeypatch.setattr(motion, "path", lambda obj, seconds, *rest: made.append(obj.name) or path(obj, seconds, *rest))
+    world = crowd()
+    world.start()
+    world.flight.step(lambda _, options: None)
+    moving = [o.name for o in world.objects if o.moves]
+    # прогноз для ризику, один на всіх БПЛА, і ще раз шлях за сам крок
+    assert sorted(made) == sorted([o.name for o in world.objects] + moving)
 
 
 def test_network_is_asked_once_per_uav():
@@ -60,8 +72,12 @@ def test_district_borders_are_checked_once_per_place(monkeypatch):
     )
     world = crowd()
     world.start()
+    for district in world.flight.kyiv_map.districts:
+        district.min_altitude = 100.0  # вище, ніж летять БПЛА: дозволені висоти на шляху доводиться шукати щокроку
+    at_start = len(checked)
     for _ in range(3):
         world.flight.step(lambda _, options: options[0])
+    assert len(checked) > at_start
     assert len(checked) == len(set(checked))
     places = {(x, z) for x, z, _ in checked}
     assert len(checked) < 3 * len(places)  # районів десять, а перебираємо лише ті, до яких близько
