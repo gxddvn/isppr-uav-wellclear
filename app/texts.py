@@ -53,10 +53,12 @@ TAB_PROPERTIES = "Параметри"
 TAB_TEMPLATES = "Шаблони"
 
 # --- рядок стану ---
-STATUS_READY = "Готово"
-STATUS_STARTED = "Симуляцію запущено"
-STATUS_PAUSED = "Симуляцію призупинено"
-STATUS_STOPPED = "Симуляцію зупинено"
+STATES = {  # ключі — app.scene3d.scene3d.State
+    "stopped": "Готово до старту",
+    "running": "Політ триває",
+    "waiting": "Політ триває, потрібне ваше рішення",
+    "paused": "Політ на паузі",
+}
 STATUS_NEW_PROJECT = "Новий проєкт створено"
 STATUS_OPENED = "Відкрито {path}"
 STATUS_SAVED = "Проєкт збережено"
@@ -68,7 +70,7 @@ CONSOLE = "Консоль:"
 
 # --- симуляція ---
 SIMULATION = "Керування симуляцією"
-SIMULATION_SPEED = "Швидкість симуляції"
+SIMULATION_SPEED = "Швидкість симуляції: ×{factor:.1f}"
 CONTROL = "Під час загрози програма"
 CONTROL_MODES = {  # ключі — core.flight.Control
     "advise": "лише радить",

@@ -26,7 +26,7 @@ from app.errors import FILE_ERRORS, describe, install_excepthook
 from app.logs import ConsoleHandler
 from app.logs import configure as configure_logging
 from app.project import Project
-from app.scene3d.scene3d import MODEL_CLASSES, Scene3D
+from app.scene3d.scene3d import MODEL_CLASSES, Scene3D, State
 from app.scene_files import load_scene_files
 from app.widgets.advice_panel import AdvicePanel
 from app.widgets.console_panel import ConsolePanel
@@ -104,7 +104,7 @@ class MainWindow(QMainWindow):
         self.scene3d.scene_replaced.connect(self.forget_project_file)
         self.model_browser.selection_changed.connect(self.properties_panel.set_model)
         self.properties_panel.model_updated.connect(self.on_model_updated)
-        self.scene3d.editing_allowed.connect(self.set_editable)
+        self.scene3d.state_changed.connect(self.show_state)
         self.scene3d.stepped.connect(self.on_step)
         self.advice_panel.chosen.connect(self.scene3d.answer)
 
@@ -116,10 +116,8 @@ class MainWindow(QMainWindow):
 
         self.status_bar = QStatusBar()
         self.setStatusBar(self.status_bar)
-        self.status_bar.showMessage(texts.STATUS_READY)
-        self.sim_panel.start_clicked.connect(lambda: self.status_bar.showMessage(texts.STATUS_STARTED))
-        self.sim_panel.pause_clicked.connect(lambda: self.status_bar.showMessage(texts.STATUS_PAUSED))
-        self.sim_panel.stop_clicked.connect(lambda: self.status_bar.showMessage(texts.STATUS_STOPPED))
+        self.state_label = QLabel(texts.STATES[self.scene3d.state])
+        self.status_bar.addPermanentWidget(self.state_label)  # тимчасові повідомлення його не закривають
 
         # на Mac кнопка не забирає фокус, тож щойно введене в поля ще не застосовано
         self.sim_panel.start_clicked.connect(self.properties_panel.apply_changes)
@@ -158,6 +156,16 @@ class MainWindow(QMainWindow):
 
     def show_load_errors(self):
         QMessageBox.warning(self, texts.LOAD_FAILED_TITLE, "\n\n".join(self.load_errors))
+
+    def show_state(self, state: State):
+        """Стан польоту знає сцена, а кнопки, рядок стану й панелі лише показують його."""
+        self.state_label.setText(texts.STATES[state])
+        self.sim_panel.show_state(state)
+        self.set_editable(state == State.STOPPED)
+
+    def say(self, text: str):
+        """Коротке повідомлення в рядку стану. Згодом зникає: наступна дія могла вже все змінити."""
+        self.status_bar.showMessage(text, round(config.MESSAGE_S * 1000))
 
     def set_editable(self, editable: bool):
         """Правити сцену можна лише до «Старту» й після «Стопу»."""
@@ -235,7 +243,7 @@ class MainWindow(QMainWindow):
             if self.may_replace_scene():
                 self.project.clear()
                 logger.info("Створено новий порожній проєкт")
-                self.status_bar.showMessage(texts.STATUS_NEW_PROJECT)
+                self.say(texts.STATUS_NEW_PROJECT)
 
     def open_project(self):
         with self.scene3d.paused():
@@ -253,7 +261,7 @@ class MainWindow(QMainWindow):
                 return
         self.project_path = path
         logger.info("Відкрито проєкт %s", path)
-        self.status_bar.showMessage(texts.STATUS_OPENED.format(path=path))
+        self.say(texts.STATUS_OPENED.format(path=path))
 
     def save_project(self) -> bool:
         """False — проєкт не збережено: користувач передумав або файл не записався."""
@@ -271,7 +279,7 @@ class MainWindow(QMainWindow):
                 return False
         self.project_path = path
         logger.info("Збережено проєкт %s", path)
-        self.status_bar.showMessage(texts.STATUS_SAVED)
+        self.say(texts.STATUS_SAVED)
         return True
 
     def forget_project_file(self):
@@ -288,7 +296,7 @@ class MainWindow(QMainWindow):
 
     def toggle_console(self, visible: bool):
         self.console.setVisible(visible)
-        self.status_bar.showMessage(texts.STATUS_CONSOLE_SHOWN if visible else texts.STATUS_CONSOLE_HIDDEN)
+        self.say(texts.STATUS_CONSOLE_SHOWN if visible else texts.STATUS_CONSOLE_HIDDEN)
 
     def show_about(self):
         QMessageBox.information(self, texts.MENU_ABOUT, texts.ABOUT)

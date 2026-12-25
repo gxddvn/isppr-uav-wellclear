@@ -1,5 +1,6 @@
 import logging
 from contextlib import contextmanager
+from enum import StrEnum
 
 from OpenGL.GL import (
     GL_AMBIENT,
@@ -54,6 +55,15 @@ SUN = (0.4, 1.0, -0.7, 0.0)  # звідки світить: згори, з пі�
 MODEL_CLASSES = {cls.kind: cls for cls in (UAVModel, PlaneModel, CylinderModel, SphereModel)}
 
 
+class State(StrEnum):
+    """Що зараз із польотом. Лише з цього малюються кнопки, рядок стану й заборона правити сцену."""
+
+    STOPPED = "stopped"
+    RUNNING = "running"
+    WAITING = "waiting"  # летить, і є порада, на яку оператор ще не відповів
+    PAUSED = "paused"
+
+
 class Scene3D(QOpenGLWidget, SceneMouseHandler):
     """
     Малює політ і передає йому дії користувача. Усі розрахунки — в core/flight.py.
@@ -62,7 +72,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
     Новий проєкт і шаблон спершу закінчують політ.
     """
 
-    editing_allowed = pyqtSignal(bool)  # політ закінчився чи почався
+    state_changed = pyqtSignal(State)
     scene_replaced = pyqtSignal()  # на сцені все нове: об'єкти, висоти районів, швидкість програвання, режим
     stepped = pyqtSignal(list)  # зроблено крок; список UavStep
     picked = pyqtSignal(object)  # натиснули на об'єкт, а None — повз усі
@@ -90,6 +100,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         # --- Симуляція ---
         self.is_simulating = False
         self.levels: dict[str, Level] = {}  # ім'я БПЛА → рівень тривоги на останньому кроці
+        self._told_state = State.STOPPED  # про цей стан решта вікна вже знає
         self._answers: dict[str, Maneuver] = {}  # ім'я БПЛА → маневр, який щойно обрав оператор
         self.timer = QTimer(self)
         self.timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -214,13 +225,26 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
             )
             QMessageBox.warning(self, texts.ERROR, text)
             return
-        self.editing_allowed.emit(False)
         self._run()
         logger.info("Симуляцію запущено")
+
+    @property
+    def state(self) -> State:
+        if not self.flight.in_progress:
+            return State.STOPPED
+        if not self.is_simulating:
+            return State.PAUSED
+        return State.WAITING if self.flight.advice else State.RUNNING
+
+    def _tell_state(self):
+        if self.state != self._told_state:
+            self._told_state = self.state
+            self.state_changed.emit(self.state)
 
     def _run(self):
         self.is_simulating = True
         self.timer.start(self._step_interval())
+        self._tell_state()
 
     def _step_interval(self) -> int:
         """Скільки мілісекунд чекати між кроками. Сам крок завжди той самий, тому політ від цього не залежить."""
@@ -236,6 +260,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
             return
         self.is_simulating = False
         self.timer.stop()
+        self._tell_state()
         logger.info("Симуляцію призупинено")
 
     def resume_simulation(self):
@@ -256,7 +281,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         self.levels.clear()
         self.is_simulating = False
         self.timer.stop()
-        self.editing_allowed.emit(True)
+        self._tell_state()
 
     def update_simulation_step(self):
         try:
@@ -281,6 +306,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
                 )
         self.levels = {step.uav.name: step.level for step in steps}
         self.stepped.emit(steps)
+        self._tell_state()
         self.update()
 
     def answer(self, name: str, maneuver: Maneuver):
