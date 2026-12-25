@@ -29,7 +29,8 @@ def clean_clone(tmp_path, monkeypatch):
     seeds = {path: seed for path, (_, seed) in data_generator.DATASETS.items()}
     small = {training: (400, seeds[TRAINING_DATA_PATH]), check: (200, seeds[CHECK_DATA_PATH])}
     monkeypatch.setattr(data_generator, "DATASETS", small)
-    monkeypatch.setattr(train_model, "TRAINING_DATA_PATH", training)
+    for command in (train_model, evaluation):
+        monkeypatch.setattr(command, "TRAINING_DATA_PATH", training)
     monkeypatch.setattr(evaluation, "CHECK_DATA_PATH", check)
     network = tmp_path / "models" / "network.npz"
     monkeypatch.setattr(train_model, "NETWORK_PATH", network)
