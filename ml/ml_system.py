@@ -1,5 +1,6 @@
 import logging
 import zipfile
+import zlib
 from os import PathLike
 
 import numpy as np
@@ -13,7 +14,7 @@ from ml.models import CollisionModel
 logger = logging.getLogger(__name__)
 
 # Так закінчується читання зламаного файлу мережі. OSError — коли файлу немає.
-LOAD_ERRORS = (OSError, ValueError, LookupError, RuntimeError, EOFError, zipfile.BadZipFile)
+LOAD_ERRORS = (OSError, ValueError, LookupError, RuntimeError, EOFError, TypeError, zipfile.BadZipFile, zlib.error)
 
 
 class MLSystem:
@@ -26,7 +27,10 @@ class MLSystem:
             saved = {name: file[name] for name in file.files}
         if saved.pop("features").tolist() != list(FEATURES):
             raise ValueError(f"{path}: мережу вчили на інших ознаках, ніж у core/features.py")
-        self.mean, self.std, self.low, self.high = (saved.pop(name) for name in ("mean", "std", "low", "high"))
+        numbers = [saved.pop(name).astype(float) for name in ("mean", "std", "low", "high")]
+        if any(column.shape != (len(FEATURES),) for column in numbers):  # інакше помилка чекала б першого кроку польоту
+            raise ValueError(f"{path}: на кожну ознаку має бути по одному числу")
+        self.mean, self.std, self.low, self.high = numbers
         self.model = CollisionModel(len(FEATURES))
         self.model.load_state_dict({name: torch.from_numpy(weights) for name, weights in saved.items()})
         self.model.eval()

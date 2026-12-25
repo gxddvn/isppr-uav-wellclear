@@ -17,6 +17,7 @@ from app import main as main_module
 from app.project import Project
 from app.widgets.district_heights_panel import DistrictHeightsPanel
 from core import config
+from core.features import FEATURES
 from core.paths import MAPS_DIR, MODELS_3D_DIR, NETWORK_PATH, TEMPLATES_DIR
 from ml import ml_system
 from ml.ml_system import LOAD_ERRORS, MLSystem
@@ -126,11 +127,29 @@ def test_broken_network_file_is_an_expected_error(tmp_path, content):
         MLSystem(tmp_path / "network.npz")
 
 
-@pytest.mark.parametrize("change", [{"features": np.array(["speed", "color"])}, {"mean": None}, {"net.0.weight": None}])
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"features": np.array(["speed", "color"])},
+        {"mean": None},
+        {"net.0.weight": None},
+        {"std": np.ones(3)},  # не на кожну ознаку
+        {"low": np.zeros(1)},
+        {"high": np.array(["багато"] * len(FEATURES))},
+        {"net.0.weight": np.array(["слово"])},
+    ],
+)
 def test_network_file_with_other_contents_is_an_expected_error(tmp_path, change):
     with np.load(NETWORK_PATH) as file:
         saved = {**file, **change}
     np.savez(tmp_path / "network.npz", **{name: value for name, value in saved.items() if value is not None})
+    with pytest.raises(LOAD_ERRORS):
+        MLSystem(tmp_path / "network.npz")
+
+
+def test_other_numpy_file_instead_of_the_network_is_an_expected_error(tmp_path):
+    with open(tmp_path / "network.npz", "wb") as file:
+        np.save(file, np.zeros(3))
     with pytest.raises(LOAD_ERRORS):
         MLSystem(tmp_path / "network.npz")
 
