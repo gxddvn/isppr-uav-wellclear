@@ -37,6 +37,7 @@ from core import config
 from core.flight import Control, Flight
 from core.maneuvers import Maneuver, Option
 from core.objects import UAV
+from core.risk_model import Level
 
 from .camera import apply_camera, set_projection
 from .draw_utils import create_display_list
@@ -88,6 +89,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
 
         # --- Симуляція ---
         self.is_simulating = False
+        self.levels: dict[str, Level] = {}  # ім'я БПЛА → рівень тривоги на останньому кроці
         self._answers: dict[str, Maneuver] = {}  # ім'я БПЛА → маневр, який щойно обрав оператор
         self.timer = QTimer(self)
         self.timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -157,7 +159,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         # --- Райони й зони навколо БПЛА: напівпрозорі, тому після всього, що видно крізь них ---
         self.kyiv_map.draw_min_altitude_boxes()
         for obj in self.objects:
-            obj.draw_surroundings()
+            obj.draw_surroundings(self.levels.get(obj.name))
 
         if self.selected:
             self.selected.draw_outline(enlarge)
@@ -251,6 +253,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
 
     def _end_simulation(self):
         self._answers.clear()
+        self.levels.clear()
         self.is_simulating = False
         self.timer.stop()
         self.editing_allowed.emit(True)
@@ -276,6 +279,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
                     option.altitude,
                     strategy,
                 )
+        self.levels = {step.uav.name: step.level for step in steps}
         self.stepped.emit(steps)
         self.update()
 

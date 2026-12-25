@@ -7,11 +7,13 @@ from app import texts
 from core import config
 from core.flight import Advice, UavStep
 from core.maneuvers import Maneuver, Option
+from core.risk_model import Level, Threat
 
 
 class AdvicePanel(QWidget):
     """
-    Порада маневру поруч зі сценою. Політ на відповідь не чекає, тому це панель, а не вікно.
+    Рівень тривоги, від кого загроза й порада маневру — поруч зі сценою.
+    Політ на відповідь не чекає, тому це панель, а не вікно.
     Якщо порад кілька, показує одну: спершу з червоної зони, а далі ту, що вже на екрані.
     """
 
@@ -20,6 +22,7 @@ class AdvicePanel(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.advice: Advice | None = None
+        self._waiting: set[str] = set()  # імена БПЛА, про які ще треба відповісти
         self._decisions: dict[str, str] = {}  # ім'я БПЛА → його останнє рішення, найновіше в кінці
         self._answered: set[str] = set()  # для них оператор уже обрав, а крок, який це виконає, ще попереду
         self.lock = QTimer(self, singleShot=True, interval=round(config.ADVICE_LOCK_S * 1000))
@@ -27,10 +30,20 @@ class AdvicePanel(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        self.last_decision, self.title, self.advised, self.countdown, self.also_waiting = labels = [
-            QLabel() for _ in range(5)
-        ]
-        for label in labels:
+        self.level, self.threat, self.also_in_alarm = (QLabel() for _ in range(3))
+        self.level.setProperty("level", str(Level.SAFE))  # без цього Qt не врахує відступи зі style.qss
+        self.last_decision, self.advised, self.countdown, self.also_waiting = (QLabel() for _ in range(4))
+        self._told: tuple | None = None  # про кого зараз написано в threat
+        self._told_steps = 0  # скільки кроків тому
+        for label in (
+            self.level,
+            self.threat,
+            self.also_in_alarm,
+            self.last_decision,
+            self.advised,
+            self.countdown,
+            self.also_waiting,
+        ):
             label.setWordWrap(True)
             layout.addWidget(label)
 
@@ -49,14 +62,54 @@ class AdvicePanel(QWidget):
         self._answered.clear()
         self._show_decisions()
         self.show_advice([])
+        self.show_level([])
+
+    def show_level(self, steps: list[UavStep]):
+        """Рівень тривоги. Коли є порада, то саме для її БПЛА: кнопки під написом керують ним."""
+        for label in (self.level, self.threat, self.also_in_alarm):
+            label.setVisible(bool(steps))
+        if not steps:
+            self._told = None
+            return
+        advised = self.advice.uav.name if self.advice else ""
+        step = max(steps, key=lambda step: (step.uav.name == advised, step.risk))
+        self.level.setText(texts.LEVELS[step.level].format(name=step.uav.name))
+        if self.level.property("level") != step.level:
+            self.level.setProperty("level", str(step.level))
+            self.level.style().polish(self.level)  # інакше колір із style.qss лишиться старим
+
+        # хто чекає на відповідь, названий нижче, у also_waiting
+        others = [
+            other.uav.name
+            for other in steps
+            if other is not step and other.level != Level.SAFE and other.uav.name not in self._waiting
+        ]
+        self.also_in_alarm.setText(texts.ALSO_IN_ALARM.format(names=", ".join(others)))
+        self.also_in_alarm.setVisible(bool(others))
+
+        threat = min(step.threats, key=lambda threat: (-threat.risk, threat.distance), default=None)
+        about = step.uav.name, step.level, threat and threat.other.name
+        self._told_steps += 1
+        # числа міняються щокроку, і прочитати їх можна, лише якщо оновлювати рідше
+        if about != self._told or self._told_steps >= round(config.ADVICE_REFRESH_S / config.STEP_S):
+            self._told, self._told_steps = about, 0
+            self.threat.setText(self._describe(threat) if threat else texts.NOBODY_AROUND)
+
+    @staticmethod
+    def _describe(threat: Threat) -> str:
+        text = texts.THREAT if round(threat.closest_in) else texts.THREAT_STAYS  # «через 0 с» нічого не каже
+        return text.format(
+            who=threat.other.name, distance=threat.distance, seconds=threat.closest_in, closest=threat.closest
+        )
 
     def show_advice(self, waiting: list[Advice]):
         """Поради, на які оператор ще не відповів."""
         before, self.advice = self.advice, self._most_urgent(waiting)
+        self._waiting = {advice.uav.name for advice in waiting}
         advice = self.advice
         if before and advice and before.uav is not advice.uav:
             self.lock.start()
-        for widget in (self.title, self.advised, *self.buttons.values()):
+        for widget in (self.advised, *self.buttons.values()):
             widget.setVisible(advice is not None)
         others = [other.uav.name for other in waiting if other is not advice]
         self.also_waiting.setVisible(bool(others))
@@ -64,8 +117,6 @@ class AdvicePanel(QWidget):
         if advice is None:
             return
 
-        zone = texts.DANGER_ZONE if advice.risk >= config.DANGER_RISK else texts.WARNING_ZONE
-        self.title.setText(zone.format(name=advice.uav.name))
         best = advice.options[0]
         self.advised.setText(texts.ADVICE.format(maneuver=texts.MANEUVERS[best.maneuver], closest=best.closest))
         if advice.act_in_s is not None:

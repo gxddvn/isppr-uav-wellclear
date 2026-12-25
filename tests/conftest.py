@@ -36,6 +36,23 @@ def no_unexpected_questions(monkeypatch):
 
 
 @pytest.fixture
+def app_theme():
+    """Тема й переклад, з якими програма стартує. Решті тестів вони не потрібні й лише сповільнили б їх."""
+    from PyQt6.QtCore import QTranslator
+    from PyQt6.QtWidgets import QApplication
+
+    from app.main import prepare_app
+
+    app = QApplication.instance() or QApplication([])
+    prepare_app(app)
+    yield app
+    app.setStyleSheet("")
+    for translator in app.findChildren(QTranslator):
+        app.removeTranslator(translator)
+        translator.setParent(None)
+
+
+@pytest.fixture
 def messages(monkeypatch):
     """Тексти вікон із повідомленнями замість самих вікон."""
     from PyQt6.QtWidgets import QMessageBox

@@ -5,7 +5,8 @@ import math
 
 import pytest
 from PyQt6 import sip
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtCore import QTranslator
+from PyQt6.QtWidgets import QApplication, QMessageBox
 
 from app import main as main_module
 from app import texts
@@ -13,7 +14,7 @@ from app.logs import configure
 from app.main import MainWindow
 from core import config
 from ml.ml_system import MLSystem
-from tests import ui  # noqa: F401  створює QApplication
+from tests.ui import open_window
 
 
 def test_window_opens_without_arguments():
@@ -47,7 +48,7 @@ def test_first_start_shows_a_flight_and_an_alarm():
         scene.update_simulation_step()
         closest = min(closest, math.dist(uav.position, plane.position))
         for advice in window.flight.advice.values():
-            asked.append(window.advice_panel.title.text())
+            asked.append(window.advice_panel.level.text())
             window.advice_panel.buttons[advice.options[0].maneuver].click()
         if asked and alarm_at is None:
             alarm_at = step / 20
@@ -89,3 +90,34 @@ def test_closed_window_no_longer_receives_logs():
     window = MainWindow()
     sip.delete(window)
     logging.getLogger("app").info("вікна вже немає")
+
+
+def test_ready_made_windows_speak_ukrainian(app_theme):
+    """Кнопки в них малює сам Qt, тому texts.py на них не впливає."""
+    box, buttons = QMessageBox(), QMessageBox.StandardButton
+    box.setStandardButtons(buttons.Save | buttons.Discard | buttons.Cancel)
+    titles = [box.button(kind).text() for kind in (buttons.Save, buttons.Discard, buttons.Cancel)]
+    assert titles[0] == "Зберегти"
+    assert titles[1] in ("Не зберігати", "Відхилити")  # перше — на Mac, друге — на решті систем
+    assert titles[2] == "Скасувати"
+
+
+def test_program_works_without_the_translation(app_theme, monkeypatch, caplog):
+    monkeypatch.setattr(QTranslator, "load", lambda *args: False)
+    main_module.prepare_app(app_theme)
+    assert "Немає українського перекладу Qt" in caplog.text
+
+
+def test_scene_gets_the_most_space():
+    """Монітор із малюнком — головне у вікні: ширшає вікно, а росте лише сцена."""
+    window = open_window()
+    window.show()
+    widths = []
+    for width in (1400, 1900):
+        window.resize(width, 900)
+        QApplication.processEvents()
+        widths.append((window.scene3d.width(), window.advice_panel.width(), window.sim_panel.width()))
+    (scene, *panels), (wide_scene, *wide_panels) = widths
+    assert scene > sum(panels) * 1.5
+    assert wide_scene == scene + 500
+    assert wide_panels == panels

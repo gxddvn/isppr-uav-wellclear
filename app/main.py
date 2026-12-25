@@ -6,7 +6,7 @@ ROOT = os.path.dirname(os.path.dirname(__file__))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import QLibraryInfo, Qt, QTimer, QTranslator
 from PyQt6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -46,7 +46,7 @@ class MainWindow(QMainWindow):
     def __init__(self, ml_system=None):
         super().__init__()
         self.setWindowTitle(texts.APP_TITLE)
-        self.resize(1280, 720)
+        self.resize(*config.WINDOW_SIZE)
 
         self._create_menu()
 
@@ -111,7 +111,8 @@ class MainWindow(QMainWindow):
         self.sim_panel = SimulationPanel()
         splitter.addWidget(self.sim_panel)
 
-        splitter.setSizes([250, 900, 250])
+        splitter.setStretchFactor(0, 1)  # коли вікно ширшає, все додаткове місце дістається сцені
+        splitter.setSizes([config.WINDOW_SIZE[0], 320, 160])
 
         self.status_bar = QStatusBar()
         self.setStatusBar(self.status_bar)
@@ -180,6 +181,7 @@ class MainWindow(QMainWindow):
     def on_step(self, steps: list[UavStep]):
         self.advice_panel.show_decisions(steps)
         self.advice_panel.show_advice(list(self.flight.advice.values()))
+        self.advice_panel.show_level(steps)
 
     def on_model_updated(self, model):
         model.position[1] = model.altitude
@@ -292,12 +294,22 @@ class MainWindow(QMainWindow):
         QMessageBox.information(self, texts.MENU_ABOUT, texts.ABOUT)
 
 
+def prepare_app(app: QApplication):
+    """Спільне для всіх вікон: тема й українські кнопки в готових вікнах Qt, як-от «Зберегти» і «Скасувати»."""
+    app.setStyleSheet(STYLE_PATH.read_text(encoding="utf-8"))
+    translator = QTranslator(app)
+    if translator.load("qtbase_uk", QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
+        app.installTranslator(translator)
+    else:
+        logger.warning("Немає українського перекладу Qt: частина кнопок буде англійською")
+
+
 if __name__ == "__main__":
     configure_logging()
     install_excepthook()
 
     app = QApplication(sys.argv)
-    app.setStyleSheet(STYLE_PATH.read_text(encoding="utf-8"))
+    prepare_app(app)
     window = MainWindow()
     window.show()
     sys.exit(app.exec())

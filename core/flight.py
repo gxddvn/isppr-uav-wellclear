@@ -15,7 +15,17 @@ from core import config, motion
 from core.kyiv_map import District, KyivMap, to_number
 from core.maneuvers import Decision, Lookahead, Option, danger_decision, start_maneuver, warning_options
 from core.objects import CLASSES, UAV, Mode, ObjectClasses, SceneObject
-from core.risk_model import Network, Threat, ask_network, find_threats, risk_at, total_risk, with_network
+from core.risk_model import (
+    Level,
+    Network,
+    Threat,
+    ask_network,
+    find_threats,
+    level_of,
+    risk_at,
+    total_risk,
+    with_network,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +77,10 @@ class UavStep:
     @property
     def risk(self) -> float:
         return total_risk(self.threats)
+
+    @property
+    def level(self) -> Level:
+        return level_of(self.risk)
 
 
 def needs_maneuver(threats: list[Threat]) -> bool:

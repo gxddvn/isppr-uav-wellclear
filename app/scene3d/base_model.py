@@ -33,8 +33,11 @@ class BaseModel3D:
             draw_axis_gizmo()
             glPopMatrix()
 
-    def draw_surroundings(self):
-        """Напівпрозоре навколо моделі, у справжньому розмірі. Сцена малює це після всіх моделей."""
+    def draw_surroundings(self, level=None):
+        """
+        Напівпрозоре навколо моделі, у справжньому розмірі. Сцена малює це після всіх моделей.
+        level — рівень тривоги цього об'єкта; None, коли польоту немає.
+        """
 
     def draw_trajectory(self, enlarge=1.0):
         draw_trajectory(self.position, self.course, (0.2, 1.0, 0.2), length=50.0 * enlarge, width=4.0)

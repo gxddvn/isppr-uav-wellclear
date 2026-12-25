@@ -34,6 +34,17 @@ QLabel {
     color: white;
 }
 
+/* рівень тривоги: AdvicePanel.level */
+QLabel[level] {
+    font-size: 16px;
+    font-weight: bold;
+    padding: 6px;
+    border-radius: 4px;
+}
+QLabel[level="green"] { background-color: #2e7d32; color: white; }
+QLabel[level="yellow"] { background-color: #ffd54f; color: black; }
+QLabel[level="red"] { background-color: #c62828; color: white; }
+
 /* === QMessageBox Global Style === */
 QMessageBox {
     background-color: #1E1E1E;

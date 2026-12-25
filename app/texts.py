@@ -99,8 +99,15 @@ MANEUVERS = {
     "left": "Вліво",
     "right": "Вправо",
 }  # ключі — core.maneuvers.Maneuver
-WARNING_ZONE = "Жовта зона: {name}"
-DANGER_ZONE = "Червона зона: {name}"
+LEVELS = {  # ключі — core.risk_model.Level
+    "green": "Безпечно",
+    "yellow": "Жовта зона: {name}",
+    "red": "Червона зона: {name}",
+}
+NOBODY_AROUND = "Поруч нікого немає."
+THREAT = "{who}: зараз {distance:.0f}\u00a0м, через {seconds:.0f}\u00a0с буде {closest:.0f}\u00a0м."
+THREAT_STAYS = "{who}: зараз {distance:.0f}\u00a0м, ближче не стане."
+ALSO_IN_ALARM = "Ще в тривозі: {names}."
 ADVICE = "Радимо «{maneuver}»: під час маневру найближче буде {closest:.0f}\u00a0м."
 MANEUVER_OPTION = "{name}\n{closest:.0f}\u00a0м, ризик {risk:.0%}"
 MANEUVER_IMPOSSIBLE = "{name}\nнемає куди"
