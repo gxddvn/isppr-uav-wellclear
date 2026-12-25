@@ -34,6 +34,7 @@ class Option:
     turn: float  # поворот від планового курсу, градуси; плюс — ліворуч
     risk: float  # якщо виконати маневр, а інші летітимуть як зараз
     closest: float  # на скільки метрів тоді підійде найближчий об'єкт
+    too_low: bool = False  # маневр веде до вищого району, а набрати висоту до його межі БПЛА не встигне
 
 
 @dataclass
@@ -85,9 +86,17 @@ def start_maneuver(uav: UAV, altitude: float, turn: float) -> None:
 class Lookahead:
     """Інші апарати на кілька секунд уперед, для кожного припущення про їхній рух."""
 
-    def __init__(self, uav: UAV, others: Sequence[SceneObject], forecast: Forecast, floor: float) -> None:
+    def __init__(
+        self,
+        uav: UAV,
+        others: Sequence[SceneObject],
+        forecast: Forecast,
+        floor: float,
+        goes_too_low: Callable[[UAV], bool],
+    ) -> None:
         self.uav = uav
         self.floor = floor  # найменша дозволена висота
+        self.goes_too_low = goes_too_low
         self.altitude = max(uav.altitude, floor)  # від неї рахуємо маневри
         self.others = others
         self.forecast = forecast
@@ -100,11 +109,15 @@ class Lookahead:
             guess(other)
         return other
 
-    def _distances(self, altitude: float, turn: float, guesses: slice = slice(None)) -> list[list[np.ndarray]]:
-        """Відстань до кожного об'єкта під час маневру, за кожним припущенням."""
+    def _tried(self, altitude: float, turn: float) -> UAV:
+        """Копія БПЛА, яка вже почала маневр."""
         uav = copy.copy(self.uav)
         start_maneuver(uav, altitude, turn)
-        uav_path = self.forecast(uav)
+        return uav
+
+    def _distances(self, altitude: float, turn: float, guesses: slice = slice(None)) -> list[list[np.ndarray]]:
+        """Відстань до кожного об'єкта під час маневру, за кожним припущенням."""
+        uav_path = self.forecast(self._tried(altitude, turn))
         return [
             [o.surface_distance(uav_path - path) for o, path in zip(self.others, paths, strict=True)]
             for paths in self.paths[guesses]
@@ -123,7 +136,8 @@ class Lookahead:
     def option(self, maneuver: Maneuver, altitude: float, turn: float) -> Option:
         [distances] = self._distances(altitude, turn, slice(0, 1))
         closest = min(float(distance.min()) for distance in distances)
-        return Option(maneuver, altitude, turn, max(map(self._risk, distances)), closest)
+        too_low = self.goes_too_low(self._tried(altitude, turn))
+        return Option(maneuver, altitude, turn, max(map(self._risk, distances)), closest, too_low)
 
     def altitude_option(self, maneuver: Maneuver, up: int) -> Option | None:
         """
@@ -143,21 +157,28 @@ class Lookahead:
         return best
 
 
-def warning_options(uav: UAV, others: Sequence[SceneObject], forecast: Forecast, floor: float) -> list[Option]:
+def warning_options(ahead: Lookahead) -> list[Option]:
     """Варіанти для оператора, найбезпечніший перший."""
-    options = _options(Lookahead(uav, others, forecast, floor))
-    return sorted(options, key=lambda option: option.risk)
+    return sorted(_options(ahead), key=lambda option: option.risk + _height_penalty(option))
 
 
-def danger_decision(uav: UAV, others: Sequence[SceneObject], forecast: Forecast, floor: float, risk: float) -> Decision:
+def danger_decision(ahead: Lookahead, risk: float) -> Decision:
     """Маневр, який програма виконує сама: найбезпечніший з огляду на все, що можуть зробити інші."""
-    ahead = Lookahead(uav, others, forecast, floor)
     options = _options(ahead)
     risks = np.array([ahead.risks(option.altitude, option.turn) for option in options])
-    index, strategy = choose_safest(risks, risk)
+    penalties = np.array([[_height_penalty(option)] for option in options])
+    index, strategy = choose_safest(risks + penalties, risk)
     scores = {option.maneuver: float(row.max()) for option, row in zip(options, risks, strict=True)}
     logger.debug("Найгірший ризик маневрів: %s", scores)
     return Decision(options[int(index)], strategy, scores)
+
+
+def _height_penalty(option: Option) -> float:
+    """
+    Маневр, який заводить нижче дозволеної висоти, поступається кожному безпечному. Але не кожному взагалі:
+    зіткнення гірше за політ на кілька метрів нижче дозволеного.
+    """
+    return config.TOO_LOW_RISK if option.too_low else 0.0
 
 
 def _options(ahead: Lookahead) -> list[Option]:
