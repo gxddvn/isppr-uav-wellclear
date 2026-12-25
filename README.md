@@ -43,6 +43,8 @@ py -3.12 -m venv .venv
 .venv\Scripts\python -m app.main
 ```
 
+Немає Python 3.12, але є [uv](https://docs.astral.sh/uv/)? Заміни третій рядок на `uv venv --python 3.12 --seed`, він завантажить потрібну версію.
+
 Відкриється сцена, де літак летить назустріч БПЛА. Натисни «Старт» і за кілька секунд обери один із маневрів.
 
 Вікно перевірено на macOS. На Linux і Windows автоматично перевіряються лише тести, без екрана. На Linux можуть знадобитися системні бібліотеки, їх перелічено в [ci.yml](.github/workflows/ci.yml).
@@ -141,6 +143,8 @@ py -3.12 -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 .venv\Scripts\python -m app.main
 ```
+
+No Python 3.12, but you have [uv](https://docs.astral.sh/uv/)? Replace the third line with `uv venv --python 3.12 --seed`, it downloads the right version.
 
 A scene opens where a plane flies towards the UAV. Press «Старт» (Start) and pick one of the maneuvers a few seconds later.
 
