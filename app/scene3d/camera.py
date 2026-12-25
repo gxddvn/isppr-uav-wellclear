@@ -49,6 +49,6 @@ def _glu_look_at(eyeX, eyeY, eyeZ, centerX, centerY, centerZ, upX, upY, upZ):
     s_len = math.sqrt(sum(i * i for i in s))
     s = [i / s_len for i in s]
     u = [s[1] * f[2] - s[2] * f[1], s[2] * f[0] - s[0] * f[2], s[0] * f[1] - s[1] * f[0]]
-    m = [[s[0], u[0], -f[0], 0], [s[1], u[1], -f[1], 0], [s[2], u[2], -f[2], 0], [0, 0, 0, 1]]
-    glMultMatrixf([m[j][i] for i in range(4) for j in range(4)])
+    # OpenGL читає матрицю стовпцями: кожен рядок тут — стовпець. Навпаки камера повернулася б у протилежний бік
+    glMultMatrixf([s[0], u[0], -f[0], 0, s[1], u[1], -f[1], 0, s[2], u[2], -f[2], 0, 0, 0, 0, 1])
     glTranslatef(-eyeX, -eyeY, -eyeZ)
