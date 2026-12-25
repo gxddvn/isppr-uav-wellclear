@@ -323,6 +323,80 @@ def test_uav_climbs_in_time_when_it_returns_to_its_route():
     assert world.uav.altitude == 50
 
 
+def near_pechersk(course, metres, **aircraft):
+    """БПЛА за стільки метрів від межі вищого Печерського району. Летить повз неї, а поворот на course веде туди."""
+    world = World([uav(y=30), plane(y=30)], min_altitude=25)
+    world.set_min_altitude("Печерський район", 45)
+    x, z = world.flight.kyiv_map.to_scene(30.5573, 50.4346)
+    edge = next(n for n in itertools.count(step=0.5) if world.min_altitude_at(*behind(x, z, course, n)) < 45)
+    world.uav.position[0], world.uav.position[2] = behind(x, z, course, edge + metres)
+    return world
+
+
+@pytest.mark.parametrize("speed", [40, 120])
+@pytest.mark.parametrize("course", range(0, 360, 45))
+def test_forecast_knows_about_the_climb_before_a_higher_district(course, speed):
+    """Підйом іще не почався, а прогноз уже показує і його, і спуск після району."""
+    world = near_pechersk(course, 6 * speed / 3.6)  # до межі 6 секунд, а підійматися 1 секунду
+    world.uav.rotation[1], world.uav.speed = course, speed
+    world.others[0].position[0] += 50_000
+    world.start()
+    forecast = world.flight.forecast(world.uav)
+    assert forecast[0][1] == 30
+    assert forecast[:, 1].max() == 50
+    for expected in forecast[1:]:
+        world.step()
+        assert world.uav.position == pytest.approx(expected.tolist())
+
+
+def test_forecast_knows_about_the_descent_after_a_higher_district():
+    world = near_pechersk(180, 0)
+    world.uav.position[2] -= 100  # уже над районом, летить на північ, геть від нього
+    world.uav.rotation[1], world.uav.altitude = 0, 50
+    x, _, z = world.uav.position
+    edge = next(n for n in itertools.count(step=0.5) if world.min_altitude_at(x, z + n) < 45)
+    world.uav.position[2] += edge - 100
+    world.others[0].position[0] += 50_000
+    world.start()
+    world.uav.target_altitude = 30  # так буває після маневру: маршрут нижче, ніж дозволено над районом
+    forecast = world.flight.forecast(world.uav)
+    assert (forecast[0][1], forecast[50][1], forecast[-1][1]) == (50, 50, 30)
+    for expected in forecast[1:]:
+        world.step()
+        assert world.uav.position == pytest.approx(expected.tolist())
+
+
+@pytest.mark.parametrize("toward, away, turn", [("Вправо", "Вліво", 90), ("Вліво", "Вправо", -90)])
+def test_advice_does_not_lead_below_the_minimum_altitude(toward, away, turn):
+    """Поворот до вищого району за кілька метрів від межі: набрати висоту вже не встигнути."""
+    world = near_pechersk(0, 10)
+    world.uav.rotation[1] = turn
+    x, z = behind(*world.uav.position[::2], turn, -300)
+    world.others[0].position[0], world.others[0].position[2] = x, z
+    world.others[0].rotation[1] = turn + 180
+    options = world.warning_options()
+    assert options[toward]["too_low"] and not options[away]["too_low"]
+    assert list(options).index(away) < list(options).index(toward)
+    assert options[away]["risk"] == pytest.approx(options[toward]["risk"], abs=0.05)  # інакше обрали б за ризиком
+    assert copy.deepcopy(world).danger_decision()["choice"] == away
+
+
+def test_collision_is_worse_than_flying_a_little_too_low():
+    """Ліворуч, згори й знизу інші апарати, лишається тільки поворот до вищого району."""
+    world = near_pechersk(0, 10)
+    world.uav.rotation[1] = 90
+    x, z = behind(*world.uav.position[::2], 90, -300)
+    objects = [uav(x=world.uav.position[0], y=30, z=world.uav.position[2], course=90)]
+    for n, y in enumerate((30, 45, 60)):
+        objects.append(plane(x=x, y=y, z=z, course=-90, name=f"Plane #{n + 1}"))
+    x, z = behind(*world.uav.position[::2], 180, -300)
+    objects.append(plane(x=x, y=30, z=z, course=0, name="Plane #4"))
+    world.load(objects)
+    options = world.warning_options()
+    assert options["Вправо"]["too_low"]
+    assert next(iter(options)) == "Вправо"
+
+
 def test_other_aircraft_ignore_the_district_heights():
     world = World([uav(), plane(y=10, z=2000)], min_altitude=30)
     world.start()

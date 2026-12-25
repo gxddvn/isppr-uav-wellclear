@@ -1,18 +1,62 @@
-QMainWindow {
+/*
+  Єдина тема програми. Кольори віджетів — лише тут, у коді їх немає.
+
+  #2b2b2b вікно · #333 вкладка · #1e1e1e поля, списки, консоль · #444 кнопки й межі · #3d6a99 вибране
+  #eee текст · #888 вимкнене · #ff8a80 помилка або небезпечна дія
+
+  Усе, чого тут не названо, малює стиль Fusion у темних кольорах: див. prepare_app в app/main.py.
+*/
+
+QWidget {
     background-color: #2b2b2b;
-    color: #ddd;
+    color: #eee;
 }
 
+QWidget:disabled {
+    color: #888;
+}
+
+/* напис бере фон від того, на чому лежить */
+QLabel {
+    background-color: transparent;
+}
+
+QToolTip {
+    background-color: #1e1e1e;
+    color: #eee;
+    border: 1px solid #444;
+}
+
+/* === вкладки === */
 QTabWidget::pane {
     border: 1px solid #444;
-    background: #333;
 }
 
+QTabWidget > QStackedWidget > QWidget, QTabWidget > QStackedWidget {
+    background-color: #333;
+}
+
+QTabBar::tab {
+    background-color: #2b2b2b;
+    border: 1px solid #444;
+    border-bottom: none;
+    padding: 6px 10px;
+}
+
+QTabBar::tab:selected {
+    background-color: #3d6a99;
+}
+
+QTabBar::tab:hover:!selected {
+    background-color: #444;
+}
+
+/* === кнопки === */
 QPushButton {
     background-color: #444;
-    color: white;
+    border: none;
     border-radius: 4px;
-    padding: 6px;
+    padding: 6px 10px;
 }
 
 QPushButton:hover {
@@ -21,27 +65,69 @@ QPushButton:hover {
 
 QPushButton:disabled {
     background-color: #3a3a3a;
-    color: gray;
 }
 
-QTextEdit {
+QPushButton:focus, QPushButton:default {
+    border: 1px solid #3d6a99;
+}
+
+QPushButton#delete:enabled {
+    color: #ff8a80;
+}
+
+/* === поля, списки, таблиці === */
+QTextEdit, QListWidget, QTableWidget, QComboBox, QAbstractSpinBox {
     background-color: #1e1e1e;
-    color: #eee;
+    selection-background-color: #3d6a99;
+    selection-color: white;
+}
+
+QTextEdit, QListWidget, QTableWidget {
+    border: 1px solid #444;
+    gridline-color: #444;
+}
+
+QHeaderView::section, QTableCornerButton::section {
+    background-color: #333;
+    border: none;
+    border-bottom: 1px solid #444;
+    padding: 4px;
+}
+
+/* недопустиме число в полі й пояснення під ним */
+QAbstractSpinBox[wrong="true"], QLabel#problem {
+    color: #ff8a80;
+}
+
+/* === меню, рядок стану, межі між панелями === */
+QMenuBar::item:selected, QMenu::item:selected {
+    background-color: #3d6a99;
+}
+
+QMenu {
     border: 1px solid #444;
 }
 
-QLabel {
-    color: white;
+QStatusBar {
+    border-top: 1px solid #444;
 }
 
-/* === QMessageBox Global Style === */
-QMessageBox {
-    background-color: #1E1E1E;
-    border: 1px solid #3C3C3C;
-    color: #FFFFFF;
+QStatusBar::item {
+    border: none;
 }
 
-QMessageBox QLabel {
-    color: #FFFFFF;
-    font-size: 14px;
+QSplitter::handle {
+    background-color: #444;
 }
+
+/* === рівень тривоги: AdvicePanel.level === */
+QLabel[level] {
+    font-size: 16px;
+    font-weight: bold;
+    padding: 6px;
+    border-radius: 4px;
+}
+
+QLabel[level="green"] { background-color: #2e7d32; color: white; }
+QLabel[level="yellow"] { background-color: #ffd54f; color: black; }
+QLabel[level="red"] { background-color: #c62828; color: white; }

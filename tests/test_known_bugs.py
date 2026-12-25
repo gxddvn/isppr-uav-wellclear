@@ -209,8 +209,13 @@ def test_uav_returns_to_its_course_after_the_maneuver():
 
 
 def test_playback_speed_does_not_change_the_flight():
-    closest = [World(scenario_1(), sim_speed=speed).fly(operator="Спуск")["closest"] for speed in (0.2, 1.0, 2.0)]
-    assert max(closest) - min(closest) < 0.5
+    slow, usual, fast = (World(scenario_1(), sim_speed=speed) for speed in (0.2, 1.0, 2.0))
+    for world in (slow, usual, fast):
+        world.start()
+    for _ in range(200):  # десять секунд: тривога, маневр і повернення
+        decisions = [world.step("Спуск") for world in (slow, usual, fast)]
+        assert decisions[0] == decisions[1] == decisions[2]
+        assert slow.save_now() == usual.save_now() == fast.save_now()
 
 
 def test_saved_scene_opens_with_its_tower_and_sphere():
@@ -218,7 +223,8 @@ def test_saved_scene_opens_with_its_tower_and_sphere():
     world.add("Cylinder", z=100)
     world.add("Sphere", x=50)
     saved = world.save()
-    assert [o["type"] for o in World(saved).save()] == [o["type"] for o in saved]
+    assert [o["type"] for o in saved] == ["UAV", "CylinderModel", "SphereModel"]
+    assert World(saved).save() == saved
 
 
 def test_broken_file_leaves_the_scene_alone():

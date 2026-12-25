@@ -1,5 +1,6 @@
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Protocol
 
 import numpy as np
@@ -13,6 +14,20 @@ class Network(Protocol):
     def predict_many(self, rows: list[list[float]]) -> Sequence[float | None]:
         """Ризик для кожного рядка ознак (core.features). None — такого мережа не вчила."""
         ...
+
+
+class Level(StrEnum):
+    """Рівень тривоги. Названий так само, як зона в config.ZONE_RADIUS, на межі якої він починається."""
+
+    SAFE = "green"
+    WARNING = "yellow"
+    DANGER = "red"
+
+
+def level_of(risk: float) -> Level:
+    if risk >= config.DANGER_RISK:
+        return Level.DANGER
+    return Level.WARNING if risk >= config.WARNING_RISK else Level.SAFE
 
 
 Forecast = Callable[[SceneObject], np.ndarray]  # шлях об'єкта вперед: рядок (x, висота, z) на кожну мить

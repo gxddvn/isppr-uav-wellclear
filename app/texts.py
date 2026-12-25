@@ -47,16 +47,18 @@ PROJECT_LOAD_FAILED = "Не вдалося відкрити проєкт:\n{erro
 PROJECT_SAVE_FAILED = "Не вдалося зберегти проєкт:\n{error}"
 
 # --- вкладки ---
-TAB_DISTRICT_HEIGHTS = "Мін. висоти районів"
+TAB_DISTRICT_HEIGHTS = "Райони"
 TAB_MODELS = "Моделі"
 TAB_PROPERTIES = "Параметри"
 TAB_TEMPLATES = "Шаблони"
 
 # --- рядок стану ---
-STATUS_READY = "Готово"
-STATUS_STARTED = "Симуляцію запущено"
-STATUS_PAUSED = "Симуляцію призупинено"
-STATUS_STOPPED = "Симуляцію зупинено"
+STATES = {  # ключі — app.scene3d.scene3d.State
+    "stopped": "Готово до старту",
+    "running": "Політ триває",
+    "waiting": "Політ триває, потрібне ваше рішення",
+    "paused": "Політ на паузі",
+}
 STATUS_NEW_PROJECT = "Новий проєкт створено"
 STATUS_OPENED = "Відкрито {path}"
 STATUS_SAVED = "Проєкт збережено"
@@ -68,7 +70,7 @@ CONSOLE = "Консоль:"
 
 # --- симуляція ---
 SIMULATION = "Керування симуляцією"
-SIMULATION_SPEED = "Швидкість симуляції"
+SIMULATION_SPEED = "Швидкість симуляції: ×{factor:.1f}"
 CONTROL = "Під час загрози програма"
 CONTROL_MODES = {  # ключі — core.flight.Control
     "advise": "лише радить",
@@ -79,9 +81,9 @@ CONTROL_HINT = (
     "Маневрує сама: програма спершу радить, а якщо оператор мовчить {answer:.0f}\u00a0с "
     "(у червоній зоні {in_danger:.0f}\u00a0с), обирає маневр сама."
 )
-START = "▶ Старт"
-PAUSE = "⏸ Пауза"
-STOP = "⏹ Стоп"
+START = "Старт"
+PAUSE = "Пауза"
+STOP = "Стоп"
 EDITING_LOCKED = "Під час польоту сцену не змінити. Спершу натисніть «Стоп»."
 START_PROBLEMS = {  # ключі — core.flight.Reason
     "no_uav": "На сцені немає БПЛА, симуляцію не запущено.",
@@ -99,8 +101,15 @@ MANEUVERS = {
     "left": "Вліво",
     "right": "Вправо",
 }  # ключі — core.maneuvers.Maneuver
-WARNING_ZONE = "Жовта зона: {name}"
-DANGER_ZONE = "Червона зона: {name}"
+LEVELS = {  # ключі — core.risk_model.Level
+    "green": "Тривоги немає",
+    "yellow": "Жовта зона: {name}",
+    "red": "Червона зона: {name}",
+}
+NOBODY_AROUND = "Поруч нікого немає."
+THREAT = "{who}: зараз {distance:.0f}\u00a0м, через {seconds:.0f}\u00a0с буде {closest:.0f}\u00a0м."
+THREAT_STAYS = "{who}: зараз {distance:.0f}\u00a0м, ближче не стане."
+ALSO_IN_ALARM = "Ще в тривозі: {names}."
 ADVICE = "Радимо «{maneuver}»: під час маневру найближче буде {closest:.0f}\u00a0м."
 MANEUVER_OPTION = "{name}\n{closest:.0f}\u00a0м, ризик {risk:.0%}"
 MANEUVER_IMPOSSIBLE = "{name}\nнемає куди"
@@ -111,11 +120,11 @@ CHOSEN_BY_PROGRAM = "{name}: програма сама обрала «{maneuver}
 
 # --- список моделей ---
 MODEL_LIST = "Список моделей:"
-ADD_UAV = "➕ Додати UAV"
-ADD_PLANE = "➕ Додати перешкоду"
-ADD_CYLINDER = "➕ Додати циліндр"
-ADD_SPHERE = "➕ Додати сферу"
-DELETE_MODEL = "🗑 Видалити модель"
+ADD_UAV = "Додати UAV"
+ADD_PLANE = "Додати перешкоду"
+ADD_CYLINDER = "Додати циліндр"
+ADD_SPHERE = "Додати сферу"
+DELETE_MODEL = "Видалити модель"
 ADD_UAV_HINT = "Додати безпілотник (UAV) до сцени."
 DELETE_MODEL_HINT = "Видалити вибрану модель із сцени"
 MODEL_NOT_FOUND = "Модель '{name}' не знайдена у сцені."
@@ -142,13 +151,17 @@ UNEXPECTED_ERROR = "Сталася непередбачена помилка.\n\
 # --- параметри ---
 SELECTED_MODEL = "Обрана модель: {name}"
 NOTHING_SELECTED = "—"
-SPEED = "Швидкість:"
-ALTITUDE = "Висота:"
+SPEED = "Швидкість, км/год:"
+ALTITUDE = "Висота, м:"
 APPLY = "Застосувати"
+KMH, METRES = "км/год", "м"
+NUMBER_ALLOWED = "Потрібне число від 0 до {highest} {unit}."
+NUMBER_KEPT = "Лишилося {number}."
 
 # --- мінімальні висоти районів ---
 DISTRICT = "Район"
-MIN_ALTITUDE = "Мінімальна висота (м)"
+MIN_ALTITUDE = "Мінімальна висота, м"
+DISTRICT_PROBLEM = "{district}: {problem}"
 MIN_ALTITUDES_HINT = (
     "Висоти умовні, це не справжні обмеження польотів. "
     "До кожної програма додає запас {margin:.0f}\u00a0м і нижче БПЛА не опускає."
@@ -168,7 +181,7 @@ IMPORT_FAILED = "Не вдалося імпортувати файл: {error}"
 TEMPLATES = "Шаблони симуляцій"
 LOAD_TEMPLATE = "Завантажити шаблон"
 SAVE_TEMPLATE = "Зберегти шаблон"
-REFRESH_TEMPLATES = "🔄 Оновити список"
+REFRESH_TEMPLATES = "Оновити список"
 NO_TEMPLATES = "— Немає збережених шаблонів —"
 TEMPLATE_FILTER = "Template Files (*.json)"
 TEMPLATE_SAVED = "Шаблон збережено у:\n{path}"

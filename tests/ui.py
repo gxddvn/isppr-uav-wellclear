@@ -4,9 +4,14 @@ import copy
 import itertools
 import sys
 
+import numpy as np
+from PyQt6.QtCore import QEvent, QPoint, QPointF, Qt
+from PyQt6.QtGui import QKeyEvent, QMouseEvent, QWheelEvent
+from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
 
 from app.main import MainWindow
+from app.scene3d.camera import metres_per_pixel, view_of
 from app.scene3d.kyiv_map import KyivMapLayer
 from app.scene3d.scene3d import MODEL_CLASSES, Scene3D
 from app.scene_files import SceneFiles
@@ -56,6 +61,65 @@ def contents(window):
     ]
     flight = window.flight
     return copy.deepcopy((objects, flight.kyiv_map.min_altitudes(), flight.speed_factor, flight.control))
+
+
+def type_in(field, text):
+    """Набирає число з клавіатури замість того, що в полі. З поля не виходить і Enter не натискає."""
+    field.selectAll()
+    QTest.keyClick(field, Qt.Key.Key_Delete)
+    for letter in text:  # QTest.keyClicks знає лише латиницю
+        QApplication.sendEvent(field, QKeyEvent(QEvent.Type.KeyPress, 0, Qt.KeyboardModifier.NoModifier, letter))
+
+
+LEFT, RIGHT = Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton
+SHIFT = Qt.KeyboardModifier.ShiftModifier
+
+
+def on_screen(scene, point):
+    """У якій точці екрана видно цю точку сцени (x, висота, z)."""
+    view = view_of(scene)
+    offset = np.array(point) - view.eye
+    pixel = metres_per_pixel(scene, float(offset @ view.forward))
+    return scene.width() / 2 + offset @ view.right / pixel, scene.height() / 2 - offset @ view.up / pixel
+
+
+def press(scene, x, y, button=LEFT, modifiers=Qt.KeyboardModifier.NoModifier, held=None):
+    _send(scene, QEvent.Type.MouseButtonPress, x, y, button, held or button, modifiers)
+
+
+def move(scene, x, y, held=LEFT, modifiers=Qt.KeyboardModifier.NoModifier):
+    _send(scene, QEvent.Type.MouseMove, x, y, Qt.MouseButton.NoButton, held, modifiers)
+
+
+def release(scene, x, y, button=LEFT):
+    _send(scene, QEvent.Type.MouseButtonRelease, x, y, button, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+
+
+def _send(scene, kind, x, y, button, held, modifiers):
+    pos = QPointF(x, y)
+    QApplication.sendEvent(scene, QMouseEvent(kind, pos, pos, button, held, modifiers))
+
+
+def click(scene, x, y):
+    press(scene, x, y)
+    release(scene, x, y)
+
+
+def drag(scene, start, by, button=LEFT, modifiers=Qt.KeyboardModifier.NoModifier):
+    """Тягне від точки start на by точок екрана, трьома рухами."""
+    (x, y), (dx, dy) = start, by
+    press(scene, x, y, button, modifiers)
+    for part in (1 / 3, 2 / 3, 1):
+        move(scene, x + dx * part, y + dy * part, button, modifiers)
+    release(scene, x + dx, y + dy, button)
+
+
+def scroll(scene, dy, dx=0):
+    """Коліщатко шле 120 за один крок, тачпад — багато менших чисел."""
+    nothing, pos = QPoint(0, 0), QPointF(0, 0)
+    buttons, keys = Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier
+    phase = Qt.ScrollPhase.NoScrollPhase
+    QApplication.sendEvent(scene, QWheelEvent(pos, pos, nothing, QPoint(dx, dy), buttons, keys, phase, False))
 
 
 class RecordedGL:

@@ -65,6 +65,15 @@ def test_model_keeps_the_normals_and_colors_of_its_file(folder):
     assert 0 <= model.colors.min() < 0.1 < 0.7 < model.colors.max() <= 1  # є і темні деталі, і світлі
 
 
+@pytest.mark.parametrize("kind", MODEL_FOLDERS)
+def test_model_flies_nose_first(kind):
+    """Хвіст — найвище місце обох моделей. На сцені він має бути позаду, коли апарат летить на північ (вісь z)."""
+    vertices = load_gltf_model(str(MODELS_3D_DIR / MODEL_FOLDERS[kind] / "scene.gltf")).vertices
+    x, _, z = vertices[vertices[:, 1] > 0.9 * vertices[:, 1].max()].mean(axis=0)  # кілів два, беремо середину
+    yaw = math.radians(MODEL_CLASSES[kind].model_yaw)
+    assert z * math.cos(yaw) - x * math.sin(yaw) < -5
+
+
 def test_plane_takes_its_colors_from_the_texture():
     model = load_gltf_model(str(MODELS_3D_DIR / "plane" / "scene.gltf"))
     assert len(np.unique(model.colors, axis=0)) > 100

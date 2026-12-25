@@ -3,12 +3,11 @@
 import copy
 
 import pytest
-from PyQt6.QtCore import QEvent, QPointF, Qt
-from PyQt6.QtGui import QMouseEvent
-from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QFileDialog, QMessageBox
 
 from core.scenario import read_scenario
-from tests.ui import open_window
+from tests.ui import SHIFT, drag, open_window, type_in
 from tests.world import plane, uav
 
 FAR = [uav(), plane(x=500, z=3000)]  # ніхто нікому не заважає
@@ -21,21 +20,17 @@ def window(monkeypatch):
     return open_window(FAR)
 
 
-def drag(scene, dx=100, dy=0, modifiers=Qt.KeyboardModifier.NoModifier):
-    left, none = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
-    for kind, button, held, x, y in (
-        (QEvent.Type.MouseButtonPress, left, left, 0, 0),
-        (QEvent.Type.MouseMove, none, left, dx, dy),
-        (QEvent.Type.MouseButtonRelease, left, none, dx, dy),
-    ):
-        QApplication.sendEvent(scene, QMouseEvent(kind, QPointF(x, y), QPointF(x, y), button, held, modifiers))
+def drag_uav(window, modifiers=Qt.KeyboardModifier.NoModifier):
+    """Камера дивиться на перший БПЛА, тож він посередині сцени."""
+    scene = window.scene3d
+    drag(scene, (scene.width() / 2, scene.height() / 2), (100, 0), modifiers=modifiers)
 
 
 def type_speed_and_altitude(window):
-    window.properties_panel.edit_speed.setText("77")
-    window.properties_panel.edit_altitude.setText("99")
+    type_in(window.properties_panel.edit_speed, "77")
+    type_in(window.properties_panel.edit_altitude, "99")
     window.properties_panel.btn_apply.click()
-    window.properties_panel.edit_altitude.editingFinished.emit()
+    window.properties_panel.apply_changes()
 
 
 EDITS = {
@@ -45,8 +40,8 @@ EDITS = {
     "додати сферу": lambda w: w.model_browser.btn_add_sphere.click(),
     "видалити": lambda w: w.model_browser.btn_delete.click(),
     "швидкість і висота": type_speed_and_altitude,
-    "перетягнути": lambda w: drag(w.scene3d),
-    "повернути": lambda w: drag(w.scene3d, modifiers=Qt.KeyboardModifier.ShiftModifier),
+    "перетягнути": drag_uav,
+    "повернути": lambda w: drag_uav(w, SHIFT),
 }
 
 
@@ -92,7 +87,7 @@ def test_models_can_be_looked_at_during_the_flight(window):
     window.sim_panel.btn_start.click()
     window.model_browser.list.setCurrentRow(1)
     assert window.scene3d.selected.name == "Plane #1"
-    assert window.properties_panel.edit_speed.text() == "180.0"
+    assert window.properties_panel.edit_speed.text() == "180"
     assert not window.model_browser.btn_delete.isEnabled()
 
 
@@ -102,23 +97,23 @@ def test_altitude_from_the_flight_is_not_taken_for_a_typed_one(window):
     window.sim_panel.btn_start.click()
     window.flight.uav.altitude = 63.0
     window.properties_panel._poll_model()
-    assert window.properties_panel.edit_altitude.text() == "63.0"
+    assert window.properties_panel.edit_altitude.text() == "63"
     window.sim_panel.btn_stop.click()
-    assert window.properties_panel.edit_altitude.text() == "50.0"
+    assert window.properties_panel.edit_altitude.text() == "50"
     assert window.close()  # без питання про незбережені зміни
     assert scene_state(window) == before
 
 
 def test_dragging_keeps_the_altitude(window):
     model = window.scene3d.selected
-    drag(window.scene3d)
+    drag_uav(window)
     assert model.position[1] == model.altitude == 50
     assert model.position[0] != 0
 
 
 def test_stop_returns_to_the_place_where_the_model_was_dragged(window):
     model = window.scene3d.selected
-    drag(window.scene3d)
+    drag_uav(window)
     place = list(model.position)
     window.sim_panel.btn_start.click()
     window.scene3d.update_simulation_step()
@@ -127,7 +122,7 @@ def test_stop_returns_to_the_place_where_the_model_was_dragged(window):
 
 
 def test_typed_speed_is_used_even_without_apply(window):
-    window.properties_panel.edit_speed.setText("77")
+    type_in(window.properties_panel.edit_speed, "77")
     window.sim_panel.btn_start.click()
     assert window.flight.uav.speed == 77
 
@@ -136,7 +131,7 @@ def test_typed_speed_is_used_even_without_apply(window):
 def test_not_a_number_is_not_accepted(window, typed):
     """Нескінченність записалась би у файл проєкту, а відкрити його вже не вдалося б."""
     before = scene_state(window)
-    window.properties_panel.edit_altitude.setText(typed)
+    type_in(window.properties_panel.edit_altitude, typed)
     window.properties_panel.btn_apply.click()
     assert scene_state(window) == before
 

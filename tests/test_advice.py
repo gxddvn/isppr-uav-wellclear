@@ -3,18 +3,24 @@
 import json
 import re
 
+import numpy as np
 import pytest
+from PyQt6.QtWidgets import QApplication
 
+import app.scene3d.uav as uav_module
 from app import texts
 from core import config
 from core.flight import Control
 from core.maneuvers import Maneuver
+from core.objects import Mode
+from core.risk_model import Level, level_of, risk_at
 from tests.golden import load_scenarios, objects_of
 from tests.ui import open_window
-from tests.world import MANEUVERS, World, plane, uav
+from tests.world import MANEUVERS, World, plane, template, uav
 
 YELLOW = [uav(), plane(z=450)]  # летять назустріч, тривога одразу: до зіткнення 5 секунд
 RED = [uav(), plane(z=150)]  # менше двох
+LEVEL_COLORS = {Level.SAFE: "#2e7d32", Level.WARNING: "#ffd54f", Level.DANGER: "#c62828"}  # зі style.qss
 ASIDE = [uav(), plane(x=70, z=800)]  # розминуться за 70 м: зона весь час жовта
 
 
@@ -72,6 +78,23 @@ def test_program_waits_for_the_operator_and_then_maneuvers(objects, wait):
     assert countdown[0] == pytest.approx(wait)
     assert countdown == sorted(countdown, reverse=True)
     assert decisions[0].startswith("програма")
+
+
+@pytest.mark.parametrize("thinks", [0, 9, 18])
+def test_chosen_maneuver_names_the_distance_that_will_really_be(thinks):
+    """Числа поради оновлюються двічі на секунду. Доки оператор думав, вони застаріли б на 20 метрів."""
+    world = World(template("Uav_Scenario_1.json"), ml_risk=None)
+    world.start()
+    silence = iter([None] * thinks)
+    chosen = None
+    while not chosen:
+        [step] = world.flight.step(lambda _, options: next(silence, options[0]))
+        chosen = step.by_operator
+    closest = [world.distance()]
+    while world.uav.mode == Mode.MANEUVER:
+        world.step(operator=None)
+        closest.append(world.distance())
+    assert chosen.closest == pytest.approx(min(closest), abs=0.5)
 
 
 def test_program_does_not_interfere_when_the_operator_answers():
@@ -134,18 +157,27 @@ def choose_control(window, control):
     window.sim_panel.control.setCurrentText(texts.CONTROL_MODES[control])
 
 
-def shown(window):
-    """Тексти, які зараз видно на панелі поради."""
-    panel = window.advice_panel
-    labels = (panel.last_decision, panel.title, panel.advised, panel.countdown, panel.also_waiting)
+def visible(*labels):
     return [label.text() for label in labels if not label.isHidden()]
+
+
+def shown(window):
+    """Порада й рішення, які зараз видно на панелі."""
+    panel = window.advice_panel
+    return visible(panel.last_decision, panel.advised, panel.countdown, panel.also_waiting)
+
+
+def alarm(window):
+    """Рівень тривоги на панелі, від кого загроза і хто ще в тривозі."""
+    panel = window.advice_panel
+    return visible(panel.level, panel.threat, panel.also_in_alarm)
 
 
 def test_advice_is_shown_and_the_flight_goes_on(window):
     assert shown(window) == []
     fly_window(window, 0.05)
-    title, advised = shown(window)
-    assert title == "Жовта зона: UAV #1"
+    [advised] = shown(window)
+    assert alarm(window)[0] == "Жовта зона: UAV #1"
     assert re.fullmatch(r"Радимо «(Вправо|Вліво)»: під час маневру найближче буде \d+\u00a0м\.", advised)
     assert [button.isHidden() for button in window.advice_panel.buttons.values()] == [False] * 4
     assert window.scene3d.timer.isActive()
@@ -193,13 +225,15 @@ def test_red_zone_is_shown_first_and_nobody_is_forgotten():
     far = [uav(x=3000, name="UAV #2"), plane(x=3000, z=100, name="Plane #2")]
     window = open_window([*YELLOW, *far])
     fly_window(window, 0.05)
-    assert shown(window)[0] == "Червона зона: UAV #2"
+    assert alarm(window)[0] == "Червона зона: UAV #2"
     assert shown(window)[-1] == "Ще чекають на відповідь: UAV #1."
+    assert len(alarm(window)) == 2  # UAV #1 уже названо, вдруге не треба
     window.advice_panel.buttons[Maneuver.RIGHT].click()
     fly_window(window, 0.05)
     assert window.flight.uavs[1].turn == -config.TURN
     assert window.flight.uavs[0].turn == 0
-    assert shown(window)[1] == "Жовта зона: UAV #1"
+    assert alarm(window)[0] == "Жовта зона: UAV #1"
+    assert alarm(window)[-1] == "Ще в тривозі: UAV #2."  # відповідь є, а небезпека ще не минула
 
 
 def test_click_meant_for_one_uav_does_not_turn_another():
@@ -244,7 +278,7 @@ def test_countdown_follows_the_switch_even_on_pause(window):
     choose_control(window, "act")
     assert shown(window)[-1] == "Без відповіді програма маневруватиме сама через 3\u00a0с."
     choose_control(window, "advise")
-    assert len(shown(window)) == 2
+    assert len(shown(window)) == 1
 
 
 def test_answer_is_not_kept_for_the_next_alarm(window):
@@ -256,6 +290,105 @@ def test_answer_is_not_kept_for_the_next_alarm(window):
     window.flight.others(window.flight.uav)[0].position[2] = 450.0
     fly_window(window, 0.05)
     assert window.flight.uav.turn == 0
+
+
+# --- рівень тривоги ---
+def background(label):
+    """Колір, яким насправді намальовано фон напису."""
+    label.window().show()
+    QApplication.processEvents()
+    return label.grab().toImage().pixelColor(2, label.height() // 2).name()
+
+
+@pytest.mark.parametrize(
+    "z, level, title",
+    [
+        (2000, Level.SAFE, "Тривоги немає"),
+        (450, Level.WARNING, "Жовта зона: UAV #1"),
+        (150, Level.DANGER, "Червона зона: UAV #1"),
+    ],
+)
+def test_level_of_the_alarm_is_seen_without_the_console(app_theme, z, level, title):
+    window = open_window([uav(), plane(z=z)])
+    assert alarm(window) == []
+    fly_window(window, 0.05)
+    assert alarm(window)[0] == title
+    assert background(window.advice_panel.level) == LEVEL_COLORS[level]
+    assert window.scene3d.levels == {"UAV #1": level}
+    window.sim_panel.btn_stop.click()
+    assert alarm(window) == []
+    assert window.scene3d.levels == {}
+
+
+def test_color_follows_the_level(app_theme):
+    window = open_window([uav(), plane(z=450)])
+    other = window.flight.objects[1]
+    for z, level in ((450, Level.WARNING), (100, Level.DANGER), (3000, Level.SAFE), (450, Level.WARNING)):
+        other.position[2] = float(z)
+        fly_window(window, 0.05)
+        assert background(window.advice_panel.level) == LEVEL_COLORS[level]
+
+
+@pytest.mark.parametrize(
+    "other, text",
+    [
+        (plane(x=50, z=450), "Plane #1: зараз 453\u00a0м, через 6\u00a0с буде 50\u00a0м."),
+        (plane(x=100, course=0, speed=100), "Plane #1: зараз 100\u00a0м, ближче не стане."),
+        (plane(z=-400), "Plane #1: зараз 400\u00a0м, ближче не стане."),
+        (plane(x=10, z=30), "Plane #1: зараз 32\u00a0м, через 1\u00a0с буде 10\u00a0м."),  # менше пів секунди
+    ],
+)
+def test_threat_is_described_in_words(other, text):
+    window = open_window([uav(speed=100), other])
+    fly_window(window, 0.05)
+    assert alarm(window)[1] == text
+
+
+def test_nearest_object_is_named_while_nobody_is_dangerous():
+    window = open_window([uav(), plane(z=5000, name="Далекий"), plane(z=-3000, name="Ближчий")])
+    fly_window(window, 0.05)
+    assert alarm(window)[1].startswith("Ближчий: ")
+    alone = open_window([uav()])
+    fly_window(alone, 0.05)
+    assert alarm(alone) == ["Тривоги немає", "Поруч нікого немає."]
+
+
+def test_numbers_of_the_threat_can_be_read():
+    """Двадцять оновлень на секунду прочитати неможливо."""
+    window = open_window([uav(), plane(z=2000)])
+    texts_seen = set()
+    for _ in range(round(2 / config.STEP_S)):
+        fly_window(window, config.STEP_S)
+        texts_seen.add(alarm(window)[1])
+    assert 3 <= len(texts_seen) <= 2 / config.ADVICE_REFRESH_S + 1
+
+
+def test_ring_of_the_alarm_stands_out_on_the_scene(monkeypatch):
+    rings = {}
+    monkeypatch.setattr(uav_module, "draw_ring", lambda *_, color, alpha, **__: rings.update({color: alpha}))
+    window = open_window(YELLOW)
+    model = window.flight.uav
+    faint = {}
+    model.draw_surroundings()
+    faint.update(rings)
+    assert len(set(faint.values())) == 1
+    for level in Level:
+        model.draw_surroundings(level)
+        brighter = [name for name, color in uav_module.ZONE_COLORS.items() if rings[color] > faint[color]]
+        assert brighter == ([] if level == Level.SAFE else [level])
+
+
+def test_every_level_has_a_text_a_ring_and_a_color():
+    assert list(texts.LEVELS) == list(uav_module.ZONE_COLORS) == [str(level) for level in Level]
+    assert set(config.ZONE_RADIUS) == set(Level)
+
+
+def test_level_matches_the_border_of_the_zone():
+    """Рівень і кільце на сцені не можуть казати різне."""
+    zones = config.ZONE_RADIUS
+    for border, outside, inside in (("yellow", Level.SAFE, Level.WARNING), ("red", Level.WARNING, Level.DANGER)):
+        risks = risk_at(np.array([zones[border] + 0.01, zones[border] - 0.01]), zones)
+        assert [level_of(risk) for risk in risks] == [outside, inside]
 
 
 # --- режим у файлі ---

@@ -13,9 +13,19 @@ import numpy as np
 
 from core import config, motion
 from core.kyiv_map import District, KyivMap, to_number
-from core.maneuvers import Decision, Option, danger_decision, start_maneuver, warning_options
+from core.maneuvers import Decision, Lookahead, Option, danger_decision, start_maneuver, warning_options
 from core.objects import CLASSES, UAV, Mode, ObjectClasses, SceneObject
-from core.risk_model import Network, Threat, ask_network, find_threats, risk_at, total_risk, with_network
+from core.risk_model import (
+    Level,
+    Network,
+    Threat,
+    ask_network,
+    find_threats,
+    level_of,
+    risk_at,
+    total_risk,
+    with_network,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +78,10 @@ class UavStep:
     def risk(self) -> float:
         return total_risk(self.threats)
 
+    @property
+    def level(self) -> Level:
+        return level_of(self.risk)
+
 
 def needs_maneuver(threats: list[Threat]) -> bool:
     """Чи є тривога. Від тих, хто вже розходиться з БПЛА, ухилятися нема потреби."""
@@ -93,6 +107,7 @@ class Flight:
         self.advice: dict[str, Advice] = {}  # ім'я БПЛА → порада, яка чекає на відповідь
         self._start: list[tuple[SceneObject, dict[str, Any]]] | None = None  # сцена на мить «Старту»
         self._forecasts: dict[tuple, np.ndarray] = {}  # пораховані прогнози: за крок той самий потрібен багато разів
+        self._heights: dict[tuple, motion.Heights] = {}  # і дозволені висоти по дорозі
 
     # --- об'єкти ---
     @property
@@ -234,37 +249,61 @@ class Flight:
         """Мінімальна висота району під об'єктом разом із запасом."""
         return self.kyiv_map.min_altitude_at(obj.position[0], obj.position[2]) + config.MIN_ALTITUDE_MARGIN
 
-    def _floor_for(self, obj: SceneObject) -> float:
+    def _heights_ahead(self, obj: SceneObject, ahead_s: float) -> motion.Heights:
         """
-        Нижче об'єкт не опуститься. Висоти районів — правило для БПЛА, чужі апарати про них не знають.
-        Коли попереду вищий район, ця межа діє заздалегідь: щойно лишається рівно стільки часу, скільки треба на підйом.
+        Найменші дозволені висоти на шляху. Висоти районів — правило для БПЛА, чужі апарати про них не знають.
+        Дивимось далі за ahead_s: до району, який почнеться пізніше, підійматися треба вже зараз.
         """
         if not isinstance(obj, UAV):
-            return 0.0
-        floor = self.min_altitude_for(obj)
-        # підйом починаємо трохи раніше, тож і район шукаємо так, ніби БПЛА летить трохи нижче
-        lower = obj.altitude - config.CLIMB_EARLY_S * config.CLIMB_SPEED - config.MIN_ALTITUDE_MARGIN
-        for district in self.kyiv_map.higher_districts(max(lower, floor - config.MIN_ALTITUDE_MARGIN)):
-            climb_s = (district.min_altitude - lower) / config.CLIMB_SPEED
-            if self._reaches(obj, district, climb_s):
-                floor = max(floor, district.min_altitude + config.MIN_ALTITUDE_MARGIN)
-        return floor
+            return motion.NO_LIMIT
+        lowest = obj.altitude if obj.target_altitude is None else min(obj.altitude, obj.target_altitude)
+        # райони, над якими БПЛА й так летить вище, на шлях не впливають
+        matter = [d for d in self.kyiv_map.districts if d.min_altitude + config.MIN_ALTITUDE_MARGIN > lowest]
+        if not matter:
+            return motion.NO_LIMIT
+        highest = max(district.min_altitude for district in matter) + config.MIN_ALTITUDE_MARGIN
+        ahead_s += (highest - lowest) / config.CLIMB_SPEED + config.CLIMB_EARLY_S
+        key = (ahead_s, tuple((district.name, district.min_altitude) for district in matter), *motion.path_key(obj))
+        if key not in self._heights:
+            self._heights[key] = self._find_heights(obj, matter, ahead_s)
+        return self._heights[key]
+
+    def _find_heights(self, uav: UAV, districts: list[District], ahead_s: float) -> motion.Heights:
+        """Шлях складається з прямих відрізків. Дозволена висота міняється там, де вони перетинають межі районів."""
+        corners = [0.0, ahead_s]
+        if uav.mode == Mode.RETURN and motion.seconds_to_route(uav) < ahead_s:
+            corners.insert(1, motion.seconds_to_route(uav))
+        borders = {0.0, ahead_s}
+        for start, finish in itertools.pairwise(corners):
+            a, b = self._places(uav, [start, finish])
+            for district in districts:
+                borders.update(start + share * (finish - start) for share in district.border_crossings(a, b))
+        seconds = sorted(borders)
+        middles = self._places(uav, [(a + b) / 2 for a, b in itertools.pairwise(seconds)])
+        heights = [(0.0, self.min_altitude_for(uav))]
+        for since, (x, z) in zip(seconds[:-1], middles, strict=True):
+            height = self.kyiv_map.min_altitude_at(x, z) + config.MIN_ALTITUDE_MARGIN
+            if height != heights[-1][1]:
+                heights.append((since, height))
+        return tuple(heights)
 
     @staticmethod
-    def _reaches(uav: UAV, district: District, ahead_s: float) -> bool:
-        """Чи дійде БПЛА за стільки секунд до межі району."""
-        turn_s = min(motion.seconds_to_route(uav), ahead_s) if uav.mode == Mode.RETURN else ahead_s
-        x, _, z = motion.path(uav, np.array([0.0, turn_s, ahead_s])).T
-        points = list(zip(x.tolist(), z.tolist(), strict=True))
-        return any(district.border_crossed(a, b) for a, b in itertools.pairwise(points))
+    def _places(uav: UAV, seconds: list[float]) -> list[tuple[float, float]]:
+        """Де на карті БПЛА буде на цих секундах: (x, z)."""
+        x, _, z = motion.path(uav, np.array(seconds)).T
+        return list(zip(x.tolist(), z.tolist(), strict=True))
+
+    def _floor_for(self, uav: UAV) -> float:
+        """Нижче БПЛА зараз не опуститься."""
+        return max(self.min_altitude_for(uav), motion.floor_at(uav.altitude, 0.0, self._heights_ahead(uav, 0.0)))
 
     def forecast(self, obj: SceneObject, ahead_s: float = config.FORECAST_S) -> np.ndarray:
         """Шлях об'єкта на стільки секунд уперед, якщо ніхто не змінить того, що робить зараз."""
-        floor = self._floor_for(obj)
-        key = (ahead_s, floor, *motion.path_key(obj))
+        heights = self._heights_ahead(obj, ahead_s)
+        key = (ahead_s, heights, *motion.path_key(obj))
         if key not in self._forecasts:
             seconds = np.arange(round(ahead_s / config.STEP_S) + 1) * config.STEP_S
-            self._forecasts[key] = motion.path(obj, seconds, floor)
+            self._forecasts[key] = motion.path(obj, seconds, heights)
         return self._forecasts[key]
 
     def threats_to(self, uav: UAV) -> list[Threat]:
@@ -274,12 +313,23 @@ class Flight:
         return total_risk(self.threats_to(uav))
 
     def warning_options(self, uav: UAV) -> list[Option]:
-        return warning_options(uav, self.others(uav), self.forecast, self._floor_for(uav))
+        return warning_options(self._lookahead(uav))
+
+    def _lookahead(self, uav: UAV) -> Lookahead:
+        return Lookahead(uav, self.others(uav), self.forecast, self._floor_for(uav), self._goes_too_low)
+
+    def _goes_too_low(self, uav: UAV) -> bool:
+        """Чи опиниться БПЛА за час прогнозу нижче дозволеного: до вищого району буває ближче, ніж треба на підйом."""
+        path = self.forecast(uav)
+        since, allowed = np.array(self._heights_ahead(uav, config.FORECAST_S)).T
+        seconds = np.arange(len(path)) * config.STEP_S
+        here = np.searchsorted(since, seconds, side="right") - 1
+        return bool((path[:, 1] < allowed[here] - config.SAME_DISTANCE).any())
 
     def decide(self, uav: UAV) -> Decision:
         """Програма обирає маневр і одразу починає його."""
         risk = self.risk_of(uav)
-        decision = danger_decision(uav, self.others(uav), self.forecast, self._floor_for(uav), risk)
+        decision = danger_decision(self._lookahead(uav), risk)
         self._maneuver(uav, decision.option, risk)
         return decision
 
@@ -304,6 +354,7 @@ class Flight:
             steps.append(step)
         if steps:
             self._forecasts.clear()  # зараз усі зрушать, і старі прогнози вже не знадобляться
+            self._heights.clear()
             for obj in self.objects:
                 if obj.moves:
                     self._move(obj)
@@ -324,8 +375,10 @@ class Flight:
             return
 
         advice = self._advise(uav, step.risk)
-        step.by_operator = ask_operator(uav, advice.options)
-        if step.by_operator:
+        chosen = ask_operator(uav, advice.options)
+        if chosen:
+            # числа поради могли застаріти на пів секунди, а після вибору вони лишаються на екрані: рахуємо їх ще раз
+            step.by_operator = self._lookahead(uav).option(chosen.maneuver, chosen.altitude, chosen.turn)
             self._maneuver(uav, step.by_operator, step.risk)
             uav.unanswered_ticks = 0
         elif advice.act_in_s == 0:
@@ -375,10 +428,9 @@ class Flight:
 
     def _move(self, obj: SceneObject) -> None:
         step = np.array([config.STEP_S])
-        floor = self._floor_for(obj)
         # спершу шлях, потім висота: шлях рахується від висоти, на якій об'єкт іще зараз
-        place = motion.path(obj, step, floor)[0]
-        obj.altitude = float(motion.altitude_after(obj, step, floor)[0])
+        place = motion.path(obj, step, self._heights_ahead(obj, 0.0))[0]
+        obj.altitude = float(place[1])
         if isinstance(obj, UAV) and obj.mode == Mode.RETURN and motion.seconds_to_route(obj) <= config.STEP_S:
             obj.mode, obj.turn = Mode.ROUTE, 0.0
             logger.info("%s знову на маршруті", obj.name)

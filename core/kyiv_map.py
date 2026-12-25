@@ -44,8 +44,9 @@ class District:
         )
         return around % 2 == 1
 
-    def border_crossed(self, start: Point, finish: Point) -> bool:
-        """Чи перетинає відрізок межу району."""
+    def border_crossings(self, start: Point, finish: Point) -> list[float]:
+        """Де відрізок перетинає межу району: частка шляху від початку відрізка, від 0 до 1."""
+        crossings: list[float] = []
         (x1, z1), (x2, z2) = start, finish
         for (west, east, south, north), corners in zip(self.boxes, self.corners, strict=True):
             if max(x1, x2) < west or min(x1, x2) > east or max(z1, z2) < south or min(z1, z2) > north:
@@ -56,9 +57,8 @@ class District:
                 scale = (x2 - x1) * side_z - (z2 - z1) * side_x
                 along = (to_x * side_z - to_z * side_x) / scale
                 on_side = (to_x * (z2 - z1) - to_z * (x2 - x1)) / scale
-            if ((along >= 0) & (along <= 1) & (on_side >= 0) & (on_side <= 1)).any():
-                return True
-        return False
+            crossings += along[(along >= 0) & (along <= 1) & (on_side >= 0) & (on_side <= 1)].tolist()
+        return crossings
 
 
 def to_number(value: Any) -> float:
@@ -136,10 +136,6 @@ class KyivMap:
     def min_altitude_at(self, x: float, z: float) -> float:
         district = self.find_district(x, z)
         return district.min_altitude if district else 0.0
-
-    def higher_districts(self, altitude: float) -> list[District]:
-        """Райони, де мінімальна висота більша за цю."""
-        return [district for district in self.districts if district.min_altitude > altitude]
 
     # --- мінімальні висоти ---
     def min_altitudes(self) -> dict[str, float]:

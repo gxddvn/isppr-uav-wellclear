@@ -6,7 +6,7 @@ ROOT = os.path.dirname(os.path.dirname(__file__))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import QLibraryInfo, Qt, QTimer, QTranslator
 from PyQt6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -26,7 +26,7 @@ from app.errors import FILE_ERRORS, describe, install_excepthook
 from app.logs import ConsoleHandler
 from app.logs import configure as configure_logging
 from app.project import Project
-from app.scene3d.scene3d import MODEL_CLASSES, Scene3D
+from app.scene3d.scene3d import MODEL_CLASSES, Scene3D, State
 from app.scene_files import load_scene_files
 from app.widgets.advice_panel import AdvicePanel
 from app.widgets.console_panel import ConsolePanel
@@ -46,7 +46,7 @@ class MainWindow(QMainWindow):
     def __init__(self, ml_system=None):
         super().__init__()
         self.setWindowTitle(texts.APP_TITLE)
-        self.resize(1280, 720)
+        self.resize(*config.WINDOW_SIZE)
 
         self._create_menu()
 
@@ -78,7 +78,7 @@ class MainWindow(QMainWindow):
         left_tabs = QTabWidget()
         self.model_browser = ModelBrowser(self.scene3d)
         self.properties_panel = PropertiesPanel()
-        self.templates_panel = TemplatesPanel(self.project, self.may_replace_scene)
+        self.templates_panel = TemplatesPanel(self.project, self.may_replace_scene, self.apply_typed)
         self.district_heights_panel = DistrictHeightsPanel(self.flight.kyiv_map)
         left_tabs.addTab(self.district_heights_panel, texts.TAB_DISTRICT_HEIGHTS)
         left_tabs.addTab(self.model_browser, texts.TAB_MODELS)
@@ -97,30 +97,30 @@ class MainWindow(QMainWindow):
         side_layout.addWidget(self.locked_hint)
         splitter.addWidget(side)
         self.scene3d.model_browser = self.model_browser
+        self.scene3d.picked.connect(self.model_browser.select)
 
         self.district_heights_panel.heights_updated.connect(self.scene3d.update)
         self.scene3d.scene_replaced.connect(self.district_heights_panel.reload_table)
         self.scene3d.scene_replaced.connect(self.forget_project_file)
         self.model_browser.selection_changed.connect(self.properties_panel.set_model)
         self.properties_panel.model_updated.connect(self.on_model_updated)
-        self.scene3d.editing_allowed.connect(self.set_editable)
+        self.scene3d.state_changed.connect(self.show_state)
         self.scene3d.stepped.connect(self.on_step)
         self.advice_panel.chosen.connect(self.scene3d.answer)
 
         self.sim_panel = SimulationPanel()
         splitter.addWidget(self.sim_panel)
 
-        splitter.setSizes([250, 900, 250])
+        splitter.setStretchFactor(0, 1)  # коли вікно ширшає, все додаткове місце дістається сцені
+        splitter.setSizes([config.WINDOW_SIZE[0], 320, 160])
 
         self.status_bar = QStatusBar()
         self.setStatusBar(self.status_bar)
-        self.status_bar.showMessage(texts.STATUS_READY)
-        self.sim_panel.start_clicked.connect(lambda: self.status_bar.showMessage(texts.STATUS_STARTED))
-        self.sim_panel.pause_clicked.connect(lambda: self.status_bar.showMessage(texts.STATUS_PAUSED))
-        self.sim_panel.stop_clicked.connect(lambda: self.status_bar.showMessage(texts.STATUS_STOPPED))
+        self.state_label = QLabel(texts.STATES[self.scene3d.state])
+        self.status_bar.addPermanentWidget(self.state_label)  # тимчасові повідомлення його не закривають
 
         # на Mac кнопка не забирає фокус, тож щойно введене в поля ще не застосовано
-        self.sim_panel.start_clicked.connect(self.properties_panel.apply_changes)
+        self.sim_panel.start_clicked.connect(self.apply_typed)
         self.sim_panel.start_clicked.connect(self.scene3d.start_simulation)
         self.sim_panel.pause_clicked.connect(self.scene3d.pause_simulation)
         self.sim_panel.stop_clicked.connect(self.scene3d.stop_simulation)
@@ -157,6 +157,16 @@ class MainWindow(QMainWindow):
     def show_load_errors(self):
         QMessageBox.warning(self, texts.LOAD_FAILED_TITLE, "\n\n".join(self.load_errors))
 
+    def show_state(self, state: State):
+        """Стан польоту знає сцена, а кнопки, рядок стану й панелі лише показують його."""
+        self.state_label.setText(texts.STATES[state])
+        self.sim_panel.show_state(state)
+        self.set_editable(state == State.STOPPED)
+
+    def say(self, text: str):
+        """Коротке повідомлення в рядку стану. Згодом зникає: наступна дія могла вже все змінити."""
+        self.status_bar.showMessage(text, round(config.MESSAGE_S * 1000))
+
     def set_editable(self, editable: bool):
         """Правити сцену можна лише до «Старту» й після «Стопу»."""
         self.model_browser.set_editable(editable)
@@ -179,6 +189,7 @@ class MainWindow(QMainWindow):
     def on_step(self, steps: list[UavStep]):
         self.advice_panel.show_decisions(steps)
         self.advice_panel.show_advice(list(self.flight.advice.values()))
+        self.advice_panel.show_level(steps)
 
     def on_model_updated(self, model):
         model.position[1] = model.altitude
@@ -213,10 +224,15 @@ class MainWindow(QMainWindow):
         about_action = help_menu.addAction(texts.MENU_ABOUT)
         about_action.triggered.connect(self.show_about)
 
+    def apply_typed(self):
+        """Застосовує все, що введено в поля."""
+        self.properties_panel.apply_changes()
+        self.district_heights_panel.apply_changes()
+
     # --- проєкт ---
     def may_replace_scene(self) -> bool:
         """Питає, що робити з незбереженими змінами. False — користувач передумав, сцену не чіпаємо."""
-        self.properties_panel.apply_changes()  # введене в поля теж зміна, навіть якщо «Застосувати» не натиснуто
+        self.apply_typed()  # введене в поля теж зміна, навіть якщо «Застосувати» не натиснуто
         if not self.project.changed:
             return True
         buttons = QMessageBox.StandardButton
@@ -232,7 +248,7 @@ class MainWindow(QMainWindow):
             if self.may_replace_scene():
                 self.project.clear()
                 logger.info("Створено новий порожній проєкт")
-                self.status_bar.showMessage(texts.STATUS_NEW_PROJECT)
+                self.say(texts.STATUS_NEW_PROJECT)
 
     def open_project(self):
         with self.scene3d.paused():
@@ -250,11 +266,11 @@ class MainWindow(QMainWindow):
                 return
         self.project_path = path
         logger.info("Відкрито проєкт %s", path)
-        self.status_bar.showMessage(texts.STATUS_OPENED.format(path=path))
+        self.say(texts.STATUS_OPENED.format(path=path))
 
     def save_project(self) -> bool:
         """False — проєкт не збережено: користувач передумав або файл не записався."""
-        self.properties_panel.apply_changes()
+        self.apply_typed()
         with self.scene3d.paused():
             path, _ = QFileDialog.getSaveFileName(
                 self, texts.SAVE_PROJECT_TITLE, self.project_path or texts.PROJECT_FILE, texts.JSON_FILTER
@@ -268,7 +284,7 @@ class MainWindow(QMainWindow):
                 return False
         self.project_path = path
         logger.info("Збережено проєкт %s", path)
-        self.status_bar.showMessage(texts.STATUS_SAVED)
+        self.say(texts.STATUS_SAVED)
         return True
 
     def forget_project_file(self):
@@ -285,10 +301,23 @@ class MainWindow(QMainWindow):
 
     def toggle_console(self, visible: bool):
         self.console.setVisible(visible)
-        self.status_bar.showMessage(texts.STATUS_CONSOLE_SHOWN if visible else texts.STATUS_CONSOLE_HIDDEN)
+        self.say(texts.STATUS_CONSOLE_SHOWN if visible else texts.STATUS_CONSOLE_HIDDEN)
 
     def show_about(self):
         QMessageBox.information(self, texts.MENU_ABOUT, texts.ABOUT)
+
+
+def prepare_app(app: QApplication):
+    """Спільне для всіх вікон: тема й українські кнопки в готових вікнах Qt, як-от «Зберегти» і «Скасувати»."""
+    # Свій стиль у кожної системи малює віджети по-різному, а світла система лишала б білі поля на темному вікні.
+    app.setStyle("Fusion")
+    app.styleHints().setColorScheme(Qt.ColorScheme.Dark)
+    app.setStyleSheet(STYLE_PATH.read_text(encoding="utf-8"))
+    translator = QTranslator(app)
+    if translator.load("qtbase_uk", QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
+        app.installTranslator(translator)
+    else:
+        logger.warning("Немає українського перекладу Qt: частина кнопок буде англійською")
 
 
 if __name__ == "__main__":
@@ -296,7 +325,7 @@ if __name__ == "__main__":
     install_excepthook()
 
     app = QApplication(sys.argv)
-    app.setStyleSheet(STYLE_PATH.read_text(encoding="utf-8"))
+    prepare_app(app)
     window = MainWindow()
     window.show()
     sys.exit(app.exec())

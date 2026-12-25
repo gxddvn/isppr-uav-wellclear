@@ -95,6 +95,10 @@ class World:
     def save(self):
         return json.loads(json.dumps(self.flight.save()))
 
+    def save_now(self):
+        """Де всі об'єкти зараз. save посеред польоту повертає сцену, якою вона була на «Старті»."""
+        return {obj.name: (list(obj.position), obj.course) for obj in self.objects}
+
     def add(self, model_type, x=0.0, z=0.0):
         obj = self.flight.add(f"{model_type}Model")
         obj.position[0], obj.position[2] = float(x), float(z)
