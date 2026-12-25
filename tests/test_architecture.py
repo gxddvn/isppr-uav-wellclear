@@ -30,6 +30,28 @@ assert not {"torch", "osmnx", "core.map_generator"} & set(sys.modules)
     subprocess.run([sys.executable, "-c", code], cwd=ROOT, check=True)
 
 
+def test_program_finds_its_files_from_any_folder(tmp_path):
+    code = f"""
+import runpy
+program = runpy.run_path({str(ROOT / "app" / "main.py")!r})  # так само, як python …/app/main.py
+application = program["QApplication"]([])
+window = program["MainWindow"]()
+assert [obj.name for obj in window.flight.objects] == ["UAV #1", "Plane #1"]
+assert len(window.flight.kyiv_map.districts) == 10
+"""
+    subprocess.run([sys.executable, "-c", code], cwd=tmp_path, check=True)
+
+
+@pytest.mark.parametrize(
+    "name", ["requirements.txt", "requirements-dev.txt", "requirements-map.txt", "constraints.txt"]
+)
+def test_every_library_has_an_exact_version(name):
+    lines = (ROOT / name).read_text(encoding="utf-8").splitlines()
+    libraries = [line for line in lines if line and not line.startswith(("#", "-r ", "-c "))]
+    assert libraries
+    assert [line for line in libraries if "==" not in line] == []
+
+
 def test_logic_tests_run_without_ui_libraries():
     """Політ зі сценарію, коли PyQt і OpenGL імпортувати неможливо."""
     code = f"""
