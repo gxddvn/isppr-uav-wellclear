@@ -97,10 +97,9 @@ class AdvicePanel(QWidget):
 
     @staticmethod
     def _describe(threat: Threat) -> str:
-        text = texts.THREAT if round(threat.closest_in) else texts.THREAT_STAYS  # «через 0 с» нічого не каже
-        return text.format(
-            who=threat.other.name, distance=threat.distance, seconds=threat.closest_in, closest=threat.closest
-        )
+        text = texts.THREAT if threat.closest_in else texts.THREAT_STAYS
+        seconds = max(threat.closest_in, 1)  # «через 0 с» нічого не каже
+        return text.format(who=threat.other.name, distance=threat.distance, seconds=seconds, closest=threat.closest)
 
     def show_advice(self, waiting: list[Advice]):
         """Поради, на які оператор ще не відповів."""

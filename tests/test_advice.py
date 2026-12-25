@@ -335,6 +335,7 @@ def test_color_follows_the_level(app_theme):
         (plane(x=50, z=450), "Plane #1: зараз 453\u00a0м, через 6\u00a0с буде 50\u00a0м."),
         (plane(x=100, course=0, speed=100), "Plane #1: зараз 100\u00a0м, ближче не стане."),
         (plane(z=-400), "Plane #1: зараз 400\u00a0м, ближче не стане."),
+        (plane(x=10, z=30), "Plane #1: зараз 32\u00a0м, через 1\u00a0с буде 10\u00a0м."),  # менше пів секунди
     ],
 )
 def test_threat_is_described_in_words(other, text):
