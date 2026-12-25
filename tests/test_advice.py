@@ -12,10 +12,11 @@ from app import texts
 from core import config
 from core.flight import Control
 from core.maneuvers import Maneuver
+from core.objects import Mode
 from core.risk_model import Level, level_of, risk_at
 from tests.golden import load_scenarios, objects_of
 from tests.ui import open_window
-from tests.world import MANEUVERS, World, plane, uav
+from tests.world import MANEUVERS, World, plane, template, uav
 
 YELLOW = [uav(), plane(z=450)]  # летять назустріч, тривога одразу: до зіткнення 5 секунд
 RED = [uav(), plane(z=150)]  # менше двох
@@ -77,6 +78,23 @@ def test_program_waits_for_the_operator_and_then_maneuvers(objects, wait):
     assert countdown[0] == pytest.approx(wait)
     assert countdown == sorted(countdown, reverse=True)
     assert decisions[0].startswith("програма")
+
+
+@pytest.mark.parametrize("thinks", [0, 9, 18])
+def test_chosen_maneuver_names_the_distance_that_will_really_be(thinks):
+    """Числа поради оновлюються двічі на секунду. Доки оператор думав, вони застаріли б на 20 метрів."""
+    world = World(template("Uav_Scenario_1.json"), ml_risk=None)
+    world.start()
+    silence = iter([None] * thinks)
+    chosen = None
+    while not chosen:
+        [step] = world.flight.step(lambda _, options: next(silence, options[0]))
+        chosen = step.by_operator
+    closest = [world.distance()]
+    while world.uav.mode == Mode.MANEUVER:
+        world.step(operator=None)
+        closest.append(world.distance())
+    assert chosen.closest == pytest.approx(min(closest), abs=0.5)
 
 
 def test_program_does_not_interfere_when_the_operator_answers():
