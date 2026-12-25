@@ -145,6 +145,14 @@ def test_aircraft_can_be_selected_from_far_away(window):
     assert window.scene3d.selected is None
 
 
+def test_object_behind_the_uav_is_selected_when_the_whole_city_is_seen(window):
+    look(window.scene3d, -180, 25, distance=config.CAMERA_DISTANCE_RANGE[1])
+    tower = window.scene3d.objects[2]
+    tower.position[2] = 12_000.0
+    click(window.scene3d, *on_screen(window.scene3d, tower.position))
+    assert window.scene3d.selected is tower
+
+
 def test_object_in_front_is_selected(window):
     """Вежа між камерою і БПЛА його затуляє."""
     window.scene3d.objects[2].position[:] = 0.0, 0.0, -100.0

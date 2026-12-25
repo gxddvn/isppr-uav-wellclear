@@ -16,7 +16,7 @@ def pick(scene, x: float, y: float) -> tuple[SceneObject, np.ndarray] | tuple[No
     eye, direction = ray_through(scene, x, y)
     hits = []
     for obj in scene.objects:
-        along, gap = _closest_approach(eye, direction, obj)
+        along, gap = _closest_approach(eye, direction, obj, scene.camera_distance + config.CAMERA_VIEW_BEYOND)
         if obj.moves:  # відстань рахується до середини апарата, а малюємо його завбільшки AIRCRAFT_SIZE
             gap = max(gap - config.AIRCRAFT_SIZE / 2 * scene.enlarge, 0.0)
         if along > 0 and gap <= config.CLICK_PIXELS * metres_per_pixel(scene, along):
@@ -27,9 +27,12 @@ def pick(scene, x: float, y: float) -> tuple[SceneObject, np.ndarray] | tuple[No
     return obj, eye + along * direction
 
 
-def _closest_approach(eye: np.ndarray, direction: np.ndarray, obj: SceneObject) -> tuple[float, float]:
-    """Де промінь найближчий до об'єкта: скільки метрів до цієї точки від камери й від неї до поверхні об'єкта."""
-    near, far = 0.0, config.CAMERA_VIEW_BEYOND
+def _closest_approach(eye: np.ndarray, direction: np.ndarray, obj: SceneObject, far: float) -> tuple[float, float]:
+    """
+    Де промінь найближчий до об'єкта: скільки метрів до цієї точки від камери й від неї до поверхні об'єкта.
+    Шукаємо не далі за far, туди ж дістає й картинка.
+    """
+    near = 0.0
     for _ in range(4):  # відстань до опуклого тіла має один мінімум: щоразу шукаємо його в сто разів точніше
         along = np.linspace(near, far, 201)
         gaps = obj.surface_distance(eye + np.outer(along, direction) - np.array(obj.position))
