@@ -71,6 +71,18 @@ def test_wrong_number_is_seen_at_once(window, name, typed):
     assert on_scene() == 80
 
 
+@FIELDS
+def test_wrong_number_left_in_the_field_does_not_reach_the_flight(window, name):
+    """Enter не натиснуто, одразу «Старт»."""
+    field, problem, on_scene = field_and_label(window, name)
+    before = on_scene()
+    type_in(field, "99999")
+    window.sim_panel.btn_start.click()
+    assert on_scene() == before
+    assert float(field.text()) == before
+    assert problem.text().endswith(f"Лишилося {before:.0f}.")
+
+
 def test_message_names_the_limits_and_the_district(window):
     panel, heights = window.properties_panel, window.district_heights_panel
     type_in(panel.edit_speed, "x")
