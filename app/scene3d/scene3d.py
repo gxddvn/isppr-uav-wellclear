@@ -10,17 +10,20 @@ from OpenGL.GL import (
     GL_DEPTH_TEST,
     GL_DIFFUSE,
     GL_LIGHT0,
+    GL_LIGHT_MODEL_TWO_SIDE,
     GL_LIGHTING,
     GL_NORMALIZE,
     GL_ONE_MINUS_SRC_ALPHA,
     GL_POSITION,
     GL_SMOOTH,
     GL_SRC_ALPHA,
+    GL_TRUE,
     glBlendFunc,
     glClear,
     glClearColor,
     glEnable,
     glLightfv,
+    glLightModeli,
     glShadeModel,
 )
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
@@ -43,6 +46,8 @@ from .uav import UAVModel
 
 logger = logging.getLogger(__name__)
 
+
+SUN = (0.4, 1.0, -0.7, 0.0)  # звідки світить: згори, з південного заходу; 0 наприкінці — світло звідусіль однакове
 
 MODEL_CLASSES = {cls.kind: cls for cls in (UAVModel, PlaneModel, CylinderModel, SphereModel)}
 
@@ -103,9 +108,9 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
 
         glEnable(GL_LIGHTING)
         glEnable(GL_LIGHT0)
-        glLightfv(GL_LIGHT0, GL_POSITION, [1.0, 1.0, 1.0, 0.0])
-        glLightfv(GL_LIGHT0, GL_DIFFUSE, [1.0, 1.0, 1.0, 1.0])
+        glLightfv(GL_LIGHT0, GL_DIFFUSE, [0.7, 0.7, 0.7, 1.0])
         glLightfv(GL_LIGHT0, GL_AMBIENT, [0.2, 0.2, 0.2, 1.0])
+        glLightModeli(GL_LIGHT_MODEL_TWO_SIDE, GL_TRUE)  # деталі моделей пласкі, їх видно з обох боків
 
         glEnable(GL_BLEND)
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
@@ -123,6 +128,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
         set_projection(self.width(), self.height(), self.camera_distance)
         apply_camera(self)
+        glLightfv(GL_LIGHT0, GL_POSITION, SUN)  # після камери: сонце стоїть на місці, коли її повертають
 
         draw_grid(step=500)
 
@@ -133,7 +139,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         enlarge = max(1.0, self.camera_distance / config.CAMERA_DISTANCE)
         for obj in self.objects:
             obj.display_list = self._display_list(obj.kind)
-            obj.draw(selected=(self.selected == obj), enlarge=enlarge)
+            obj.draw(enlarge)
 
         # --- Траєкторії для UAV та Obstacle ---
         for obj in self.objects:
@@ -142,6 +148,9 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         # --- Зони навколо БПЛА: напівпрозорі, тому після всього, що видно крізь них ---
         for obj in self.objects:
             obj.draw_surroundings()
+
+        if self.selected:
+            self.selected.draw_outline(enlarge)
 
     def add_model(self, kind: str):
         """Новий об'єкт з'являється там, куди дивиться камера, інакше на карті міста його не знайти."""

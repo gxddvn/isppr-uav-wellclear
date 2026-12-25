@@ -8,15 +8,12 @@ from .base_model import BaseModel3D
 
 class CylinderModel(BaseModel3D, Cylinder):
     color = (1.0, 1.0, 0.0)
+    has_axes = False
 
-    def draw(self, selected=False, enlarge=1.0):
+    def draw(self, enlarge=1.0):
         glPushMatrix()
         glTranslatef(*self.position)
-
-        if selected:
-            glColor3f(1.0, 0.6, 0.0)
-        else:
-            glColor3f(*self.color)
+        glColor3f(*self.color)
 
         glRotatef(-90, 1, 0, 0)
 
@@ -36,8 +33,9 @@ class CylinderModel(BaseModel3D, Cylinder):
 
 class SphereModel(BaseModel3D, Sphere):
     color = (0.6, 0.0, 0.8)
+    has_axes = False
 
-    def draw(self, selected=False, enlarge=1.0):
+    def draw(self, enlarge=1.0):
         glPushMatrix()
         x, base, z = self.position
         glTranslatef(x, base + self.diameter / 2, z)

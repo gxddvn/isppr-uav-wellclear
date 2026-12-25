@@ -1,12 +1,16 @@
 """Що сцена малює. Замість відеокарти виклики OpenGL записує RecordedGL: як це виглядає, видно лише очима."""
 
+import numpy as np
 import pytest
-import trimesh
+from OpenGL import GL
 
+from app.scene3d.model_loader import Model3D, load_gltf_model
 from app.scene3d.scene3d import MODEL_CLASSES
+from app.scene_files import MODEL_FOLDERS
+from core.paths import MODELS_3D_DIR
 from tests.ui import RecordedGL, open_scene
 
-MESH = trimesh.creation.box()
+MESH = Model3D(np.eye(3), np.eye(3), np.eye(3), np.array([[0, 1, 2]]))  # один трикутник
 
 
 @pytest.fixture
@@ -16,6 +20,10 @@ def gl(monkeypatch):
 
 def names(calls):
     return [call[0] for call in calls]
+
+
+def colors(calls):
+    return [call for call in calls if call[0].startswith("glColor")]
 
 
 def test_frame_frees_everything_it_creates(gl):
@@ -37,3 +45,78 @@ def test_fifty_models_added_and_deleted_leave_nothing_behind(gl):
         scene.objects.clear()
         gl.draw(scene)
     assert prepared == len(scene.meshes)  # 3D-модель одна на всі апарати цього типу
+
+
+# --- вигляд моделей ---
+@pytest.mark.parametrize("folder", MODEL_FOLDERS.values())
+def test_model_keeps_the_normals_and_colors_of_its_file(folder):
+    model = load_gltf_model(str(MODELS_3D_DIR / folder / "scene.gltf"))
+    assert np.ptp(model.vertices, axis=0).max() == pytest.approx(50)
+    assert np.linalg.norm(model.normals, axis=1) == pytest.approx(1)
+    assert model.normals.shape == model.colors.shape == model.vertices.shape
+    assert model.faces.max() < len(model.vertices)
+    assert 0 <= model.colors.min() < 0.1 < 0.7 < model.colors.max() <= 1  # є і темні деталі, і світлі
+
+
+def test_plane_takes_its_colors_from_the_texture():
+    model = load_gltf_model(str(MODELS_3D_DIR / "plane" / "scene.gltf"))
+    assert len(np.unique(model.colors, axis=0)) > 100
+
+
+@pytest.fixture
+def full(gl):
+    """Сцена з усіма типами об'єктів і картою."""
+
+    class Texture:
+        def bind(self):
+            gl.calls.append(("bind",))
+
+        def release(self):
+            gl.calls.append(("release",))
+
+    scene = open_scene(min_altitude=30)
+    scene.meshes = dict.fromkeys(MODEL_FOLDERS, MESH)
+    scene.kyiv_map.texture = Texture()
+    for kind in MODEL_CLASSES:
+        scene.add_model(kind)
+    gl.draw(scene)  # на першому кадрі ще й готуються моделі
+    return scene
+
+
+def test_map_is_drawn_in_its_own_colors(gl, full):
+    calls = gl.draw(full)
+    picture = calls[calls.index(("bind",)) : calls.index(("release",))]
+    assert picture[1:3] == [("glColor3f", 1.0, 1.0, 1.0), ("glBegin", GL.GL_QUADS)]
+
+
+def test_sun_stays_where_it_is_when_the_camera_turns(gl, full):
+    calls = names(gl.draw(full))
+    assert calls.index("glLightfv") > calls.index("glMultMatrixf")  # після камери: координати світу, а не екрана
+
+
+@pytest.mark.parametrize("kind", MODEL_CLASSES)
+def test_selected_object_of_any_kind_gets_an_outline(gl, full, kind):
+    without = gl.draw(full)
+    full.select_model(next(obj for obj in full.objects if obj.kind == kind))
+    with_outline = gl.draw(full)
+    shape = {"CylinderModel": "gluCylinder", "SphereModel": "gluSphere"}.get(kind, "glCallList")
+    outline = with_outline[len(without) :]  # після всього, інакше її закрили б інші об'єкти
+    assert colors(with_outline[: len(without)]) == colors(without)  # сам об'єкт кольору не міняє
+    assert ("glPolygonMode", GL.GL_FRONT_AND_BACK, GL.GL_LINE) in outline
+    assert names(outline).count(shape) == 2  # раз — де об'єкт на екрані, другий — смужка навколо
+
+
+@pytest.mark.parametrize("selected", [None, *MODEL_CLASSES])
+def test_frame_leaves_the_settings_as_they_were(gl, full, selected):
+    """Забутий перемикач міняв би вигляд того, що намальовано далі."""
+    full.select_model(next((obj for obj in full.objects if obj.kind == selected), None))
+    switches, masks = {}, {}
+    for name, *args in gl.draw(full):
+        if name in ("glEnable", "glDisable"):
+            switches[args[0]] = name == "glEnable"
+        if name in ("glDepthMask", "glColorMask", "glLineWidth", "glPolygonMode"):
+            masks[name] = args[-1]
+    assert switches[GL.GL_LIGHTING] and switches[GL.GL_DEPTH_TEST]
+    assert switches.get(GL.GL_COLOR_MATERIAL, True) and not switches.get(GL.GL_STENCIL_TEST, False)
+    assert masks == masks | {"glDepthMask": GL.GL_TRUE, "glLineWidth": 1.0}
+    assert masks.get("glColorMask", GL.GL_TRUE) and masks.get("glPolygonMode", GL.GL_FILL) == GL.GL_FILL

@@ -101,6 +101,7 @@ class KyivMapLayer(KyivMap):
         glDisable(GL_LIGHTING)
         glEnable(GL_TEXTURE_2D)
         self.texture.bind()
+        glColor3f(1.0, 1.0, 1.0)  # на цей колір множиться картинка: інакше на неї лягав би колір останнього об'єкта
 
         x, z = self.half_size
         glBegin(GL_QUADS)
