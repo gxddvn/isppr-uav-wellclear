@@ -151,13 +151,17 @@ UNEXPECTED_ERROR = "Сталася непередбачена помилка.\n\
 # --- параметри ---
 SELECTED_MODEL = "Обрана модель: {name}"
 NOTHING_SELECTED = "—"
-SPEED = "Швидкість:"
-ALTITUDE = "Висота:"
+SPEED = "Швидкість, км/год:"
+ALTITUDE = "Висота, м:"
 APPLY = "Застосувати"
+KMH, METRES = "км/год", "м"
+NUMBER_ALLOWED = "Потрібне число від 0 до {highest} {unit}."
+NUMBER_KEPT = "Лишилося {number}."
 
 # --- мінімальні висоти районів ---
 DISTRICT = "Район"
-MIN_ALTITUDE = "Мінімальна висота (м)"
+MIN_ALTITUDE = "Мінімальна висота, м"
+DISTRICT_PROBLEM = "{district}: {problem}"
 MIN_ALTITUDES_HINT = (
     "Висоти умовні, це не справжні обмеження польотів. "
     "До кожної програма додає запас {margin:.0f}\u00a0м і нижче БПЛА не опускає."

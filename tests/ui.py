@@ -6,7 +6,8 @@ import sys
 
 import numpy as np
 from PyQt6.QtCore import QEvent, QPoint, QPointF, Qt
-from PyQt6.QtGui import QMouseEvent, QWheelEvent
+from PyQt6.QtGui import QKeyEvent, QMouseEvent, QWheelEvent
+from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
 
 from app.main import MainWindow
@@ -60,6 +61,14 @@ def contents(window):
     ]
     flight = window.flight
     return copy.deepcopy((objects, flight.kyiv_map.min_altitudes(), flight.speed_factor, flight.control))
+
+
+def type_in(field, text):
+    """Набирає число з клавіатури замість того, що в полі. З поля не виходить і Enter не натискає."""
+    field.selectAll()
+    QTest.keyClick(field, Qt.Key.Key_Delete)
+    for letter in text:  # QTest.keyClicks знає лише латиницю
+        QApplication.sendEvent(field, QKeyEvent(QEvent.Type.KeyPress, 0, Qt.KeyboardModifier.NoModifier, letter))
 
 
 LEFT, RIGHT = Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton

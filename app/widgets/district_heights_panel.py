@@ -5,7 +5,6 @@ from PyQt6.QtWidgets import (
     QLabel,
     QMessageBox,
     QPushButton,
-    QSpinBox,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -16,6 +15,8 @@ from app import texts
 from app.errors import FILE_ERRORS, describe
 from core import config
 from core.kyiv_map import KyivMap
+
+from .number_field import NumberField, ProblemLabel
 
 
 class DistrictHeightsPanel(QWidget):
@@ -37,6 +38,8 @@ class DistrictHeightsPanel(QWidget):
         self.table.setHorizontalHeaderLabels([texts.DISTRICT, texts.MIN_ALTITUDE])
         self.table.horizontalHeader().setStretchLastSection(True)
         layout.addWidget(self.table)
+        self.problem = ProblemLabel()
+        layout.addWidget(self.problem)
 
         btn_layout = QHBoxLayout()
         self.save_btn = QPushButton(texts.EXPORT_HEIGHTS)
@@ -56,11 +59,20 @@ class DistrictHeightsPanel(QWidget):
             name_item.setFlags(Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled)
             self.table.setItem(i, 0, name_item)
 
-            spin = QSpinBox()
-            spin.setRange(0, 5000)
-            spin.setValue(int(d.min_altitude))
-            spin.valueChanged.connect(self._make_on_value_changed(i))
-            self.table.setCellWidget(i, 1, spin)
+            field = NumberField(config.HIGHEST_DISTRICT, texts.METRES)
+            field.show_value(d.min_altitude)
+            field.valueChanged.connect(self._make_on_value_changed(i))
+            field.problem.connect(lambda problem, name=d.name: self._show_problem(name, problem))
+            self.table.setCellWidget(i, 1, field)
+        self.problem.show_problem("")
+
+    def _show_problem(self, district: str, problem: str):
+        self.problem.show_problem(texts.DISTRICT_PROBLEM.format(district=district, problem=problem) if problem else "")
+
+    def apply_changes(self):
+        """Застосовує введене, навіть якщо з поля ще не вийшли."""
+        for row in range(self.table.rowCount()):
+            self.table.cellWidget(row, 1).interpretText()
 
     def _make_on_value_changed(self, row):
         def handler(val):
@@ -71,6 +83,7 @@ class DistrictHeightsPanel(QWidget):
         return handler
 
     def on_export(self):
+        self.apply_changes()
         path, _ = QFileDialog.getSaveFileName(self, texts.EXPORT_DIALOG_TITLE, "", texts.JSON_FILTER)
         if path:
             try:

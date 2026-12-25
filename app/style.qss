@@ -34,6 +34,11 @@ QLabel {
     color: white;
 }
 
+/* недопустиме число в полі й пояснення під ним */
+QDoubleSpinBox[wrong="true"], QLabel#problem {
+    color: #ff8a80;
+}
+
 /* рівень тривоги: AdvicePanel.level */
 QLabel[level] {
     font-size: 16px;

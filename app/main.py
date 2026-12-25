@@ -120,7 +120,7 @@ class MainWindow(QMainWindow):
         self.status_bar.addPermanentWidget(self.state_label)  # тимчасові повідомлення його не закривають
 
         # на Mac кнопка не забирає фокус, тож щойно введене в поля ще не застосовано
-        self.sim_panel.start_clicked.connect(self.properties_panel.apply_changes)
+        self.sim_panel.start_clicked.connect(self.apply_typed)
         self.sim_panel.start_clicked.connect(self.scene3d.start_simulation)
         self.sim_panel.pause_clicked.connect(self.scene3d.pause_simulation)
         self.sim_panel.stop_clicked.connect(self.scene3d.stop_simulation)
@@ -224,10 +224,15 @@ class MainWindow(QMainWindow):
         about_action = help_menu.addAction(texts.MENU_ABOUT)
         about_action.triggered.connect(self.show_about)
 
+    def apply_typed(self):
+        """Застосовує все, що введено в поля."""
+        self.properties_panel.apply_changes()
+        self.district_heights_panel.apply_changes()
+
     # --- проєкт ---
     def may_replace_scene(self) -> bool:
         """Питає, що робити з незбереженими змінами. False — користувач передумав, сцену не чіпаємо."""
-        self.properties_panel.apply_changes()  # введене в поля теж зміна, навіть якщо «Застосувати» не натиснуто
+        self.apply_typed()  # введене в поля теж зміна, навіть якщо «Застосувати» не натиснуто
         if not self.project.changed:
             return True
         buttons = QMessageBox.StandardButton
@@ -265,7 +270,7 @@ class MainWindow(QMainWindow):
 
     def save_project(self) -> bool:
         """False — проєкт не збережено: користувач передумав або файл не записався."""
-        self.properties_panel.apply_changes()
+        self.apply_typed()
         with self.scene3d.paused():
             path, _ = QFileDialog.getSaveFileName(
                 self, texts.SAVE_PROJECT_TITLE, self.project_path or texts.PROJECT_FILE, texts.JSON_FILTER

@@ -7,7 +7,7 @@ import pytest
 from PyQt6.QtWidgets import QFileDialog, QMessageBox
 
 from app import texts
-from tests.ui import contents, full_scene, open_window
+from tests.ui import contents, full_scene, open_window, type_in
 from tests.world import plane, uav
 
 Button = QMessageBox.StandardButton
@@ -44,7 +44,7 @@ CHANGES = {
     "видалити": lambda w: w.model_browser.btn_delete.click(),
     "висота району": lambda w: w.district_heights_panel.table.cellWidget(0, 1).setValue(77),
     "хто маневрує": lambda w: w.sim_panel.control.setCurrentIndex(1),
-    "введено, але не застосовано": lambda w: w.properties_panel.edit_speed.setText("77"),
+    "введено, але не застосовано": lambda w: type_in(w.properties_panel.edit_speed, "77"),
 }
 
 
