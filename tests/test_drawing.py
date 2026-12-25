@@ -1,5 +1,7 @@
 """Що сцена малює. Замість відеокарти виклики OpenGL записує RecordedGL: як це виглядає, видно лише очима."""
 
+import math
+
 import numpy as np
 import pytest
 from OpenGL import GL
@@ -7,8 +9,11 @@ from OpenGL import GL
 from app.scene3d.model_loader import Model3D, load_gltf_model
 from app.scene3d.scene3d import MODEL_CLASSES
 from app.scene_files import MODEL_FOLDERS
+from core import config
 from core.paths import MODELS_3D_DIR
+from core.risk_model import risk_at
 from tests.ui import RecordedGL, open_scene
+from tests.world import plane, uav
 
 MESH = Model3D(np.eye(3), np.eye(3), np.eye(3), np.array([[0, 1, 2]]))  # один трикутник
 
@@ -120,3 +125,42 @@ def test_frame_leaves_the_settings_as_they_were(gl, full, selected):
     assert switches.get(GL.GL_COLOR_MATERIAL, True) and not switches.get(GL.GL_STENCIL_TEST, False)
     assert masks == masks | {"glDepthMask": GL.GL_TRUE, "glLineWidth": 1.0}
     assert masks.get("glColorMask", GL.GL_TRUE) and masks.get("glPolygonMode", GL.GL_FILL) == GL.GL_FILL
+
+
+# --- зони ---
+def ring_borders(calls):
+    """Радіус кожного кільця, яке намальовано: найдальша від центру точка між glBegin і glEnd."""
+    borders, points = [], []
+    for name, *args in calls:
+        if name == "glBegin":
+            points = [] if args == [GL.GL_TRIANGLE_STRIP] else None
+        elif name == "glVertex3f" and points is not None:
+            points.append(math.hypot(args[0], args[2]))
+        elif name == "glEnd" and points:
+            borders.append(max(points))
+    return borders
+
+
+@pytest.mark.parametrize("zoom", [100, 40_000])
+def test_rings_end_where_the_alarm_level_changes(gl, zoom):
+    scene = open_scene([uav()])
+    scene.camera_distance = zoom  # здалеку апарат збільшено, а кільця мають лишатися справжніми
+    red, yellow, green = ring_borders(gl.draw(scene))
+    zones = scene.flight.uav.safe_zones
+
+    def risk(distance):
+        return risk_at(np.array([distance]), zones)[0]
+
+    assert risk(red) == pytest.approx(config.DANGER_RISK)
+    assert risk(yellow) == pytest.approx(config.WARNING_RISK)
+    assert risk(green - 1) > risk(green) == 0
+
+
+@pytest.mark.parametrize("ring, level", [(0, config.DANGER_RISK), (1, config.WARNING_RISK)])
+def test_plane_on_the_ring_raises_the_alarm_and_behind_it_does_not(gl, ring, level):
+    border = ring_borders(gl.draw(open_scene([uav()])))[ring]
+    risks = []
+    for distance in (border - 0.5, border + 0.5):
+        flight = open_scene([uav(), plane(x=distance, course=0, speed=120)]).flight  # летить поруч із тією ж швидкістю
+        risks.append(flight.risk_of(flight.uav))
+    assert risks[0] > level > risks[1]
