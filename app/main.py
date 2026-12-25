@@ -78,7 +78,7 @@ class MainWindow(QMainWindow):
         left_tabs = QTabWidget()
         self.model_browser = ModelBrowser(self.scene3d)
         self.properties_panel = PropertiesPanel()
-        self.templates_panel = TemplatesPanel(self.project, self.may_replace_scene)
+        self.templates_panel = TemplatesPanel(self.project, self.may_replace_scene, self.apply_typed)
         self.district_heights_panel = DistrictHeightsPanel(self.flight.kyiv_map)
         left_tabs.addTab(self.district_heights_panel, texts.TAB_DISTRICT_HEIGHTS)
         left_tabs.addTab(self.model_browser, texts.TAB_MODELS)

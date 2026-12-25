@@ -1,6 +1,8 @@
 """Поля для чисел: кома й крапка рівноцінні, недопустиме видно одразу, а на екрані завжди те, що на сцені."""
 
 import copy
+import json
+from pathlib import Path
 
 import pytest
 from PyQt6.QtCore import QPoint, QPointF, Qt
@@ -108,10 +110,26 @@ def test_fractional_height_of_a_district_survives(window, path):
     assert opened.district_heights_panel.table.cellWidget(0, 1).text() == "32,5"
 
 
-def test_typed_height_counts_even_without_enter(window):
+@pytest.mark.parametrize("button", ["старт", "шаблон", "експорт"])
+def test_typed_number_counts_even_without_enter(window, path, messages, button):
+    """На Mac кнопка не забирає фокус, тож з поля ніхто не вийшов."""
     type_in(window.district_heights_panel.table.cellWidget(0, 1), "44")
-    window.sim_panel.btn_start.click()
+    type_in(window.properties_panel.edit_speed, "95")
+    buttons = {
+        "старт": window.sim_panel.btn_start,
+        "шаблон": window.templates_panel.btn_save,
+        "експорт": window.district_heights_panel.save_btn,
+    }
+    buttons[button].click()
     assert window.flight.kyiv_map.districts[0].min_altitude == 44
+    if button == "старт":
+        assert window.flight.uav.speed == 95
+        return
+    saved = json.loads(Path(path).read_text(encoding="utf-8"))
+    if button == "шаблон":
+        assert saved["objects"][0]["speed"] == 95
+        saved = saved["min_altitudes"]
+    assert saved[window.flight.kyiv_map.districts[0].name] == 44
 
 
 @pytest.mark.parametrize("value, shown", [(61.23456, "61,23"), (12_345.0, "12345"), (-3.0, "-3")])

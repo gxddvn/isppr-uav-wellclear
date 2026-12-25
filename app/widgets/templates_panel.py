@@ -13,10 +13,11 @@ logger = logging.getLogger(__name__)
 class TemplatesPanel(QWidget):
     """Панель керування шаблонами симуляцій."""
 
-    def __init__(self, project, may_replace_scene=lambda: True, parent=None):
+    def __init__(self, project, may_replace_scene=lambda: True, apply_typed=lambda: None, parent=None):
         super().__init__(parent)
         self.project = project
         self.may_replace_scene = may_replace_scene  # питає про незбережені зміни
+        self.apply_typed = apply_typed  # щойно введене в поля теж має потрапити в шаблон
         self.scene3d = project.scene3d
 
         # 📁 Папка для збереження шаблонів за замовчуванням
@@ -69,6 +70,7 @@ class TemplatesPanel(QWidget):
     # 💾 Збереження шаблону
     # ---------------------------------------------------------
     def save_template(self):
+        self.apply_typed()
         # 🔸 Пропонуємо користувачу вибрати шлях, але дефолтно відкриваємо templates/
         with self.scene3d.paused():
             path, _ = QFileDialog.getSaveFileName(
