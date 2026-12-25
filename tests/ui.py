@@ -2,11 +2,12 @@
 
 import copy
 import itertools
+import os
 import sys
 
 import numpy as np
 from PyQt6.QtCore import QEvent, QPoint, QPointF, Qt
-from PyQt6.QtGui import QKeyEvent, QMouseEvent, QWheelEvent
+from PyQt6.QtGui import QFont, QFontDatabase, QKeyEvent, QMouseEvent, QWheelEvent
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
 
@@ -20,6 +21,13 @@ from core.paths import MAPS_DIR
 from tests.world import FixedModel, plane, uav
 
 _app = QApplication.instance() or QApplication([])
+
+if sys.platform == "win32":
+    # Без екрана Qt на Windows не бачить жодного шрифту: кожна літера стає широким квадратом, і панелі не вміщаються.
+    # Segoe UI 9 — шрифт, яким Windows малює справжнє вікно.
+    for _file in ("segoeui.ttf", "segoeuib.ttf"):
+        assert QFontDatabase.addApplicationFont(os.path.join(os.environ["SYSTEMROOT"], "Fonts", _file)) != -1, _file
+    _app.setFont(QFont("Segoe UI", 9))
 
 
 def open_scene(objects=(), min_altitude=0.0):
