@@ -12,11 +12,10 @@ from app import texts
 from core import config
 from core.flight import Control
 from core.maneuvers import Maneuver
-from core.objects import Mode
 from core.risk_model import Level, level_of, risk_at
 from tests.golden import load_scenarios, objects_of
 from tests.ui import open_window
-from tests.world import MANEUVERS, World, plane, template, uav
+from tests.world import MANEUVERS, World, plane, uav
 
 YELLOW = [uav(), plane(z=450)]  # летять назустріч, тривога одразу: до зіткнення 5 секунд
 RED = [uav(), plane(z=150)]  # менше двох
@@ -78,23 +77,6 @@ def test_program_waits_for_the_operator_and_then_maneuvers(objects, wait):
     assert countdown[0] == pytest.approx(wait)
     assert countdown == sorted(countdown, reverse=True)
     assert decisions[0].startswith("програма")
-
-
-@pytest.mark.parametrize("thinks", [0, 9, 18])
-def test_chosen_maneuver_names_the_distance_that_will_really_be(thinks):
-    """Числа поради оновлюються двічі на секунду. Доки оператор думав, вони застаріли б на 20 метрів."""
-    world = World(template("Uav_Scenario_1.json"), ml_risk=None)
-    world.start()
-    silence = iter([None] * thinks)
-    chosen = None
-    while not chosen:
-        [step] = world.flight.step(lambda _, options: next(silence, options[0]))
-        chosen = step.by_operator
-    closest = [world.distance()]
-    while world.uav.mode == Mode.MANEUVER:
-        world.step(operator=None)
-        closest.append(world.distance())
-    assert chosen.closest == pytest.approx(min(closest), abs=0.5)
 
 
 def test_program_does_not_interfere_when_the_operator_answers():
@@ -192,14 +174,13 @@ def test_chosen_maneuver_reaches_the_flight(window, paused):
     if paused:
         window.sim_panel.btn_pause.click()
     window.advice_panel.buttons[Maneuver.LEFT].click()
-    assert shown(window)[0].startswith("UAV #1: обрано «Вліво», під час маневру найближче буде")
+    assert shown(window)[0] == "UAV #1: обрано «Вліво»."  # без відстані: повертаючись, БПЛА її змінить
     if paused:
         assert window.flight.uav.mode == "route"
         window.sim_panel.btn_start.click()
     fly_window(window, 0.05)
     assert window.flight.uav.turn == config.TURN
-    [decision] = shown(window)  # порада зникла, рішення лишилось
-    assert decision.startswith("UAV #1: обрано «Вліво»")
+    assert shown(window) == ["UAV #1: обрано «Вліво»."]  # порада зникла, рішення лишилось
     window.sim_panel.btn_stop.click()
     assert shown(window) == []
 
@@ -210,7 +191,7 @@ def test_program_says_what_it_did_itself(window):
     assert shown(window)[-1] == "Без відповіді програма маневруватиме сама через 3\u00a0с."
     fly_window(window, config.ANSWER_S)
     [decision] = shown(window)
-    assert re.fullmatch(r"UAV #1: програма сама обрала «\w+», під час маневру найближче буде \d+\u00a0м\.", decision)
+    assert re.fullmatch(r"UAV #1: програма сама обрала «\w+»\.", decision)
 
 
 def test_impossible_maneuver_cannot_be_chosen():
