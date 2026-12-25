@@ -143,7 +143,10 @@ class AdvicePanel(QWidget):
         return next((advice for advice in candidates if advice.uav.name == shown), next(iter(candidates), None))
 
     def show_decisions(self, steps: list[UavStep]):
-        """Останнє рішення лишається на екрані: інакше не видно, чому БПЛА повернув."""
+        """
+        Останнє рішення лишається на екрані: інакше не видно, чому БПЛА повернув.
+        Відстані тут немає: після маневру БПЛА повертається на маршрут, і число з поради вже хибне.
+        """
         for name in self._answered:  # відповідь могла й не знадобитися: загроза саме минула
             self._decisions.pop(name, None)
         self._answered.clear()
@@ -156,9 +159,7 @@ class AdvicePanel(QWidget):
 
     def _add_decision(self, text: str, name: str, option: Option):
         self._decisions.pop(name, None)
-        self._decisions[name] = text.format(
-            name=name, maneuver=texts.MANEUVERS[option.maneuver], closest=option.closest
-        )
+        self._decisions[name] = text.format(name=name, maneuver=texts.MANEUVERS[option.maneuver])
 
     def _show_decisions(self):
         self.last_decision.setText("\n".join(list(self._decisions.values())[-config.DECISIONS_SHOWN :]))

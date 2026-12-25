@@ -375,10 +375,8 @@ class Flight:
             return
 
         advice = self._advise(uav, step.risk)
-        chosen = ask_operator(uav, advice.options)
-        if chosen:
-            # числа поради могли застаріти на пів секунди, а після вибору вони лишаються на екрані: рахуємо їх ще раз
-            step.by_operator = self._lookahead(uav).option(chosen.maneuver, chosen.altitude, chosen.turn)
+        step.by_operator = ask_operator(uav, advice.options)
+        if step.by_operator:
             self._maneuver(uav, step.by_operator, step.risk)
             uav.unanswered_ticks = 0
         elif advice.act_in_s == 0:
