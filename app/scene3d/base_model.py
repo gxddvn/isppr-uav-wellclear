@@ -1,42 +1,43 @@
-from OpenGL.GL import *
-from .draw_utils import draw_outline, draw_axis_gizmo, draw_trajectory
+from OpenGL.GL import glCallList, glPopMatrix, glPushMatrix, glRotatef, glScalef, glTranslatef
+
+from .draw_utils import draw_axis_gizmo, draw_outline, draw_trajectory
+
 
 class BaseModel3D:
-    def __init__(self, name, mesh, position=[0,0,0], rotation=[0,0,0],
-                    speed=0.0, altitude=50.0, scale=1.0, move_vector=(0,0,1)):
-        self.name = name
-        self.mesh = mesh
-        self.position = position
-        self.rotation = rotation
-        self.speed = speed
-        self.altitude = altitude
-        self.scale = scale
-        self.display_list = None
+    """Домішка до класів із core/objects.py: додає об'єкту 3D-модель і вміння намалювати себе."""
 
-        self.move_vector = list(move_vector)
-        self.initial_rotation = self.rotation.copy()
+    display_list = None  # 3D-модель, підготовлена для відеокарти
+    scale = 1.0  # масштаб 3D-моделі
+    has_axes = True  # чи показувати осі, коли об'єкт вибрано
+    model_yaw = 0.0  # на скільки градусів ніс 3D-моделі у файлі відвернуто від напряму вперед
 
-    def draw(self, selected=False):
-        """Малювання моделі та її обгортки, якщо selected=True"""
+    def draw(self, enlarge=1.0):
+        """enlarge — у скільки разів збільшити модель, щоб її було видно здалеку. На розрахунки не впливає."""
         glPushMatrix()
-        glTranslatef(*self.position)
-        glRotatef(self.rotation[1], 0, 1, 0)
-        glScalef(self.scale, self.scale, self.scale)
-
-        if self.mesh and self.display_list:
+        self._place(enlarge)
+        if self.display_list:
             glCallList(self.display_list)
-
-        if selected:
-            draw_outline(self.display_list)
-            draw_axis_gizmo()
-
         glPopMatrix()
 
-    def draw_trajectory(self):
-        draw_trajectory(
-            self.position,
-            self.rotation[1],
-            (0.2, 1.0, 0.2),
-            forward_vector=self.move_vector,
-            width=4.0
-        )
+    def _place(self, enlarge):
+        glTranslatef(*self.position)
+        glRotatef(self.course + self.model_yaw, 0, 1, 0)
+        glScalef(*[self.scale * enlarge] * 3)
+
+    def draw_outline(self, enlarge=1.0):
+        """Показує, що об'єкт вибрано."""
+        draw_outline(lambda: self.draw(enlarge))
+        if self.has_axes:
+            glPushMatrix()
+            self._place(enlarge)
+            draw_axis_gizmo()
+            glPopMatrix()
+
+    def draw_surroundings(self, level=None):
+        """
+        Напівпрозоре навколо моделі, у справжньому розмірі. Сцена малює це після всіх моделей.
+        level — рівень тривоги цього об'єкта; None, коли польоту немає.
+        """
+
+    def draw_trajectory(self, enlarge=1.0):
+        draw_trajectory(self.position, self.course, (0.2, 1.0, 0.2), length=50.0 * enlarge, width=4.0)

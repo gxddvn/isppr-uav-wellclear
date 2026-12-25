@@ -1,0 +1,129 @@
+{
+  "title": "Лоб у лоб на одній висоті",
+  "objects": [
+    {
+      "id": "UAV #1",
+      "type": "UAV",
+      "position": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "rotation": [
+        0,
+        0.0,
+        0
+      ],
+      "altitude": 50.0,
+      "speed": 120.0,
+      "move_vector": [
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "Plane #1",
+      "type": "Obstacle",
+      "position": [
+        0.0,
+        50.0,
+        250.0
+      ],
+      "rotation": [
+        0,
+        270.0,
+        0
+      ],
+      "altitude": 50.0,
+      "speed": 180.0,
+      "move_vector": [
+        -1,
+        0,
+        0
+      ]
+    }
+  ],
+  "now": {
+    "risk": 0.7,
+    "warning": {
+      "Вправо": {
+        "risk": 0.227,
+        "altitude": 50.0
+      },
+      "Вліво": {
+        "risk": 0.227,
+        "altitude": 50.0
+      },
+      "Підйом": {
+        "risk": 0.799,
+        "altitude": 70.0
+      },
+      "Спуск": {
+        "risk": 0.799,
+        "altitude": 30.0
+      }
+    },
+    "danger": {
+      "choice": "Вправо",
+      "scores": {
+        "Підйом": 0.899,
+        "Спуск": 0.899,
+        "Вправо": 0.289,
+        "Вліво": 0.289
+      }
+    },
+    "flights": {
+      "Підйом": {
+        "closest": 40.0,
+        "max_risk": 0.7,
+        "decisions": [
+          "оператор: Підйом",
+          "оператор: Підйом"
+        ],
+        "end_altitude": 90.0
+      },
+      "Спуск": {
+        "closest": 40.0,
+        "max_risk": 0.7,
+        "decisions": [
+          "оператор: Спуск",
+          "оператор: Спуск"
+        ],
+        "end_altitude": 10.0
+      },
+      "Вліво": {
+        "closest": 138.68,
+        "max_risk": 0.7,
+        "decisions": [
+          "оператор: Вліво"
+        ],
+        "end_altitude": 50.0
+      },
+      "Вправо": {
+        "closest": 138.68,
+        "max_risk": 0.7,
+        "decisions": [
+          "оператор: Вправо"
+        ],
+        "end_altitude": 50.0
+      }
+    },
+    "silent operator": {
+      "програма лише радить": {
+        "closest": 0.0,
+        "max_risk": 1.0,
+        "decisions": [],
+        "end_altitude": 50.0
+      },
+      "програма маневрує сама": {
+        "closest": 92.45,
+        "max_risk": 0.8,
+        "decisions": [
+          "програма: Вправо"
+        ],
+        "end_altitude": 50.0
+      }
+    }
+  }
+}

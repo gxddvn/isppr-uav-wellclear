@@ -1,35 +1,19 @@
-from OpenGL.GL import *
-from OpenGL.GLU import *
+from OpenGL.GL import glColor3f, glPopMatrix, glPushMatrix, glRotatef, glTranslatef
+from OpenGL.GLU import gluCylinder, gluDeleteQuadric, gluDisk, gluNewQuadric, gluSphere
+
+from core.objects import Cylinder, Sphere
+
 from .base_model import BaseModel3D
-import math
-
-class StaticObstacle:
-    def __init__(self, position=(0, 0, 0)):
-        self.position = position  # x, y, z
-        self.color = (0.5, 0.5, 0.5)
-
-    def draw(self):
-        pass
-
-    def set_color(self, color):
-        self.color = color
 
 
-class CylinderModel(BaseModel3D):
-    def __init__(self, name, position=(0,0,0), radius=10, height=50):
-        super().__init__(name, None, position, [0, 0, 0])
-        self.radius = radius
-        self.height = height
-        self.color = (1.0, 1.0, 0.0)
+class CylinderModel(BaseModel3D, Cylinder):
+    color = (1.0, 1.0, 0.0)
+    has_axes = False
 
-    def draw(self, selected=False):
+    def draw(self, enlarge=1.0):
         glPushMatrix()
         glTranslatef(*self.position)
-
-        if selected:
-            glColor3f(1.0, 0.6, 0.0)
-        else:
-            glColor3f(*self.color)
+        glColor3f(*self.color)
 
         glRotatef(-90, 1, 0, 0)
 
@@ -46,15 +30,17 @@ class CylinderModel(BaseModel3D):
         gluDeleteQuadric(quad)
         glPopMatrix()
 
-class SphereModel(BaseModel3D):
-    def __init__(self, name, position=(0,0,0), diameter=20):
-        super().__init__(name, None, position, [0, 0, 0])
-        self.diameter = diameter
-        self.color = (0.6, 0.0, 0.8)
 
-    def draw(self, selected=False):
+class SphereModel(BaseModel3D, Sphere):
+    color = (0.6, 0.0, 0.8)
+    has_axes = False
+
+    def draw(self, enlarge=1.0):
         glPushMatrix()
-        glTranslatef(*self.position)
+        x, base, z = self.position
+        glTranslatef(x, base + self.diameter / 2, z)
         glColor3f(*self.color)
-        gluSphere(gluNewQuadric(), self.diameter/2, 32, 32)
+        quad = gluNewQuadric()
+        gluSphere(quad, self.diameter / 2, 32, 32)
+        gluDeleteQuadric(quad)
         glPopMatrix()

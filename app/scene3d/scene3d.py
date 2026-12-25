@@ -1,101 +1,127 @@
-import os
+import logging
+from contextlib import contextmanager
+from enum import StrEnum
+
+from OpenGL.GL import (
+    GL_AMBIENT,
+    GL_BLEND,
+    GL_COLOR_BUFFER_BIT,
+    GL_COLOR_MATERIAL,
+    GL_DEPTH_BUFFER_BIT,
+    GL_DEPTH_TEST,
+    GL_DIFFUSE,
+    GL_LIGHT0,
+    GL_LIGHT_MODEL_TWO_SIDE,
+    GL_LIGHTING,
+    GL_NORMALIZE,
+    GL_ONE,
+    GL_ONE_MINUS_SRC_ALPHA,
+    GL_POSITION,
+    GL_SMOOTH,
+    GL_SRC_ALPHA,
+    GL_TRUE,
+    glBlendFuncSeparate,
+    glClear,
+    glClearColor,
+    glEnable,
+    glLightfv,
+    glLightModeli,
+    glShadeModel,
+)
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtOpenGLWidgets import QOpenGLWidget
-from PyQt6.QtCore import Qt, QTimer
-from OpenGL.GL import *
-from OpenGL.GLU import *
 from PyQt6.QtWidgets import QMessageBox
-from PyQt6.QtWidgets import QInputDialog
+
+from app import texts
+from app.scene_files import SceneFiles
+from core import config
+from core.flight import Control, Flight
+from core.maneuvers import Maneuver, Option
+from core.objects import UAV
+from core.risk_model import Level
 
 from .camera import apply_camera, set_projection
-from .draw_utils import draw_grid, draw_outline, draw_axis_gizmo, draw_trajectory, create_display_list, draw_cube
-from .model_loader import load_gltf_model
+from .draw_utils import create_display_list
 from .mouse_events import SceneMouseHandler
-from .base_model import BaseModel3D
-from .uav import UAV
-from .obstacle import Obstacle
-from core.risk_model import compute_distance, compute_alt_diff, compute_heading_diff, wald, hurwicz, laplace, savage, compute_collaborative_risk, hybrid_decision
-import math
-import numpy as np
-import copy
-from .kyiv_map import KyivMapLayer
-from core.map_generator import generate_kyiv_map_png, load_kyiv_districts
+from .obstacle import PlaneModel
 from .static_obstacle import CylinderModel, SphereModel
+from .uav import UAVModel
+
+logger = logging.getLogger(__name__)
+
+
+SUN = (0.4, 1.0, -0.7, 0.0)  # звідки світить: згори, з південного заходу; 0 наприкінці — світло звідусіль однакове
+
+MODEL_CLASSES = {cls.kind: cls for cls in (UAVModel, PlaneModel, CylinderModel, SphereModel)}
+
+
+class State(StrEnum):
+    """Що зараз із польотом. Лише з цього малюються кнопки, рядок стану й заборона правити сцену."""
+
+    STOPPED = "stopped"
+    RUNNING = "running"
+    WAITING = "waiting"  # летить, і є порада, на яку оператор ще не відповів
+    PAUSED = "paused"
+
 
 class Scene3D(QOpenGLWidget, SceneMouseHandler):
-    def __init__(self, parent=None, ml_system=None, log_func=print):
+    """
+    Малює політ і передає йому дії користувача. Усі розрахунки — в core/flight.py.
+
+    Від «Старту» до «Стопу», на паузі теж, сцену не правлять: інакше «Стоп» не знав би, що повертати.
+    Новий проєкт і шаблон спершу закінчують політ.
+    """
+
+    state_changed = pyqtSignal(State)
+    scene_replaced = pyqtSignal()  # на сцені все нове: об'єкти, висоти районів, швидкість програвання, режим
+    stepped = pyqtSignal(list)  # зроблено крок; список UavStep
+    picked = pyqtSignal(object)  # натиснули на об'єкт, а None — повз усі
+
+    def __init__(self, flight: Flight, files: SceneFiles, parent=None):
         super().__init__(parent)
-        
-        BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        map_path = os.path.join(BASE_DIR, "assets/maps/kyiv_map.png")
-        bounds = generate_kyiv_map_png(map_path)
-        districts = load_kyiv_districts()
-
-        print(districts[["name", "admin_level"]])
-
-        self.kyiv_map = KyivMapLayer(
-            texture_path=map_path,
-            geojson_path=os.path.join(BASE_DIR, "assets/maps/kyiv_districts_clean.geojson"),
-            bounds=bounds
-        )
-
         self.setMinimumSize(800, 600)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setMouseTracking(True)  # щоб помітити, що кнопку відпустили, коли сцена цього не чула
 
-        self.ml_system = ml_system
-        self.log_func = log_func
+        self.flight = flight
+        self.kyiv_map = files.kyiv_map
+        self.meshes = files.meshes
+        self.load_errors = files.errors
 
         # Камера
-        self.camera_distance = 400.0
-        self.camera_yaw = -180.0
-        self.camera_pitch = 25.0
-        self.rotate_sensitivity = 0.5
-        self.initial_states = {}
+        self.camera_distance = config.CAMERA_DISTANCE
+        self.camera_yaw = config.CAMERA_YAW
+        self.camera_pitch = config.CAMERA_PITCH
+        self.held_target = None  # поки модель перетягують, камера дивиться сюди
 
-        self.min_altitude_margin = 5.0
-
-        self.min_vertical_buffer = 5.0
-
-        try:
-            self.mesh_uav = load_gltf_model(os.path.join(BASE_DIR, r"assets\models\uav", "scene.gltf"))
-            self.mesh_plane = load_gltf_model(os.path.join(BASE_DIR, r"assets\models\plane", "scene.gltf"))
-        except FileNotFoundError as e:
-            print(f"[Scene3D] ⚠️ Model load failed: {e}")
-            self.mesh_uav = None
-            self.mesh_plane = None
-
-        # --- Масив моделей у сцені ---
-        self.objects = []
-        if self.mesh_uav:
-            self.objects.append(UAV("UAV #1", self.mesh_uav,))
-        if self.mesh_plane:
-            self.objects.append(Obstacle("Plane #1", self.mesh_plane,))
-
-        # --- Ініціалізація стартових координат ---
-        for obj in self.objects:
-            self.initial_states[obj.name] = (obj.position.copy(), obj.rotation.copy())
-
-        # --- Поточний вибір ---
         self.selected = None
+        self.display_lists: dict[str, int] = {}  # тип об'єкта → його 3D-модель, підготовлена для відеокарти
 
         # --- Симуляція ---
         self.is_simulating = False
+        self.levels: dict[str, Level] = {}  # ім'я БПЛА → рівень тривоги на останньому кроці
+        self._told_state = State.STOPPED  # про цей стан решта вікна вже знає
+        self._answers: dict[str, Maneuver] = {}  # ім'я БПЛА → маневр, який щойно обрав оператор
         self.timer = QTimer(self)
+        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.timer.timeout.connect(self.update_simulation_step)
-        self.sim_speed = 1.0  # множник швидкості
-        self.apply_model_altitudes()
 
-    def generate_unique_name(self, base_name: str) -> str:
-        """
-        Генерує унікальне ім'я для нового об'єкта.
-        Наприклад: UAV #1, UAV #2, Obstacle #1, Obstacle #2.
-        """
-        existing_names = {obj.name for obj in self.objects}
-        counter = 1
-        name = f"{base_name} #{counter}"
-        while name in existing_names:
-            counter += 1
-            name = f"{base_name} #{counter}"
-        return name
+    @property
+    def objects(self):
+        return self.flight.objects
+
+    @property
+    def camera_target(self):
+        """Камера тримає в центрі БПЛА: на карті всього міста апарат завбільшки 10 м не видно."""
+        if self.held_target:
+            return self.held_target
+        focus = self.flight.uav or next(iter(self.objects), None)
+        return (focus.position[0], focus.altitude, focus.position[2]) if focus else (0.0, 0.0, 0.0)
+
+    @property
+    def enlarge(self) -> float:
+        """У скільки разів збільшено апарати, щоб їх було видно здалеку."""
+        return max(1.0, self.camera_distance / config.CAMERA_DISTANCE)
 
     def initializeGL(self):
         glClearColor(0.1, 0.1, 0.12, 1.0)
@@ -106,505 +132,187 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
 
         glEnable(GL_LIGHTING)
         glEnable(GL_LIGHT0)
-        glLightfv(GL_LIGHT0, GL_POSITION, [1.0, 1.0, 1.0, 0.0])
-        glLightfv(GL_LIGHT0, GL_DIFFUSE, [1.0, 1.0, 1.0, 1.0])
+        glLightfv(GL_LIGHT0, GL_DIFFUSE, [0.7, 0.7, 0.7, 1.0])
         glLightfv(GL_LIGHT0, GL_AMBIENT, [0.2, 0.2, 0.2, 1.0])
+        glLightModeli(GL_LIGHT_MODEL_TWO_SIDE, GL_TRUE)  # деталі моделей пласкі, їх видно з обох боків
 
         glEnable(GL_BLEND)
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+        # Друга пара — для прозорості самої картинки: вона лишається повністю непрозорою.
+        # Інакше вікно ще раз змішує сцену зі своїм тлом, і світлі кольори стають зовсім іншими.
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
 
         self.kyiv_map.load_texture_qt()
-        
-        for obj in self.objects:
-            if obj.mesh:
-                obj.display_list = create_display_list(obj.mesh)
+        self.display_lists.clear()  # підготовлене для попереднього з'єднання з відеокартою вже не існує
 
-    def resizeGL(self, w, h):
-        set_projection(w, h)
+    def _display_list(self, kind: str):
+        """Модель готуємо, коли її вперше малюємо: лише тоді вікно вже має справу з відеокартою."""
+        if kind in self.meshes and kind not in self.display_lists:
+            self.display_lists[kind] = create_display_list(self.meshes[kind])
+        return self.display_lists.get(kind)
 
     def paintGL(self):
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
-        glLoadIdentity()
+        set_projection(self.width(), self.height(), self.camera_distance)
         apply_camera(self)
+        glLightfv(GL_LIGHT0, GL_POSITION, SUN)  # після камери: сонце стоїть на місці, коли її повертають
 
-        draw_grid(self.kyiv_map, step=500)
+        self.kyiv_map.draw()
 
-        if self.kyiv_map:
-            self.kyiv_map.draw()
-            self.kyiv_map.draw_min_altitude_boxes()
-
+        enlarge = self.enlarge
         for obj in self.objects:
-            obj.draw(selected=(self.selected == obj))
+            obj.display_list = self._display_list(obj.kind)
+            obj.draw(enlarge)
 
         # --- Траєкторії для UAV та Obstacle ---
         for obj in self.objects:
-            obj.draw_trajectory()
+            obj.draw_trajectory(enlarge)
 
-    def add_model(self, model_type: str):
-        model = None
+        # --- Райони й зони навколо БПЛА: напівпрозорі, тому після всього, що видно крізь них ---
+        self.kyiv_map.draw_min_altitude_boxes()
+        for obj in self.objects:
+            obj.draw_surroundings(self.levels.get(obj.name))
 
-        if model_type == "UAV":
-            mesh = self.mesh_uav
-            name = self.generate_unique_name("UAV")
-            model = UAV(name, mesh, [0, 0, 0], [0, 0, 0])
+        if self.selected:
+            self.selected.draw_outline(enlarge)
 
-            if mesh:
-                model.display_list = create_display_list(mesh)
-
-        elif model_type == "Obstacle":
-            mesh = self.mesh_plane
-            name = self.generate_unique_name("Plane")
-            model = Obstacle(name, mesh, [0, 0, 0], [0, 0, 0])
-
-            if mesh:
-                model.display_list = create_display_list(mesh)
-
-        elif model_type == "Cylinder":
-            name = self.generate_unique_name("Cylinder")
-            model = CylinderModel(name, position=[0, 0, 0], radius=20, height=80)
-
-        elif model_type == "Sphere":
-            name = self.generate_unique_name("Sphere")
-            model = SphereModel(name, position=[0, 0, 0], diameter=40)
-
-        else:
-            print("[Scene3D] ❌ Unknown model type:", model_type)
-            return None
-
-        self.objects.append(model)
+    def add_model(self, kind: str):
+        """Новий об'єкт з'являється там, куди дивиться камера, інакше на карті міста його не знайти."""
+        x, _, z = self.camera_target
+        model = self.flight.add(kind)
+        model.position[0], model.position[2] = x, z
         self.update()
         return model
 
-    def get_objects_data(self):
-        """Отримує дані про всі об’єкти на сцені."""
-        data = []
-        for obj in self.objects:
-            data.append({
-                "id": obj.name,
-                "type": obj.__class__.__name__,
-                "position": list(obj.position),
-                "rotation": list(obj.rotation),
-                "altitude": getattr(obj, "altitude", 0),
-                "speed": getattr(obj, "speed", 0),
-                "move_vector": list(getattr(obj, "move_vector", [0,0,0]))
-            })
-        return data
-
-    def load_objects_from_template(self, objects_data):
-        """Очищає сцену та відновлює об’єкти із шаблону."""
-        print("[TEMPLATE] Завантаження шаблону...")
-        self.objects.clear()
-        self.objects = []
-
-        for obj_data in objects_data:
-            model_type = obj_data["type"]
-            name = obj_data["id"]
-            position = obj_data["position"]
-            rotation = obj_data["rotation"]
-
-            altitude = obj_data.get("altitude", position[1])
-            speed = obj_data.get("speed", 0.0)
-            move_vector = obj_data.get("move_vector", [0, 0, 1])
-
-            if model_type == "UAV":
-                mesh = self.mesh_uav
-                obj = UAV(name, mesh, position, rotation)
-            elif model_type == "Obstacle":
-                mesh = self.mesh_plane
-                obj = Obstacle(name, mesh, position, rotation)
-            else:
-                print(f"[TEMPLATE] ⚠️ Невідомий тип: {model_type}")
-                continue
-
-            obj.altitude = altitude
-            obj.speed = speed
-            obj.move_vector = move_vector
-
-            if mesh:
-                obj.display_list = create_display_list(mesh)
-
-            self.objects.append(obj)
-            print(f"[TEMPLATE] ✅ Додано {name}: alt={altitude}, speed={speed}, mv={move_vector}")
-
-        # 🔹 Оновлюємо початковий стан для Stop
-        self.initial_states.clear()
-        for obj in self.objects:
-            self.initial_states[obj.name] = (obj.position.copy(), obj.rotation.copy())
-
-        # Оновлюємо позиції по висотах і перемальовуємо
-        self.apply_model_altitudes()
+    def load_objects(self, objects, min_altitudes=None, speed_factor=None, control=Control.ADVISE):
+        """
+        Замінює сцену на записану у файлі, і політ на цьому закінчується.
+        Якщо файл зламано, кидає помилку: сцена лишається, політ триває.
+        """
+        self.flight.load(objects, min_altitudes, speed_factor, control)
+        self._end_simulation()
+        self.selected = None
         self.update()
 
-        # ✅ Оновлення списку у ModelBrowser
-        if hasattr(self, 'model_browser') and self.model_browser:
-            self.model_browser.refresh_list()
-            if self.model_browser.list.count() > 0:
-                self.model_browser.list.setCurrentRow(0)
+        if hasattr(self, "model_browser") and self.model_browser:
+            self.model_browser.show_new_scene()
+        self.scene_replaced.emit()
 
-        self.refresh_model_list()
-        print("[TEMPLATE] Завантаження завершено.")
-
-    def refresh_model_list(self):
-        """Оновлює список моделей у панелі керування або селекті."""
-        self.model_list = [obj.name for obj in self.objects]  # якщо потрібен список імен
-        # Якщо є UI-селект:
-        if hasattr(self, 'model_select_widget'):
-            self.model_select_widget.clear()
-            self.model_select_widget.addItems(self.model_list)
-        print("[UI] Список моделей оновлено.")
-
-    def select_model(self, obj: BaseModel3D):
-        """Вибір моделі зі сцени."""
+    def select_model(self, obj):
+        """Показує на сцені, що об'єкт вибрано. None — не вибрано жодного."""
         self.selected = obj
         self.update()
 
-    def update_initial_state(self, obj: BaseModel3D):
-        """Оновлює початкову позицію та поворот моделі після змін."""
-        # 🔹 Синхронізуємо позицію з висотою перед збереженням
-        obj.position[1] = obj.altitude
-        self.initial_states[obj.name] = (obj.position.copy(), obj.rotation.copy())
-        print(f"[STATE] updated initial state for {obj.name}: pos={obj.position}, alt={obj.altitude}")
-
-
-    def start_simulation(self):
-        if not self.can_start_simulation():
-            QMessageBox.warning(self, "Помилка", "Не всі моделі мають швидкість і висоту!")
-            return
-
-        self.apply_model_altitudes()
-
-        for obj in self.objects:
-            if isinstance(obj, UAV):
-                min_alt = self.get_local_min_altitude_for(obj)
-                if obj.altitude < min_alt:
-                    QMessageBox.warning(
-                        self,
-                        "Помилка",
-                        f"Модель {obj.name} знаходиться нижче мінімальної висоти району {min_alt:.1f} м!"
-                    )
-                    return
-
-        self.is_simulating = True
-        self.timer.start(50)
-        print("[Simulation] ▶ Запущено")
-
-    def pause_simulation(self):
-        self.is_simulating = False
-        self.timer.stop()
-        print("[Simulation] ⏸ Пауза")
-
-    def resume_simulation(self):
-        self.is_simulating = True
-        self.timer.start(50)
-        print("[Simulation] ▶ Simulation resumed")
-
-    def stop_simulation(self):
-        self.is_simulating = False
-        self.timer.stop()
-        for obj in self.objects:
-            if obj.name in self.initial_states:
-                pos, rot = self.initial_states[obj.name]
-                obj.position = pos.copy()
-                obj.rotation = rot.copy()
-        self.update()
-        print("[Simulation] ⏹ Зупинено")
-
-    def set_min_altitude(self, value: float):
-        """Задає мінімальну висоту польоту і оновлює сцену."""
-        self.min_altitude = value
-        self.update()
-
-
-    def can_start_simulation(self):
-        """Перевірка, чи всі об’єкти мають speed і altitude"""
-        for obj in self.objects:
-            if isinstance(obj, (CylinderModel, SphereModel)):
-                continue
-            if obj.speed <= 0 or obj.altitude <= 0:
-                return False
-        return True
-    
-    def handle_warning_zone(self, uav, obstacles):
-        def _normalize(v):
-            norm = math.sqrt(sum(c*c for c in v))
-            return [c / norm if norm > 0 else 0.0 for c in v]
-
-        base_forward = [0, 0, 1]
-        max_iter = 20
-
-        candidate_moves = [
-            {"name": "Підйом", "direction": [0, 1, 0], "base_vector": base_forward.copy()},
-            {"name": "Спуск", "direction": [0, -1, 0], "base_vector": base_forward.copy()},
-            {"name": "Вліво", "direction": [-1, 0, 0], "base_vector": base_forward.copy()},
-            {"name": "Вправо", "direction": [1, 0, 0], "base_vector": base_forward.copy()},
-        ]
-
-        evaluated = []
-
-        for move in candidate_moves:
-            temp_uav = copy.deepcopy(uav)
-            step = 1.0
-            for i in range(max_iter):
-                temp_uav.altitude += move["direction"][1] * step
-                temp_uav.move_vector = [b + move["direction"][0] * step for b in move["base_vector"]]
-                temp_uav.move_vector = _normalize(temp_uav.move_vector)
-
-                risk = compute_collaborative_risk(
-                    temp_uav, obstacles, self.ml_system,
-                    gamma=2.0, min_altitude=self.get_local_min_altitude_for(temp_uav)
-                )
-
-                if risk < 0.3:
-                    evaluated.append({
-                        "name": move["name"],
-                        "altitude": temp_uav.altitude,
-                        "move_vector": temp_uav.move_vector,
-                        "risk": round(risk, 3)
-                    })
-                    break
-            else:
-                evaluated.append({
-                    "name": move["name"],
-                    "altitude": temp_uav.altitude,
-                    "move_vector": temp_uav.move_vector,
-                    "risk": round(risk, 3)
-                })
-
-        return evaluated
-
-
-    def handle_danger_zone(self, uav, obstacles):
-        """
-        Обирає безпечний маневр для UAV, з пріоритетом на збільшення вертикального розриву.
-        Якщо існують кандидати, які для ВСІХ перешкод збільшують |vert_diff| -> вибираємо лише серед них.
-        Інакше застосовуємо звичайну оцінку, але з жорсткою пеналізацією за зменшення вертикального розриву.
-        Замість миттєвої зміни висоти задаємо uav.target_altitude (плавне наближення робиться в move_model).
-        """
-        def _normalize(v):
-            norm = math.sqrt(sum(c * c for c in v))
-            return [c / norm if norm > 0 else 0.0 for c in v]
-
-        base_forward = [0, 0, 1]
-        side_mag = 0.8
-
-        candidate_moves = [
-            {"name": "Підйом", "altitude": uav.altitude + 5, "move_vector": base_forward.copy()},
-            {"name": "Спуск", "altitude": max(self.get_local_min_altitude_for(uav), uav.altitude - 5), "move_vector": base_forward.copy()},
-            {"name": "Вліво", "altitude": uav.altitude, "move_vector": [-side_mag, 0, 1]},
-            {"name": "Вправо", "altitude": uav.altitude, "move_vector": [side_mag, 0, 1]},
-        ]
-        for move in candidate_moves:
-            move["move_vector"] = _normalize(move["move_vector"])
-
-        moves_increase_separation = []
-        orig_vert_diffs = [uav.altitude - obs.altitude for obs in obstacles] if obstacles else [0.0]
-
-        for move in candidate_moves:
-            increases_all = True
-            worst_delta = None
-            for obs_idx, obs in enumerate(obstacles):
-                orig = orig_vert_diffs[obs_idx]
-                new = move["altitude"] - obs.altitude
-                delta = abs(new) - abs(orig)
-                if worst_delta is None or delta < worst_delta:
-                    worst_delta = delta
-                if delta <= 0.0:
-                    increases_all = False
-            if increases_all:
-                moves_increase_separation.append(move)
-
-        eval_moves = moves_increase_separation if moves_increase_separation else candidate_moves
-
-        payoff_matrix = np.zeros((len(eval_moves), len(obstacles)))
-        lookahead_s = 5.0
-
-        for i, move in enumerate(eval_moves):
-            temp_uav = copy.deepcopy(uav)
-            temp_uav.altitude = move["altitude"]
-            temp_uav.move_vector = move["move_vector"]
-
-            mv_norm = _normalize(temp_uav.move_vector)
-            speed_ms = max(temp_uav.speed / 3.6, 0.1)
-            dx = mv_norm[0] * speed_ms * lookahead_s
-            dz = mv_norm[2] * speed_ms * lookahead_s
-
-            total_risk = 0.0
-            total_vert_penalty = 0.0
-            for j, obs in enumerate(obstacles):
-                proj_pos = [temp_uav.position[0] + dx, temp_uav.position[1], temp_uav.position[2] + dz]
-                hor_dist = compute_distance([proj_pos[0], 0, proj_pos[2]], [obs.position[0], 0, obs.position[2]])
-                new_vert = temp_uav.altitude - obs.altitude
-                orig_vert = uav.altitude - obs.altitude
-
-                risk = compute_collaborative_risk(uav, obstacles, self.ml_system, gamma=2.0, min_altitude=self.get_local_min_altitude_for(uav))
-
-                vert_delta = abs(new_vert) - abs(orig_vert)
-                if vert_delta < 0:
-                    total_vert_penalty += (-vert_delta)
-
-                vert_change_toward_obs = max(0.0, abs(orig_vert) - abs(new_vert))
-                risk += vert_change_toward_obs * 0.08
-                if new_vert > 10.0:
-                    risk -= 0.03
-
-                risk += 1.0 / (hor_dist + 0.1)
-                if temp_uav.altitude <= self.get_local_min_altitude_for(uav) + self.min_altitude_margin:
-                    risk += 1.0
-                if temp_uav.altitude - uav.altitude > 15:
-                    risk += 0.1
-
-                total_risk += risk
-
-            if not moves_increase_separation:
-                total_risk += total_vert_penalty * 5.0
-
-            payoff_matrix[i, :] = total_risk
-            self.log_func(f"[DEBUG] Eval Move '{move['name']}' -> alt={move['altitude']}, total_risk={total_risk:.3f}, vert_penalty={total_vert_penalty:.3f}")
-
-        if len(eval_moves) == 0:
-            chosen_move = candidate_moves[0]
-        else:
-            current_risk = compute_collaborative_risk(uav, obstacles, self.ml_system, gamma=2.0, min_altitude=self.get_local_min_altitude_for(uav))
-            self.log_func(f"[DEBUG] Current risk: {current_risk:.3f}")
-            decision_index, strategy = hybrid_decision(payoff_matrix, current_risk)
-            chosen_move = eval_moves[int(decision_index)]
-
-        uav.target_altitude = max(self.get_local_min_altitude_for(uav), chosen_move["altitude"])
-        uav.move_vector = _normalize(chosen_move["move_vector"])
-        uav._maneuver_hold_ticks = int(1.0 / (self.timer.interval() / 1000.0))
-        self.log_func(f"[MANEUVER] Selected '{chosen_move['name']}' alt_target={uav.target_altitude}, vec={uav.move_vector}, strategy={strategy if 'strategy' in locals() else 'N/A'}")
-
-
-    def update_simulation_step(self):
-        if self.ml_system is None:
-            print("[STEP] ❌ ML System не передана — вихід")
-            return
-
-        uav = next((o for o in self.objects if isinstance(o, UAV)), None)
-        obstacles = [o for o in self.objects if isinstance(o, Obstacle)]
-        if not uav:
-            print("[STEP] ❌ UAV не знайдено — вихід")
-            return
-
-        risk = compute_collaborative_risk(uav, obstacles, self.ml_system,
-                                        gamma=2.0, min_altitude=self.get_local_min_altitude_for(uav))
-        self.log_func(f"[STEP] Risk={risk:.3f}")
-        print(f"[STEP] Risk={risk:.3f}")
-
-        if hasattr(uav, "_maneuver_in_progress") and uav._maneuver_in_progress:
-            for obj in self.objects:
-                self.move_model(obj)
-            self.update()
-            current_risk = compute_collaborative_risk(uav, obstacles, self.ml_system,
-                                                    gamma=2.0, min_altitude=self.get_local_min_altitude_for(uav))
-            if current_risk < 0.3 or current_risk >= 0.7:
-                uav._maneuver_in_progress = False
-            return
-
-        if risk < 0.3:
-            print(f"[STEP Low] Risk={risk:.3f}")
-            for obj in self.objects:
-                self.move_model(obj)
-            self.update()
-            return
-
-        elif risk < 0.7:
+    @contextmanager
+    def paused(self):
+        """Поки відкрито вікно з питанням, політ чекає. Потім триває далі, якщо його за цей час не закінчили."""
+        was_simulating = self.is_simulating
+        if was_simulating:
             self.pause_simulation()
-
-            evaluated = self.handle_warning_zone(uav, obstacles)
-
-            options = [f"{m['name']} (ризик {int(m['risk']*100)}%)" for m in evaluated]
-
-            choice, ok = QInputDialog.getItem(
-                self,
-                "Жовта зона",
-                "Оберіть маневр:",
-                options,
-                0,
-                False
-            )
-
-            if ok:
-                idx = options.index(choice)
-                move = evaluated[idx]
-
-                uav.target_altitude = move["altitude"]
-                uav.move_vector = move["move_vector"]
-                uav._maneuver_in_progress = True
+        try:
+            yield
+        finally:
+            if was_simulating and self.flight.in_progress:
                 self.resume_simulation()
 
-        else:
-            print(f"[STEP Danger] Risk={risk:.3f}")
-            if hasattr(uav, "_maneuver_hold_ticks") and uav._maneuver_hold_ticks > 0:
-                uav._maneuver_hold_ticks -= 1
-            else:
-                self.handle_danger_zone(uav, obstacles)
+    def start_simulation(self):
+        """Починає політ або продовжує його після паузи."""
+        if self.is_simulating:
+            return
+        problem = self.flight.prepare_start()
+        if problem:
+            text = texts.START_PROBLEMS[problem.reason].format(
+                name=problem.name, altitude=problem.altitude, margin=config.MIN_ALTITUDE_MARGIN
+            )
+            QMessageBox.warning(self, texts.ERROR, text)
+            return
+        self._run()
+        logger.info("Симуляцію запущено")
 
-        for obj in self.objects:
-            if isinstance(obj, (UAV, Obstacle)):
-                self.move_model(obj)
+    @property
+    def state(self) -> State:
+        if not self.flight.in_progress:
+            return State.STOPPED
+        if not self.is_simulating:
+            return State.PAUSED
+        return State.WAITING if self.flight.advice else State.RUNNING
 
+    def _tell_state(self):
+        if self.state != self._told_state:
+            self._told_state = self.state
+            self.state_changed.emit(self.state)
+
+    def _run(self):
+        self.is_simulating = True
+        self.timer.start(self._step_interval())
+        self._tell_state()
+
+    def _step_interval(self) -> int:
+        """Скільки мілісекунд чекати між кроками. Сам крок завжди той самий, тому політ від цього не залежить."""
+        return round(config.STEP_S * 1000 / self.flight.speed_factor)
+
+    def set_speed_factor(self, speed_factor: float):
+        self.flight.speed_factor = speed_factor
+        if self.is_simulating:
+            self.timer.setInterval(self._step_interval())
+
+    def pause_simulation(self):
+        if not self.is_simulating:
+            return
+        self.is_simulating = False
+        self.timer.stop()
+        self._tell_state()
+        logger.info("Симуляцію призупинено")
+
+    def resume_simulation(self):
+        self._run()
+        logger.info("Симуляцію продовжено")
+
+    def stop_simulation(self):
+        """Закінчує політ і повертає сцену, якою вона була на «Старті»."""
+        if not self.flight.in_progress:
+            return
+        self.flight.reset()
+        self._end_simulation()
+        self.update()
+        logger.info("Симуляцію зупинено")
+
+    def _end_simulation(self):
+        self._answers.clear()
+        self.levels.clear()
+        self.is_simulating = False
+        self.timer.stop()
+        self._tell_state()
+
+    def update_simulation_step(self):
+        try:
+            steps = self.flight.step(self._operator_answer)
+        except Exception:
+            self.pause_simulation()  # інакше та сама помилка повторюватиметься кожні 50 мс
+            raise
+        self._answers.clear()  # відповідь стосується лише тієї поради, яку оператор бачив
+        if not steps:
+            logger.warning("На сцені немає БПЛА")
+            self.pause_simulation()
+            return
+        for step in steps:
+            if step.by_program:
+                option, strategy = step.by_program.option, step.by_program.strategy
+                logger.info(
+                    "%s: маневр «%s» обрала програма: до висоти %.1f, %s",
+                    step.uav.name,
+                    texts.MANEUVERS[option.maneuver],
+                    option.altitude,
+                    strategy,
+                )
+        self.levels = {step.uav.name: step.level for step in steps}
+        self.stepped.emit(steps)
+        self._tell_state()
         self.update()
 
-    def get_movement_vector(self, obj):
-        yaw_rad = math.radians(-obj.rotation[1])
-        lx, ly, lz = obj.move_vector
+    def answer(self, name: str, maneuver: Maneuver):
+        """Оператор обрав маневр. БПЛА почне його на наступному кроці, а на паузі — після «Старту»."""
+        self._answers[name] = maneuver
 
-        fx = math.cos(yaw_rad) * lx - math.sin(yaw_rad) * lz
-        fz = math.sin(yaw_rad) * lx + math.cos(yaw_rad) * lz
-        fy = ly
-        return [fx, fy, fz]
-
-
-    def move_model(self, obj):
-        """
-        Рух моделі по x/z згідно move_vector, і поступова корекція висоти до obj.target_altitude.
-        Максимальна зміна висоти за тик — max_alt_change_per_tick (м).
-        """
-        speed_ms = (obj.speed / 3.6) * 0.05 * self.sim_speed
-        fx, fy, fz = self.get_movement_vector(obj)
-        obj.position[0] += fx * speed_ms
-        obj.position[2] += fz * speed_ms
-
-        if not hasattr(obj, "target_altitude"):
-            obj.target_altitude = getattr(obj, "altitude", obj.position[1])
-
-        target = max(obj.target_altitude, self.get_local_min_altitude_for(obj))
-
-        max_alt_change_per_tick = 1.0
-        diff = target - obj.altitude
-        if abs(diff) <= 1e-6:
-            change = 0.0
-        else:
-            change = math.copysign(min(abs(diff), max_alt_change_per_tick), diff)
-        new_alt = obj.altitude + change
-
-        obj.altitude = new_alt
-        obj.position[1] = max(new_alt, self.get_local_min_altitude_for(obj))
-
-    def apply_model_altitudes(self):
-        """Оновлює висоту моделей відповідно до параметрів altitude і ініціалізує target_altitude."""
-        for obj in self.objects:
-            obj.position[1] = obj.altitude
-            obj.target_altitude = obj.altitude
-        self.update()
-
-    def on_district_heights_updated(self, mapping: dict):
-        self.update()
-        if callable(getattr(self, "log", None)):
-            self.log(f"[Scene3D] Оновлено мін. висоти районів ({len(mapping)} записів)")
-
-    def check_min_altitude_for_object(self, obj):
-        x = obj.position[0]
-        z = obj.position[2]
-        required_min = self.kyiv_map_layer.get_min_altitude(x, z)
-        return required_min
-
-    def get_local_min_altitude_for(self, obj: BaseModel3D):
-        """
-        Возвращает минимальную высоту района под объектом.
-        Добавляет небольшой запас min_altitude_margin.
-        """
-        district_min = self.kyiv_map.get_min_altitude(obj.position[0], obj.position[2])
-        return district_min + self.min_altitude_margin
-
+    def _operator_answer(self, uav: UAV, options: list[Option]) -> Option | None:
+        maneuver = self._answers.get(uav.name)
+        return next((option for option in options if option.maneuver == maneuver), None)

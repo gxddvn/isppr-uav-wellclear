@@ -1,0 +1,86 @@
+{
+  "title": "Шаблон Uav_Scenario_1: літак назустріч на 10 вище",
+  "template": "Uav_Scenario_1.json",
+  "now": {
+    "risk": 0.6993,
+    "warning": {
+      "Вправо": {
+        "risk": 0.291,
+        "altitude": 50.0
+      },
+      "Вліво": {
+        "risk": 0.395,
+        "altitude": 50.0
+      },
+      "Спуск": {
+        "risk": 0.689,
+        "altitude": 30.0
+      },
+      "Підйом": {
+        "risk": 0.857,
+        "altitude": 70.0
+      }
+    },
+    "danger": {
+      "choice": "Вправо",
+      "scores": {
+        "Підйом": 0.899,
+        "Спуск": 0.775,
+        "Вправо": 0.414,
+        "Вліво": 0.582
+      }
+    },
+    "flights": {
+      "Підйом": {
+        "closest": 26.47,
+        "max_risk": 0.789,
+        "decisions": [
+          "оператор: Підйом",
+          "оператор: Підйом",
+          "оператор: Підйом"
+        ],
+        "end_altitude": 90.0
+      },
+      "Спуск": {
+        "closest": 31.65,
+        "max_risk": 0.699,
+        "decisions": [
+          "оператор: Спуск"
+        ],
+        "end_altitude": 30.0
+      },
+      "Вліво": {
+        "closest": 75.67,
+        "max_risk": 0.699,
+        "decisions": [
+          "оператор: Вліво"
+        ],
+        "end_altitude": 50.0
+      },
+      "Вправо": {
+        "closest": 96.08,
+        "max_risk": 0.699,
+        "decisions": [
+          "оператор: Вправо"
+        ],
+        "end_altitude": 50.0
+      }
+    },
+    "silent operator": {
+      "програма лише радить": {
+        "closest": 14.19,
+        "max_risk": 0.858,
+        "decisions": [],
+        "end_altitude": 50.0
+      },
+      "програма маневрує сама": {
+        "closest": 49.65,
+        "max_risk": 0.785,
+        "decisions": [
+          "програма: Вправо"
+        ],
+        "end_altitude": 50.0
+      }
+    }
+  }
+}
