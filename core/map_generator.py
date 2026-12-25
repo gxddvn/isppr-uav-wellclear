@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 def generate_kyiv_map_png(output_path: str | PathLike[str] = "kyiv_map.png") -> tuple[float, float, float, float]:
     """
     Завантажує граф доріг Києва, малює його в PNG і конвертує в RGB для OpenGL.
-    Повертає bounding box (west, south, east, north).
+    Повертає межі картинки (west, south, east, north). Вони ширші за межі доріг: osmnx лишає навколо поля.
     """
 
     G = ox.graph_from_place("Kyiv, Ukraine", network_type="drive")
@@ -34,13 +34,11 @@ def generate_kyiv_map_png(output_path: str | PathLike[str] = "kyiv_map.png") -> 
     )
     temp_path = "temp_kyiv_map.png"
     fig.savefig(temp_path, dpi=800, bbox_inches="tight", pad_inches=0)
+    (west, east), (south, north) = ax.get_xlim(), ax.get_ylim()
     plt.close(fig)
 
     im = Image.open(temp_path).convert("RGB")
     im.save(output_path)
-
-    nodes_gdf, edges_gdf = ox.graph_to_gdfs(G)
-    west, south, east, north = nodes_gdf.total_bounds
 
     return (west, south, east, north)
 

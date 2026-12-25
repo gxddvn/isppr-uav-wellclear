@@ -63,22 +63,6 @@ from OpenGL.GL import (
 from .model_loader import Model3D
 
 
-def draw_grid(step=500):
-    glDisable(GL_LIGHTING)
-    glColor3f(0.3, 0.3, 0.3)
-
-    size = 500
-    glBegin(GL_LINES)
-    for i in range(-size, size + 1, step):
-        x = float(i)
-        glVertex3f(x, 0, -size)
-        glVertex3f(x, 0, size)
-        glVertex3f(-size, 0, x)
-        glVertex3f(size, 0, x)
-    glEnd()
-    glEnable(GL_LIGHTING)
-
-
 def draw_outline(draw_shape, color=(0.0, 0.3, 1.0), width=6.0):
     """
     Обводка навколо того, що малює draw_shape. Видно її й тоді, коли об'єкт щось закриває.

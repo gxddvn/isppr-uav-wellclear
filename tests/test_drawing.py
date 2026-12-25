@@ -164,3 +164,26 @@ def test_plane_on_the_ring_raises_the_alarm_and_behind_it_does_not(gl, ring, lev
         flight = open_scene([uav(), plane(x=distance, course=0, speed=120)]).flight  # летить поруч із тією ж швидкістю
         risks.append(flight.risk_of(flight.uav))
     assert risks[0] > level > risks[1]
+
+
+# --- райони ---
+def test_districts_are_drawn_after_the_models_and_do_not_hide_what_comes_next(gl, full):
+    calls = gl.draw(full)
+    last_model = max(i for i, call in enumerate(calls) if call[0] in ("gluSphere", "gluCylinder"))
+    districts = full.kyiv_map.district_dl
+    drawn = [i for i, call in enumerate(calls) if call[0] == "glCallList" and call[1] in districts]
+    assert len(drawn) == len(districts) == 10
+    assert min(drawn) > last_model
+    before = [call for call in calls[: min(drawn)] if call[0] == "glDepthMask"]
+    assert before[-1] == ("glDepthMask", GL.GL_FALSE)
+
+
+def test_hole_in_a_district_is_drawn_as_a_hole(gl, full):
+    """GLU лишає дірку порожньою, лише коли її контур передано разом із зовнішнім, в одному багатокутнику."""
+    full.kyiv_map.drawn_altitudes = None
+    calls = names(gl.draw(full))
+    contours, ends = [], [i for i, name in enumerate(calls) if name == "gluTessEndPolygon"]
+    for start, end in zip([0, *ends], ends, strict=False):
+        contours.append(calls[start:end].count("gluTessBeginContour"))
+    assert contours == [len(district.polygons) for district in full.kyiv_map.districts]
+    assert max(contours) == 2

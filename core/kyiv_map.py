@@ -22,7 +22,7 @@ Polygon = list[Point]
 class District:
     name: str
     min_altitude: float  # метри
-    polygons: list[Polygon]
+    polygons: list[Polygon]  # контури: зовнішні й дірки
     boxes: list[tuple[float, float, float, float]] = field(init=False)  # прямокутник навколо кожного контуру
     corners: list[np.ndarray] = field(init=False)  # ті самі контури для швидких розрахунків: рядок — точка (x, z)
 
@@ -34,11 +34,15 @@ class District:
         self.corners = [np.array(polygon, dtype=float) for polygon in self.polygons]
 
     def contains(self, x: float, z: float) -> bool:
-        """Контур має сотні точок, тому спершу дивимось, чи ми взагалі поруч із ним."""
-        return any(
+        """
+        Дірка в районі — теж контур, тому точка в районі, коли навколо неї непарна кількість контурів.
+        Контур має сотні точок, тому спершу дивимось, чи ми взагалі поруч із ним.
+        """
+        around = sum(
             west <= x <= east and south <= z <= north and point_in_polygon(x, z, polygon)
             for (west, east, south, north), polygon in zip(self.boxes, self.polygons, strict=True)
         )
+        return around % 2 == 1
 
     def border_crossed(self, start: Point, finish: Point) -> bool:
         """Чи перетинає відрізок межу району."""
@@ -76,7 +80,7 @@ def point_in_polygon(x: float, z: float, polygon: Sequence[Point]) -> bool:
 
 class KyivMap:
     def __init__(self) -> None:
-        self.west = self.south = self.east = self.north = 0.0  # межі карти, градуси
+        self.west = self.south = self.east = self.north = 0.0  # межі картинки з дорогами, градуси
         self.districts: list[District] = []
         self._found: dict[Point, District | None] = {}  # де вже шукали: за крок про те саме місце питають багато разів
 

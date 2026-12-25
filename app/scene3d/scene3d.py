@@ -38,7 +38,7 @@ from core.maneuvers import Maneuver, Option
 from core.objects import UAV
 
 from .camera import apply_camera, set_projection
-from .draw_utils import create_display_list, draw_grid
+from .draw_utils import create_display_list
 from .mouse_events import SceneMouseHandler
 from .obstacle import PlaneModel
 from .static_obstacle import CylinderModel, SphereModel
@@ -130,11 +130,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         apply_camera(self)
         glLightfv(GL_LIGHT0, GL_POSITION, SUN)  # після камери: сонце стоїть на місці, коли її повертають
 
-        draw_grid(step=500)
-
-        if self.kyiv_map:
-            self.kyiv_map.draw()
-            self.kyiv_map.draw_min_altitude_boxes()
+        self.kyiv_map.draw()
 
         enlarge = max(1.0, self.camera_distance / config.CAMERA_DISTANCE)
         for obj in self.objects:
@@ -145,7 +141,8 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         for obj in self.objects:
             obj.draw_trajectory(enlarge)
 
-        # --- Зони навколо БПЛА: напівпрозорі, тому після всього, що видно крізь них ---
+        # --- Райони й зони навколо БПЛА: напівпрозорі, тому після всього, що видно крізь них ---
+        self.kyiv_map.draw_min_altitude_boxes()
         for obj in self.objects:
             obj.draw_surroundings()
 
