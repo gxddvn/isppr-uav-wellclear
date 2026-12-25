@@ -97,6 +97,7 @@ class MainWindow(QMainWindow):
         side_layout.addWidget(self.locked_hint)
         splitter.addWidget(side)
         self.scene3d.model_browser = self.model_browser
+        self.scene3d.picked.connect(self.model_browser.select)
 
         self.district_heights_panel.heights_updated.connect(self.scene3d.update)
         self.scene3d.scene_replaced.connect(self.district_heights_panel.reload_table)

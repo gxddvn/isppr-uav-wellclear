@@ -1,5 +1,9 @@
-import math
+"""Камера: звідки вона дивиться і що видно в кожній точці екрана."""
 
+import math
+from typing import NamedTuple
+
+import numpy as np
 from OpenGL.GL import (
     GL_MODELVIEW,
     GL_PROJECTION,
@@ -13,42 +17,59 @@ from OpenGL.GL import (
 from core import config
 
 
-def apply_camera(scene):
+class View(NamedTuple):
+    """Де камера стоїть і куди дивиться: точка й три напрями завдовжки 1, усе в координатах сцени."""
+
+    eye: np.ndarray
+    right: np.ndarray
+    up: np.ndarray
+    forward: np.ndarray
+
+
+def view_of(scene) -> View:
     """Дивиться на scene.camera_target з відстані, яку обрав користувач."""
-    ex = scene.camera_distance * math.cos(math.radians(scene.camera_pitch)) * math.sin(math.radians(scene.camera_yaw))
-    ey = scene.camera_distance * math.sin(math.radians(scene.camera_pitch))
-    ez = scene.camera_distance * math.cos(math.radians(scene.camera_pitch)) * math.cos(math.radians(scene.camera_yaw))
-    x, y, z = scene.camera_target
+    yaw = math.radians(scene.camera_yaw)
+    pitch = math.radians(max(scene.camera_pitch, lowest_pitch(scene)))
+    forward = -np.array([math.cos(pitch) * math.sin(yaw), math.sin(pitch), math.cos(pitch) * math.cos(yaw)])
+    right = np.array([math.cos(yaw), 0.0, -math.sin(yaw)])
+    eye = np.array(scene.camera_target) - scene.camera_distance * forward
+    return View(eye, right, np.cross(right, forward), forward)
+
+
+def lowest_pitch(scene) -> float:
+    """Найменший нахил, з якого камера ще над землею, градуси. Апарат високо — на нього можна глянути й знизу."""
+    climb = (config.CAMERA_MIN_HEIGHT - scene.camera_target[1]) / scene.camera_distance
+    return min(math.degrees(math.asin(min(max(climb, -1.0), 1.0))), config.CAMERA_PITCH_MAX)
+
+
+def metres_per_pixel(scene, distance: float) -> float:
+    """Скільки метрів займає одна точка екрана на такій відстані від камери."""
+    return 2 * math.tan(math.radians(config.CAMERA_FIELD_OF_VIEW / 2)) * distance / max(scene.height(), 1)
+
+
+def ray_through(scene, x: float, y: float) -> tuple[np.ndarray, np.ndarray]:
+    """Промінь від камери крізь точку екрана: звідки він іде й у якому напрямі."""
+    view, pixel = view_of(scene), metres_per_pixel(scene, 1.0)
+    aside, above = (x - scene.width() / 2) * pixel, (scene.height() / 2 - y) * pixel
+    direction = view.forward + aside * view.right + above * view.up
+    return view.eye, direction / np.linalg.norm(direction)
+
+
+def apply_camera(scene):
+    eye, right, up, forward = view_of(scene)
     glLoadIdentity()
-    _glu_look_at(x + ex, y + ey, z + ez, x, y, z, 0, 1, 0)
+    # OpenGL читає матрицю стовпцями: кожна трійка тут — стовпець. Навпаки камера повернулася б у протилежний бік
+    columns = [[*column, 0.0] for column in zip(right.tolist(), up.tolist(), (-forward).tolist(), strict=True)]
+    glMultMatrixf([*columns[0], *columns[1], *columns[2], 0.0, 0.0, 0.0, 1.0])
+    glTranslatef(*(-eye).tolist())
 
 
 def set_projection(w, h, distance):
     """distance — від камери до цілі, метри. Ближня межа росте разом із нею, інакше глибині бракує точності."""
-    aspect = w / max(h, 1)
+    near = max(1.0, distance / 100)
+    half_height = math.tan(math.radians(config.CAMERA_FIELD_OF_VIEW / 2)) * near
+    half_width = half_height * w / max(h, 1)
     glMatrixMode(GL_PROJECTION)
     glLoadIdentity()
-    _glu_perspective(45.0, aspect, max(1.0, distance / 100), distance + config.CAMERA_VIEW_BEYOND)
+    glFrustum(-half_width, half_width, -half_height, half_height, near, distance + config.CAMERA_VIEW_BEYOND)
     glMatrixMode(GL_MODELVIEW)
-
-
-def _glu_perspective(fovY, aspect, zNear, zFar):
-    fH = math.tan(fovY / 360.0 * math.pi) * zNear
-    fW = fH * aspect
-    glFrustum(-fW, fW, -fH, fH, zNear, zFar)
-
-
-def _glu_look_at(eyeX, eyeY, eyeZ, centerX, centerY, centerZ, upX, upY, upZ):
-    f = [centerX - eyeX, centerY - eyeY, centerZ - eyeZ]
-    flen = math.sqrt(sum(i * i for i in f))
-    f = [i / flen for i in f]
-    up = [upX, upY, upZ]
-    up_len = math.sqrt(sum(i * i for i in up))
-    up = [i / up_len for i in up]
-    s = [f[1] * up[2] - f[2] * up[1], f[2] * up[0] - f[0] * up[2], f[0] * up[1] - f[1] * up[0]]
-    s_len = math.sqrt(sum(i * i for i in s))
-    s = [i / s_len for i in s]
-    u = [s[1] * f[2] - s[2] * f[1], s[2] * f[0] - s[0] * f[2], s[0] * f[1] - s[1] * f[0]]
-    # OpenGL читає матрицю стовпцями: кожен рядок тут — стовпець. Навпаки камера повернулася б у протилежний бік
-    glMultMatrixf([s[0], u[0], -f[0], 0, s[1], u[1], -f[1], 0, s[2], u[2], -f[2], 0, 0, 0, 0, 1])
-    glTranslatef(-eyeX, -eyeY, -eyeZ)

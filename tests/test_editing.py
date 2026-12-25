@@ -3,12 +3,11 @@
 import copy
 
 import pytest
-from PyQt6.QtCore import QEvent, QPointF, Qt
-from PyQt6.QtGui import QMouseEvent
-from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QFileDialog, QMessageBox
 
 from core.scenario import read_scenario
-from tests.ui import open_window
+from tests.ui import SHIFT, drag, open_window
 from tests.world import plane, uav
 
 FAR = [uav(), plane(x=500, z=3000)]  # ніхто нікому не заважає
@@ -21,14 +20,10 @@ def window(monkeypatch):
     return open_window(FAR)
 
 
-def drag(scene, dx=100, dy=0, modifiers=Qt.KeyboardModifier.NoModifier):
-    left, none = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
-    for kind, button, held, x, y in (
-        (QEvent.Type.MouseButtonPress, left, left, 0, 0),
-        (QEvent.Type.MouseMove, none, left, dx, dy),
-        (QEvent.Type.MouseButtonRelease, left, none, dx, dy),
-    ):
-        QApplication.sendEvent(scene, QMouseEvent(kind, QPointF(x, y), QPointF(x, y), button, held, modifiers))
+def drag_uav(window, modifiers=Qt.KeyboardModifier.NoModifier):
+    """Камера дивиться на перший БПЛА, тож він посередині сцени."""
+    scene = window.scene3d
+    drag(scene, (scene.width() / 2, scene.height() / 2), (100, 0), modifiers=modifiers)
 
 
 def type_speed_and_altitude(window):
@@ -45,8 +40,8 @@ EDITS = {
     "додати сферу": lambda w: w.model_browser.btn_add_sphere.click(),
     "видалити": lambda w: w.model_browser.btn_delete.click(),
     "швидкість і висота": type_speed_and_altitude,
-    "перетягнути": lambda w: drag(w.scene3d),
-    "повернути": lambda w: drag(w.scene3d, modifiers=Qt.KeyboardModifier.ShiftModifier),
+    "перетягнути": drag_uav,
+    "повернути": lambda w: drag_uav(w, SHIFT),
 }
 
 
@@ -111,14 +106,14 @@ def test_altitude_from_the_flight_is_not_taken_for_a_typed_one(window):
 
 def test_dragging_keeps_the_altitude(window):
     model = window.scene3d.selected
-    drag(window.scene3d)
+    drag_uav(window)
     assert model.position[1] == model.altitude == 50
     assert model.position[0] != 0
 
 
 def test_stop_returns_to_the_place_where_the_model_was_dragged(window):
     model = window.scene3d.selected
-    drag(window.scene3d)
+    drag_uav(window)
     place = list(model.position)
     window.sim_panel.btn_start.click()
     window.scene3d.update_simulation_step()

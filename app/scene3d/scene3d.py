@@ -64,11 +64,13 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
     editing_allowed = pyqtSignal(bool)  # політ закінчився чи почався
     scene_replaced = pyqtSignal()  # на сцені все нове: об'єкти, висоти районів, швидкість програвання, режим
     stepped = pyqtSignal(list)  # зроблено крок; список UavStep
+    picked = pyqtSignal(object)  # натиснули на об'єкт, а None — повз усі
 
     def __init__(self, flight: Flight, files: SceneFiles, parent=None):
         super().__init__(parent)
         self.setMinimumSize(800, 600)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setMouseTracking(True)  # щоб помітити, що кнопку відпустили, коли сцена цього не чула
 
         self.flight = flight
         self.kyiv_map = files.kyiv_map
@@ -79,6 +81,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         self.camera_distance = config.CAMERA_DISTANCE
         self.camera_yaw = config.CAMERA_YAW
         self.camera_pitch = config.CAMERA_PITCH
+        self.held_target = None  # поки модель перетягують, камера дивиться сюди
 
         self.selected = None
         self.display_lists: dict[str, int] = {}  # тип об'єкта → його 3D-модель, підготовлена для відеокарти
@@ -97,8 +100,15 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
     @property
     def camera_target(self):
         """Камера тримає в центрі БПЛА: на карті всього міста апарат завбільшки 10 м не видно."""
+        if self.held_target:
+            return self.held_target
         focus = self.flight.uav or next(iter(self.objects), None)
         return (focus.position[0], focus.altitude, focus.position[2]) if focus else (0.0, 0.0, 0.0)
+
+    @property
+    def enlarge(self) -> float:
+        """У скільки разів збільшено апарати, щоб їх було видно здалеку."""
+        return max(1.0, self.camera_distance / config.CAMERA_DISTANCE)
 
     def initializeGL(self):
         glClearColor(0.1, 0.1, 0.12, 1.0)
@@ -135,7 +145,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
 
         self.kyiv_map.draw()
 
-        enlarge = max(1.0, self.camera_distance / config.CAMERA_DISTANCE)
+        enlarge = self.enlarge
         for obj in self.objects:
             obj.display_list = self._display_list(obj.kind)
             obj.draw(enlarge)
@@ -175,7 +185,7 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         self.scene_replaced.emit()
 
     def select_model(self, obj):
-        """Вибір моделі зі сцени."""
+        """Показує на сцені, що об'єкт вибрано. None — не вибрано жодного."""
         self.selected = obj
         self.update()
 

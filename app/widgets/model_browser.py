@@ -83,10 +83,16 @@ class ModelBrowser(QWidget):
         self.btn_delete.setEnabled(can_delete)
         self.btn_delete.setStyleSheet("color: #ff5555;" if can_delete else "color: gray;")
 
+    def select(self, model):
+        """Вибирає модель, на яку натиснули на сцені. None — знімає вибір."""
+        names = [obj.name for obj in self.scene3d.objects]
+        self.list.setCurrentRow(names.index(model.name) if model else -1)
+
     def on_model_selected(self, name):
         """Коли користувач вибрав модель у списку."""
         self._update_buttons()
         if not name:
+            self.scene3d.select_model(None)
             # Передаємо None, якщо нічого не вибрано
             self.selection_changed.emit(None)
             return
