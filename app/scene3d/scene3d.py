@@ -13,12 +13,13 @@ from OpenGL.GL import (
     GL_LIGHT_MODEL_TWO_SIDE,
     GL_LIGHTING,
     GL_NORMALIZE,
+    GL_ONE,
     GL_ONE_MINUS_SRC_ALPHA,
     GL_POSITION,
     GL_SMOOTH,
     GL_SRC_ALPHA,
     GL_TRUE,
-    glBlendFunc,
+    glBlendFuncSeparate,
     glClear,
     glClearColor,
     glEnable,
@@ -113,7 +114,9 @@ class Scene3D(QOpenGLWidget, SceneMouseHandler):
         glLightModeli(GL_LIGHT_MODEL_TWO_SIDE, GL_TRUE)  # деталі моделей пласкі, їх видно з обох боків
 
         glEnable(GL_BLEND)
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+        # Друга пара — для прозорості самої картинки: вона лишається повністю непрозорою.
+        # Інакше вікно ще раз змішує сцену зі своїм тлом, і світлі кольори стають зовсім іншими.
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
 
         self.kyiv_map.load_texture_qt()
         self.display_lists.clear()  # підготовлене для попереднього з'єднання з відеокартою вже не існує

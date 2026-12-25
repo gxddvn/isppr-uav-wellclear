@@ -20,9 +20,7 @@ from OpenGL.GL import (
     GL_LINES,
     GL_NORMAL_ARRAY,
     GL_NOTEQUAL,
-    GL_ONE_MINUS_SRC_ALPHA,
     GL_REPLACE,
-    GL_SRC_ALPHA,
     GL_STENCIL_BUFFER_BIT,
     GL_STENCIL_TEST,
     GL_TRIANGLE_STRIP,
@@ -31,7 +29,6 @@ from OpenGL.GL import (
     GL_UNSIGNED_INT,
     GL_VERTEX_ARRAY,
     glBegin,
-    glBlendFunc,
     glClear,
     glColor3f,
     glColor4f,
@@ -165,7 +162,6 @@ def draw_ring(position, outer_radius=100.0, inner_radius=None, color=(0.2, 0.8, 
 
     glDisable(GL_LIGHTING)
     glEnable(GL_BLEND)
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
     glColor4f(*color, alpha)
     glDepthMask(GL_FALSE)  # крізь кільце видно те, що під ним
 

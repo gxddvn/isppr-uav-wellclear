@@ -7,13 +7,10 @@ from OpenGL.GL import (
     GL_FALSE,
     GL_LIGHTING,
     GL_LINE_LOOP,
-    GL_ONE_MINUS_SRC_ALPHA,
     GL_QUADS,
-    GL_SRC_ALPHA,
     GL_TEXTURE_2D,
     GL_TRUE,
     glBegin,
-    glBlendFunc,
     glCallList,
     glColor3f,
     glColor4f,
@@ -250,7 +247,6 @@ class KyivMapLayer(KyivMap):
 
         glDisable(GL_LIGHTING)
         glEnable(GL_BLEND)
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
         glDepthMask(GL_FALSE)
 
         # Викликаємо списки

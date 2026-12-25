@@ -17,6 +17,8 @@ from tests.world import plane, uav
 
 MESH = Model3D(np.eye(3), np.eye(3), np.eye(3), np.array([[0, 1, 2]]))  # один трикутник
 
+BLENDED = (GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA)
+
 
 @pytest.fixture
 def gl(monkeypatch):
@@ -92,6 +94,14 @@ def test_map_is_drawn_in_its_own_colors(gl, full):
     calls = gl.draw(full)
     picture = calls[calls.index(("bind",)) : calls.index(("release",))]
     assert picture[1:3] == [("glColor3f", 1.0, 1.0, 1.0), ("glBegin", GL.GL_QUADS)]
+
+
+def test_transparent_things_do_not_make_the_picture_itself_transparent(gl, full):
+    """Вікно ще раз змішало б таку картинку зі своїм тлом: біла карта ставала пурпуровою."""
+    full.initializeGL()
+    calls = [*gl.calls, *gl.draw(full)]
+    [blending] = [call for call in calls if call[0].startswith("glBlendFunc")]
+    assert blending == ("glBlendFuncSeparate", *BLENDED, GL.GL_ONE, GL.GL_ONE_MINUS_SRC_ALPHA)
 
 
 def test_sun_stays_where_it_is_when_the_camera_turns(gl, full):
