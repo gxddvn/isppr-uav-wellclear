@@ -115,8 +115,8 @@ MANEUVER_OPTION = "{name}\n{closest:.0f}\u00a0м, ризик {risk:.0%}"
 MANEUVER_IMPOSSIBLE = "{name}\nнемає куди"
 PROGRAM_ACTS_IN = "Без відповіді програма маневруватиме сама через {seconds}\u00a0с."
 ALSO_WAITING = "Ще чекають на відповідь: {names}."
-CHOSEN_BY_OPERATOR = "{name}: обрано «{maneuver}», під час маневру найближче буде {closest:.0f}\u00a0м."
-CHOSEN_BY_PROGRAM = "{name}: програма сама обрала «{maneuver}», під час маневру найближче буде {closest:.0f}\u00a0м."
+CHOSEN_BY_OPERATOR = "{name}: обрано «{maneuver}»."
+CHOSEN_BY_PROGRAM = "{name}: програма сама обрала «{maneuver}»."
 
 # --- список моделей ---
 MODEL_LIST = "Список моделей:"
