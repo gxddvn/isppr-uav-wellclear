@@ -4,6 +4,8 @@
 
 **Українська** · [English](#in-english)
 
+**Omyn** (Омин) — коротка назва програми, від слова «оминути».
+
 Симулятор, який допомагає оператору безпілотника уникати зіткнень: показує політ над Києвом у 3D, рахує, з ким і коли БПЛА зблизиться, і радить маневр.
 
 ![Вікно програми: літак наближається, програма радить повернути вправо](docs/window.png)
@@ -93,7 +95,7 @@ py -3.12 -m venv .venv
 
 ## Ліцензія
 
-Apache License 2.0 – див. LICENSE
+Автор: [gxddvn](https://github.com/gxddvn). Код під ліцензією Apache License 2.0, див. [LICENSE](LICENSE).
 
 Ця ліцензія стосується лише коду. На 3D-моделі й карту вона не поширюється, у них свої ліцензії (див. [NOTICE](NOTICE)).
 
@@ -106,6 +108,8 @@ Apache License 2.0 – див. LICENSE
 ---
 
 # In English
+
+**Omyn** is the short name of the program. It comes from the Ukrainian word for "to go around".
 
 A simulator that helps a drone operator avoid collisions. It shows a flight over Kyiv in 3D, works out whom the UAV will come close to and when, and advises a maneuver. The interface is in Ukrainian.
 
@@ -194,7 +198,7 @@ How to check your changes and the rules of the code: [CONTRIBUTING.md](CONTRIBUT
 
 ## License
 
-Apache License 2.0 – see LICENSE
+Author: [gxddvn](https://github.com/gxddvn). The code is licensed under the Apache License 2.0, see [LICENSE](LICENSE).
 
 This license covers the source code only. The 3D models and the map have their own licenses, see [NOTICE](NOTICE).
 

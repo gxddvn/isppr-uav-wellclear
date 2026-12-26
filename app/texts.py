@@ -5,7 +5,7 @@
 """
 
 # --- загальне ---
-APP_TITLE = "ISPPR-BPLA"
+APP_TITLE = "Omyn"
 ERROR = "Помилка"
 SUCCESS = "Успішно"
 DONE = "Готово"
@@ -24,10 +24,12 @@ MENU_HELP = "Допомога"
 MENU_ABOUT = "Про програму"
 
 ABOUT = (
-    "<b>ISPPR-BPLA</b><br>Система підтримки прийняття рішень оператора БПЛА.<br><br>"
-    "Розробник: Грищенко В.С.<br>"
-    "Ліцензія: Apache 2.0<br>"
-    "© 2025<br><br>"
+    "<b>Omyn</b><br>ISPPR-UAV-WellClear<br>"
+    "Симулятор, який допомагає оператору безпілотника уникати зіткнень.<br><br>"
+    'Автор: <a href="https://github.com/gxddvn">gxddvn</a><br>'
+    'Код: <a href="https://github.com/gxddvn/isppr-uav-wellclear">github.com/gxddvn/isppr-uav-wellclear</a><br>'
+    'Ліцензія коду: <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache 2.0</a><br>'
+    "© 2025–2026 gxddvn<br><br>"
     "<b>3D-моделі й карта</b> (ліцензія Apache на них не поширюється)<br>"
     "Літак: "
     '<a href="https://sketchfab.com/3d-models/mwt-f-22-raptor-220f64e56c5a4474a61d3f6c9e6a4cfb">[MWT] F-22 Raptor</a>, '
