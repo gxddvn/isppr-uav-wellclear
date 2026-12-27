@@ -28,24 +28,27 @@ import { shadowMaterial } from "./shadow";
 const SEEN_THROUGH = { side: 0.14, top: 0.24 };
 
 export class ObstacleLayer {
-  readonly #parent: Object3D;
-  #shown: Group[] = [];
+  readonly #world: Object3D;
+  readonly #ground: Object3D;
+  #shown: Object3D[] = [];
   #obstacles: readonly Obstacle[] = [];
 
-  constructor(parent: Object3D) {
-    this.#parent = parent;
+  constructor(world: Object3D, ground: Object3D) {
+    this.#world = world;
+    this.#ground = ground;
   }
 
   replace(obstacles: readonly Obstacle[]): void {
     if (obstacles === this.#obstacles) return;
     this.dispose();
     this.#obstacles = obstacles;
-    this.#shown = obstacles.map((one) => {
-      const model = one.kind === "zone" ? volume(one) : solid(one);
-      place(model.position, { x: one.x, y: one.y, altitude: 0 });
-      return model;
-    });
-    if (this.#shown.length) this.#parent.add(...this.#shown);
+    for (const one of obstacles) {
+      if (one.kind === "zone") this.#put(volume(one), one, this.#world);
+      else {
+        this.#put(obstacleModel(one) ?? plain(one), one, this.#world);
+        this.#put(footprint(one.radius), one, this.#ground);
+      }
+    }
   }
 
   draw(labels: Map<string, Label>): void {
@@ -66,15 +69,17 @@ export class ObstacleLayer {
 
   dispose(): void {
     for (const one of this.#shown) {
-      this.#parent.remove(one);
+      one.removeFromParent();
       discard(one);
     }
     this.#shown = [];
   }
-}
 
-function solid(obstacle: Obstacle): Group {
-  return (obstacleModel(obstacle) ?? plain(obstacle)).add(footprint(obstacle.radius));
+  #put(shape: Object3D, { x, y }: Obstacle, parent: Object3D): void {
+    place(shape.position, { x, y, altitude: 0 });
+    parent.add(shape);
+    this.#shown.push(shape);
+  }
 }
 
 /** Слід на землі: скільки місця займає перешкода, у крана — куди сягає стріла. */

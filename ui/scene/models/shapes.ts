@@ -125,6 +125,8 @@ export function column(from: number, to: number, wide: number, narrow: number): 
   return beam([0, from, 0], [0, to, 0], wide * Math.SQRT2, narrow * Math.SQRT2, 4).rotateY(Math.PI / 4);
 }
 
+const MOST_LEVELS = 40; // секцій: перешкоду можуть зробити й дуже тонкою
+
 interface Lattice {
   readonly from: number; // висота низу й верху
   readonly to: number;
@@ -138,7 +140,7 @@ export function lattice({ from, to, wide, narrow, bar }: Lattice): BufferGeometr
   const half = (y: number) => (wide + ((narrow - wide) * (y - from)) / (to - from)) / 2;
   const levels = [from];
   for (let y = from; y < to - 0.01; levels.push(y)) {
-    const step = half(y) * 2.8;
+    const step = Math.max(half(y) * 2.8, (to - from) / MOST_LEVELS);
     y = y + step * 1.5 > to ? to : y + step; // останню секцію не лишаємо куцою
   }
   const corner = (y: number, side: number): Place => {

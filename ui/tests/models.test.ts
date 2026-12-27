@@ -22,6 +22,11 @@ test.each(KINDS)("апарат справжнього розміру й диви
   expect(Math.abs(middle.x)).toBeLessThan(SIZE[kind] * 0.03); // лівий бік такий самий, як правий
 });
 
+test("дуже тонка вежа не перетворюється на мільйон балок", () => {
+  const model = obstacleModel({ kind: "tower", top: 500, bottom: 0, radius: 0.01 } as Obstacle);
+  if (model) expect(triangles(model)).toBeLessThan(MOST_TRIANGLES);
+});
+
 test("літак і гелікоптер мають хвіст позаду", () => {
   for (const kind of ["plane", "helicopter"] as const) {
     const { min, max } = box(aircraftModel(kind));

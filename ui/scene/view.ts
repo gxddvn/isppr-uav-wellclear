@@ -41,7 +41,7 @@ export class SceneView {
   readonly #world = new Scene();
   readonly #lens = new PerspectiveCamera(FIELD_OF_VIEW, 1, 1, 5000);
   readonly #aircraft = new AircraftLayer(this.#world, this.#ground);
-  readonly #obstacles = new ObstacleLayer(this.#world);
+  readonly #obstacles = new ObstacleLayer(this.#world, this.#ground);
   readonly #routes = new RouteLayer(this.#world, this.#ground);
   readonly #threats = new ThreatLayer(this.#world);
   readonly #map: MapLayer;
