@@ -102,7 +102,7 @@ interface RowProps {
 
 function Row({ id, name, region, word, ready, here }: RowProps) {
   const store = useStore();
-  const choose = () => (ready ? store.openCity(id) : store.send({ type: "download_city", id }));
+  const choose = () => (ready ? store.openCity(id) : store.download(id));
   return (
     <li>
       <button type="button" className="quiet" disabled={here} onClick={choose}>

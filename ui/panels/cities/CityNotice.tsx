@@ -20,7 +20,7 @@ export function CityNotice() {
   return (
     <div className="card message notice" role="status">
       <p>{text("no_map", { city: city.name })}</p>
-      <Button onClick={() => store.send({ type: "download_city", id: city.id })}>{text("load_it")}</Button>
+      <Button onClick={() => store.download(city.id)}>{text("load_it")}</Button>
     </div>
   );
 }

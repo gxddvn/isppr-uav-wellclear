@@ -2,12 +2,12 @@
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from omyn.core.world import City
 from omyn.data.cities.problems import CityError, CityProblem
-from omyn.data.cities.service import Services, Watch, ask
+from omyn.data.cities.service import Progress, Services, Stage, Watch, ask
 
 FOUND_AT_MOST = 10
 SHORTEST = 3  # літери: коротше сервіс знаходить будь-що
@@ -52,6 +52,20 @@ def search(text: str, services: Services, watch: Watch, language: str = "uk") ->
         if place:
             found.setdefault(place.city.id, place)
     return tuple(found.values())
+
+
+def recognised(place: Place, services: Services, watch: Watch) -> Place:
+    """
+    Про місто з чужого проєкту відомі лише номер, назва й центр. Область і розмір підкаже пошук, а як не підкаже, то
+    завантажимо й так.
+    """
+    if place.kind:
+        return place
+    try:
+        found = search(place.city.name, services, lambda progress: watch(Progress(Stage.ASK)))
+    except CityError:
+        return place
+    return next((replace(one, city=place.city) for one in found if one.city.id == place.city.id), place)
 
 
 def _place(feature: dict[str, Any]) -> Place | None:

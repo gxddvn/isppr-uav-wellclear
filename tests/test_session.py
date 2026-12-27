@@ -344,6 +344,31 @@ def test_rewinding_does_not_undo_edits(session):
     assert [aircraft.id for aircraft in session.frame().aircraft] == ["a1", created]
 
 
+def test_heights_of_districts_work_once_the_map_is_here():
+    """Сцену відкрили без карти міста, а завантажили її посеред польоту: далі нижче 90 м ніхто не літає."""
+    scenario = dataclasses.replace(two_drones(), districts={"d1": 90})
+    session = Session(scenario)
+    fly(session, 5)
+    assert one(session).altitude == 60
+    session.learn(CITY)
+    fly(session, 15)
+    assert one(session).altitude >= 90
+    session.execute(do.Rewind(3))  # цю мить записано, коли карти ще не було
+    fly(session, 15)
+    assert one(session).altitude >= 90
+
+
+def test_undo_does_not_bring_back_a_flight_that_knew_no_districts():
+    session = Session(dataclasses.replace(two_drones(), districts={"d1": 90}))
+    fly(session, 5)
+    session.execute(do.Pause())
+    session.execute(do.ChangeAircraft("a1", speed=9))
+    session.learn(CITY)
+    session.execute(do.Undo())
+    fly(session, 15)
+    assert one(session).altitude >= 90
+
+
 def test_only_the_last_hour_is_remembered(session, monkeypatch):
     assert config.REMEMBERED_S == 3600
     monkeypatch.setattr(config, "REMEMBERED_S", 60)  # справжня година рахувалася б 8 секунд

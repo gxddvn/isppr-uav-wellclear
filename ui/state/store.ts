@@ -108,6 +108,7 @@ export class Store {
   };
   #link: Link | null = null;
   #rewindTo: number | null = null;
+  #awaited: string | null = null; // карту якого міста чекають, щоб одразу його відкрити
   #fresh = false; // зараз прийде інша сцена
   #helm: Helm | null = null;
   readonly #smooth = new Smooth();
@@ -167,7 +168,14 @@ export class Store {
 
   // --- міста ---
   showCities(citiesOpen: boolean): void {
+    if (!citiesOpen) this.#awaited = null;
     this.#change({ citiesOpen });
+  }
+
+  /** Завантажити карту. Просять її зі списку міст — отже, хочуть туди перейти. */
+  async download(id: string): Promise<void> {
+    this.#awaited = this.#state.citiesOpen ? id : null;
+    await this.send({ type: "download_city", id });
   }
 
   /** Порожня сцена в цьому місті. Карта вже має бути на комп'ютері. */
@@ -181,13 +189,14 @@ export class Store {
     this.#change({ download: null });
   }
 
-  /** Карту завантажено. Людина досі вибирає місто — отже, чекає саме на неї; інакше не чіпаємо того, що вона робить. */
+  /** Карту завантажено. Списку міст відтоді не закривали — отже, чекають саме на неї; інакше сцени не чіпаємо. */
   #loaded(download: Download): void {
-    const { scene, citiesOpen } = this.#state;
-    const here = scene?.scenario.city?.id === download.id;
-    this.#change({ download: here || citiesOpen ? null : download });
-    if (here) this.#change({ citiesOpen: false });
-    else if (citiesOpen) this.openCity(download.id);
+    const here = this.#state.scene?.scenario.city?.id === download.id;
+    const awaited = this.#awaited === download.id;
+    this.#awaited = null;
+    this.#change({ download: here || awaited ? null : download });
+    if (awaited && here) this.#change({ citiesOpen: false });
+    else if (awaited) this.openCity(download.id);
   }
 
   /** Редактор або політ. Правити можна лише те, що стоїть, тому в редакторі політ зупиняється. */

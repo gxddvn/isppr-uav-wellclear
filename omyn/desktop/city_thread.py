@@ -21,6 +21,7 @@ from omyn.data.cities import (
     SavedCity,
     Services,
     Watch,
+    recognised,
     search,
 )
 
@@ -80,7 +81,8 @@ class CityThread:
         self._download = unwanted = threading.Event()
 
         def work(watch: Watch) -> Loaded:
-            return Loaded(self._cities.download(place, self._services, watch, date.today()))
+            known = recognised(place, self._services, watch)
+            return Loaded(self._cities.download(known, self._services, watch, date.today()))
 
         self._start(work, place, unwanted, lambda progress: self._deliver(Loading(place, progress)))
 

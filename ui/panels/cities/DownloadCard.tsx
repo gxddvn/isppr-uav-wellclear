@@ -17,7 +17,7 @@ export function DownloadCard({
         <strong>{text("loading_city", { city })}</strong>
         <p>{text(problem)}</p>
         <div className="actions">
-          <Button onClick={() => store.send({ type: "download_city", id })}>{text("again")}</Button>
+          <Button onClick={() => store.download(id)}>{text("again")}</Button>
           <Button look="quiet" onClick={() => store.cancelDownload()}>
             {text("close")}
           </Button>

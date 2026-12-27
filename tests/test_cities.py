@@ -489,6 +489,21 @@ def test_loading_in_the_background(server, cities, news):
     assert told[-2].progress.share == 1
 
 
+@pytest.mark.parametrize(("known", "around", "region"), [(8, 10_000, "Область, Україна"), (9, 2_000, "")])
+def test_city_of_a_foreign_project_is_recognised(server, cities, news, known, around, region):
+    """У проєкті є лише номер і назва, а межі в міста немає: скільки брати навколо, підкаже пошук."""
+    found = feature(osm_type="N", osm_id=known, osm_value="city", state="Область", country="Україна")
+    server.found = json.dumps({"features": [found]}).encode()
+    server.body = map_text([{"type": "node", "id": 8, "lat": 50.0, "lon": 30.0, "tags": {"name": "Містечко"}}, TOWN[1]])
+    here = City("node/8", "Містечко", (50.01, 30.01))  # центр міг бути й іншим: від нього пораховано сцену
+    CityThread(cities, services(server), news.put).download(Place(here))
+    told = [news.get(timeout=5)]
+    while isinstance(told[-1], Loading):
+        told.append(news.get(timeout=5))
+    assert f"around:{around},50.01" in server.asked[-1]["data"][0]
+    assert (cities.find("node/8").info.city, cities.find("node/8").info.region) == (here, region)
+
+
 def test_cancelled_loading_is_silent(server, cities, news):
     thread = CityThread(cities, services(server), news.put)
     server.hold.clear()

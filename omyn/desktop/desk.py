@@ -84,6 +84,7 @@ class Desk:
         self._districts = self._names_of(session.scenario)
         self._online = CityThread(cities, self._settings.services, lambda news: None)
         self._found: dict[str, Place] = {}  # що знайшов останній пошук: за номером звідси й завантажуємо
+        self._asked: Place | None = None  # що завантажували востаннє: «Ще раз» діє й після іншого пошуку
         self._awaited: str | None = None  # карту якого міста завантажуємо
 
     def go_online(self, deliver: Callable[[CityNews], None]) -> None:
@@ -103,7 +104,8 @@ class Desk:
                 self._online.search(text, self._language)
                 return []
             case DownloadCity(id=id):
-                self._online.download(self._place(id))
+                self._asked = self._place(id)
+                self._online.download(self._asked)
                 self._awaited = id
                 return []
             case CancelDownload():
@@ -206,11 +208,12 @@ class Desk:
     def _place(self, id: str) -> Place:
         """Що завантажувати. Центр міста, у якому стоїть сцена, не міняється: від нього пораховано її координати."""
         here = self.session.scenario.city
+        place = self._found.get(id) or (self._asked if self._asked and self._asked.city.id == id else None)
         if here and here.id == id:
-            return replace(self._found.get(id, Place(here)), city=here)
-        if id not in self._found:
+            return replace(place or Place(here), city=here)
+        if place is None:
             raise DeskRefused(DeskRefusal.NO_SUCH_CITY)
-        return self._found[id]
+        return place
 
     def _saved_city(self, id: str) -> City:
         saved = self.cities.find(id)

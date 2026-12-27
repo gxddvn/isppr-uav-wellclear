@@ -206,12 +206,20 @@ test("завантажене місто відкривається само, л�
   expect(store.state().download).toEqual(loaded);
 
   store.showCities(true);
+  store.download(loading.id);
+  store.showCities(false);
+  store.showCities(true); // тепер шукають уже інше місто
+  store.receive(loaded);
+  expect(after()).toMatchObject([{ type: "download_city" }]);
+  expect(store.state()).toMatchObject({ download: loaded, citiesOpen: true });
+
+  store.download(loading.id);
   store.receive(loading);
   store.receive(loaded);
-  expect(after()).toMatchObject([opening]);
+  expect(after().slice(1)).toMatchObject([{ type: "download_city" }, opening]);
   expect(store.state()).toMatchObject({ download: null, citiesOpen: false });
 
   store.receive({ ...loaded, problem: "no_internet" });
   expect(store.state().download?.problem).toBe("no_internet");
-  expect(after()).toHaveLength(1);
+  expect(after()).toHaveLength(3);
 });

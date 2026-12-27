@@ -66,13 +66,15 @@ class Session:
 
     def learn(self, districts: Districts) -> list[Update]:
         """Карту міста завантажили, коли сцена вже відкрита. Правки й політ лишаються, а висоти районів тепер діють."""
-        before = replace(self._scenario, districts={})  # досі про них ніхто не знав
         self._districts = districts
         self._ground = Ground(self._scenario, districts)
+        self._record.districts_were_unknown()
+        self._leave_pause()  # «Скасувати» не має повернути політ, який цих висот не знав
         if self._state is State.STOPPED:
             self._now = Situation(motion.begin(self._scenario, self._ground))
         else:
-            self._adapt(before)
+            self._adapt(replace(self._scenario, districts={}))
+            self._edited()
         return [*self._news(), self.frame()]
 
     @property

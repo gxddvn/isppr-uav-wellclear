@@ -287,6 +287,18 @@ def test_new_scene_in_another_city_asks_about_unsaved_work(cities, tmp_path):
     assert len(heard(updates, "project").districts) == 2
 
 
+def test_failed_download_can_be_asked_again_after_another_search(cities, tmp_path, monkeypatch):
+    asked = []
+    monkeypatch.setattr(CityThread, "download", lambda _, place: asked.append(place))
+    desk = open_desk(cities, tmp_path)
+    desk.hear(Found("Село", (FOUND,)))
+    desk.execute(DownloadCity("relation/8"))
+    desk.hear(Found("Інше", ()))
+    desk.hear(Failed(FOUND, CityProblem.NO_INTERNET))
+    desk.execute(DownloadCity("relation/8"))
+    assert asked == [FOUND, FOUND]
+
+
 def test_map_of_the_open_scene_keeps_its_centre(cities, tmp_path, monkeypatch):
     """Центр на OpenStreetMap могли посунути, а координати сцени пораховано від старого."""
     asked = []
