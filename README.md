@@ -8,7 +8,7 @@
 
 Симулятор, який допомагає оператору безпілотника уникати зіткнень: показує політ у 3D, рахує, з ким і коли він зблизиться, і радить маневр.
 
-> **Програму перебудовуємо.** Уже є карта міста, апарати, загрози на сцені, поради та профіль висоти. Редактор сцени, збереження й вибір міста ще попереду, тож поки що відкривається одна готова сцена.
+> **Програму перебудовуємо.** Уже є карта міста, редактор сцени, маршрути, загрози, поради, готові сценарії та пошук інших міст. Попереду остання перевірка й збірка, яку можна завантажити й відкрити без терміналу.
 >
 > Попередня версія працює, вона лежить за тегом [`v0.9.0`](https://github.com/gxddvn/isppr-uav-wellclear/tree/v0.9.0), там і її опис.
 
@@ -26,9 +26,13 @@ uv run omyn
 
 З іншої теки: `uv run --project <шлях до isppr-uav-wellclear> omyn`.
 
-Натисни «Старт», а потім на будь-який апарат. Щоб побачити загрози й поради, відкрий готовий сценарій: `uv run python tests/demo.py dense`.
+Відкриється сцена «Лоб у лоб»: натисни «Старт», і секунд за дванадцять з'являться загроза й порада. Інші готові сценарії лежать у меню зліва вгорі.
 
 Вікно перевірено на macOS.
+
+## Як програма вирішує
+
+Формули, джерела чисел і чесні обмеження: [docs/logic.md](docs/logic.md).
 
 ## Для розробки
 
@@ -48,7 +52,7 @@ uv run omyn
 
 A simulator that helps a drone operator avoid collisions. It shows a flight in 3D, works out whom the drone will come close to and when, and advises a maneuver.
 
-> **The program is being rebuilt.** The city map, the aircraft, threats on the scene, advice and the altitude profile are ready. The scene editor, saving and the choice of a city are still to come, so for now the program opens one ready scene.
+> **The program is being rebuilt.** The city map, the scene editor, routes, threats, advice, ready-made scenarios and the search for other cities are ready. The final check and a build that opens without a terminal are still to come.
 >
 > The previous version works. It is kept under the tag [`v0.9.0`](https://github.com/gxddvn/isppr-uav-wellclear/tree/v0.9.0), together with its description.
 
@@ -66,9 +70,13 @@ The first start takes longer: libraries are downloaded and the page is built. Af
 
 From another folder: `uv run --project <path to isppr-uav-wellclear> omyn`.
 
-Press Start, then click any aircraft. To see threats and advice, open a ready scenario: `uv run python tests/demo.py dense`.
+The "Head-on" scene opens: press Start, and in about twelve seconds a threat and advice appear. The other ready-made scenarios are in the menu at the top left.
 
 The window has been checked on macOS.
+
+## How it decides
+
+The formulas, the sources of the numbers and the honest limits: [docs/logic.en.md](docs/logic.en.md).
 
 ## License
 
