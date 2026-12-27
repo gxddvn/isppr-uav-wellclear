@@ -23,5 +23,5 @@ export default defineConfig({
     target: "chrome140", // Chromium у Qt 6.12
     chunkSizeWarningLimit: 1500, // кБ: three.js більший за звичайну межу, а сторінка читає його з диска
   },
-  test: { include: ["tests/**/*.test.ts"] },
+  test: { include: ["tests/**/*.test.{ts,tsx}"] },
 });

@@ -7,7 +7,7 @@ import { Button, Icon, type IconName } from "../theme";
 export function EventStrip() {
   const state = usePageState();
   const [open, setOpen] = useState(false);
-  const events = state.events.toReversed();
+  const events = state.events.map((event, number) => ({ ...event, number })).toReversed();
   const [last] = events;
   if (!last) return null;
   return (
@@ -25,7 +25,7 @@ export function EventStrip() {
       {open && (
         <ol className="card">
           {events.map((event) => (
-            <li key={`${event.time} ${event.code} ${event.one} ${event.other}`}>
+            <li key={event.number}>
               <Row event={event} state={state} />
             </li>
           ))}
@@ -43,7 +43,7 @@ function Row({ event, state }: { event: Event; state: PageState }) {
     <button
       type="button"
       className={`event ${event.level ?? ""}`}
-      title={text("event_hint")}
+      title={event.level ? `${text(event.level)}. ${text("event_hint")}` : text("event_hint")}
       onClick={() => store.send({ type: "rewind", time: moment })}
     >
       <span className="number">{clock(event.time)}</span>

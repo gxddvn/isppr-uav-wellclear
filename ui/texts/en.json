@@ -16,7 +16,6 @@
   "not_below": "no lower than {value} m",
   "cell": "{value} grid",
   "map_by": "© OpenStreetMap contributors",
-  "seconds": "{value} s",
   "apart_in": "{apart} in {seconds} s",
   "apart_now": "{apart} now",
   "will_pass": "pass at {apart}",
@@ -95,6 +94,7 @@
   "head_on": "{other} is flying head-on.",
   "overtaking": "{other} is flying the same way.",
   "crossing": "{other} is crossing the path.",
+  "hovers": "{other} is hovering in place.",
   "obstacle": "{other} is ahead.",
   "maneuver": "Manoeuvre",
   "pass_at": "pass at",
@@ -115,7 +115,7 @@
   "doing": "{name}: {maneuver}",
   "comes_back": "It returns to its route by itself as soon as that is safe.",
   "declined": "The advice is declined. A new one comes when the threat grows.",
-  "no_advice_now": "No manoeuvre is needed now.",
+  "no_advice_now": "No advice now: the threat is passing or the program is still working it out.",
   "all_calm": "No threats",
   "advice_here": "When someone gets too close, the advice appears here.",
   "advise": "Only advises",
@@ -130,6 +130,6 @@
   "now_higher": "They are {apart} apart now, the other is {vertical} m higher.",
   "now_lower": "They are {apart} apart now, the other is {vertical} m lower.",
   "now_level": "They are {apart} apart now at the same altitude.",
-  "advices_wait": "Advices waiting: {count}",
+  "advices_wait": "Advice waiting: {count}",
   "reason_violated": "the safe distance is already broken"
 }

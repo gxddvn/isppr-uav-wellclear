@@ -78,7 +78,21 @@
   gap: 12px;
 }
 
-.choice > span:first-of-type {
+.stay {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 42px;
+  padding: 6px 12px;
+  border: 1px solid var(--advice);
+  border-radius: var(--round-small);
+  color: var(--advice);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.choice > span:first-of-type,
+.stay > span:first-of-type {
   flex: 1;
   overflow: hidden;
   text-align: left;
@@ -86,7 +100,8 @@
   white-space: nowrap;
 }
 
-.choice .icon:not(:first-child) {
+.choice .icon:not(:first-child),
+.stay .icon:not(:first-child) {
   width: 17px;
   height: 17px;
   color: var(--danger);

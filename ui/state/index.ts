@@ -9,7 +9,7 @@ export function useStore(): Store {
 
 export function usePageState(): PageState {
   const store = useStore();
-  return useSyncExternalStore(store.subscribe, store.state);
+  return useSyncExternalStore(store.subscribe, store.state, store.state);
 }
 
 export type {
@@ -29,5 +29,5 @@ export type {
   Threat,
 } from "../link";
 export { FORECAST_S, RATES, SAFE } from "../link";
-export { concernOf, focusOf, maneuverOf, objectOf } from "./focus";
+export { concernOf, declinedOf, focusOf, maneuverOf, objectOf } from "./focus";
 export { type CameraMode, type CameraWish, type Covered, type PageState, Store };

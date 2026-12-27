@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, KeyboardEvent, ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -11,11 +11,23 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 export function Button({ icon, turn, look, hint, children, className = "", ...rest }: ButtonProps) {
   const classes = [look, children ? null : "only-icon", className].filter(Boolean).join(" ");
   return (
-    <button type="button" className={classes || undefined} title={hint} aria-label={hint} {...rest}>
+    <button
+      type="button"
+      className={classes || undefined}
+      title={hint}
+      aria-label={hint}
+      onKeyDown={onceHeld}
+      {...rest}
+    >
       {icon && <Icon name={icon} turn={turn} />}
       {children}
     </button>
   );
+}
+
+/** Затиснутий Enter натискав би кнопку знову й знову, а кожне натискання — це команда. */
+function onceHeld(key: KeyboardEvent): void {
+  if (key.repeat && key.key === "Enter") key.preventDefault();
 }
 
 interface SegmentsProps<Value extends string> {

@@ -37,6 +37,7 @@ export interface PageState {
   readonly events: Events["events"];
   readonly frame: Frame | null;
   readonly selected: string | null;
+  readonly held: string | null; // чию пораду зараз читають: панель не перескакує на іншу
   readonly camera: { readonly mode: CameraMode; readonly course: number };
   readonly covered: Covered;
   readonly refused: Reply["refused"];
@@ -52,6 +53,7 @@ export class Store {
     events: [],
     frame: null,
     selected: null,
+    held: null,
     camera: { mode: "whole", course: 0 },
     covered: { left: 0, top: 0, right: 0, bottom: 0 },
     refused: null,
@@ -107,6 +109,10 @@ export class Store {
 
   select(id: string | null): void {
     this.#change({ selected: id });
+  }
+
+  hold(id: string | null): void {
+    if (this.#state.held !== id) this.#change({ held: id });
   }
 
   /** Панелі просять камеру, а рухає її сцена. */

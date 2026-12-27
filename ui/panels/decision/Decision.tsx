@@ -1,8 +1,10 @@
 // Панель рішення: що загрожує, що радить програма і чому. Політ через неї не зупиняється.
 
+import { useEffect, useState } from "react";
 import {
   type Aircraft,
   concernOf,
+  declinedOf,
   maneuverOf,
   objectOf,
   type PageState,
@@ -21,9 +23,18 @@ export function Decision() {
   const state = usePageState();
   const aircraft = concernOf(state);
   const threat = state.threats.find(({ one, other }) => one === aircraft?.id || other === aircraft?.id);
+  // Доки миша на панелі, порада не змінюється на чужу: інакше клік дістався б не тому дронові
+  const [reading, setReading] = useState(false);
+  const shown = aircraft?.id ?? null;
+  useEffect(() => store.hold(reading ? shown : null), [store, reading, shown]);
   if (!state.scene) return null;
   return (
-    <section className="card decision" aria-label={text("decision")}>
+    <section
+      className="card decision"
+      aria-label={text("decision")}
+      onPointerEnter={() => setReading(true)}
+      onPointerLeave={() => setReading(false)}
+    >
       {aircraft && threat ? (
         <Concern aircraft={aircraft} threat={threat} state={state} />
       ) : (
@@ -57,6 +68,7 @@ function Concern({ aircraft, threat, state }: ConcernProps) {
   const { level, closest, closest_in, meeting, now } = threat;
   const own = threat.one === aircraft.id;
   const other = objectOf(state, own ? threat.other : threat.one);
+  const hovers = state.frame?.aircraft.find(({ id }) => id === other?.id)?.speed === 0;
   const higher = Math.round(own ? now.vertical : -now.vertical); // на скільки інший вищий, метри
   return (
     <>
@@ -74,14 +86,14 @@ function Concern({ aircraft, threat, state }: ConcernProps) {
       </header>
       <p className="muted">
         <b>{objectName(aircraft)}.</b>{" "}
-        {other && text(meeting === "zone" ? "obstacle" : meeting, { other: objectName(other) })}{" "}
+        {other && text(hovers ? "hovers" : meeting === "zone" ? "obstacle" : meeting, { other: objectName(other) })}{" "}
         {text(higher > 0 ? "now_higher" : higher < 0 ? "now_lower" : "now_level", {
           apart: apart(now.distance),
           vertical: `${Math.abs(higher)}`,
         })}
       </p>
       {suggestion ? (
-        <Options suggestion={suggestion} time={state.frame?.time ?? 0} />
+        <Options key={aircraft.id} suggestion={suggestion} time={state.frame?.time ?? 0} />
       ) : (
         <Answered aircraft={aircraft} state={state} />
       )}
@@ -94,8 +106,7 @@ function Concern({ aircraft, threat, state }: ConcernProps) {
 function Answered({ aircraft: { id }, state }: { aircraft: Aircraft; state: PageState }) {
   const doing = maneuverOf(state, id)?.maneuver;
   if (doing) return <Doing state={state} only={id} />;
-  const declined = state.events.findLast(({ one }) => one === id)?.code === "decline";
-  return <p className="answered">{text(declined ? "declined" : "no_advice_now")}</p>;
+  return <p className="answered">{text(declinedOf(state, id) ? "declined" : "no_advice_now")}</p>;
 }
 
 /** Хто зараз летить не за маршрутом і що саме робить. */

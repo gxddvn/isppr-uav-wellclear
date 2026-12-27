@@ -10,7 +10,7 @@ interface WhyProps {
 export function Why({ threat: { risk, reasons, violation_in }, criterion }: WhyProps) {
   const [main, ...rest] = reasons.map(({ code, value }) =>
     text(code === "time" ? timeReason(violation_in) : `reason_${code}`, {
-      value: Math.abs(value).toFixed(0),
+      value: code === "time" ? `${Math.ceil(value)}` : Math.abs(value).toFixed(0),
     }),
   );
   return (
@@ -25,5 +25,5 @@ export function Why({ threat: { risk, reasons, violation_in }, criterion }: WhyP
 /** Час рахуємо до порушення, а якщо його не буде — до найближчої точки. */
 function timeReason(violation: Threat["violation_in"]) {
   if (violation === null) return "reason_time";
-  return violation < 1 ? "reason_violated" : "reason_violation";
+  return violation <= 0 ? "reason_violated" : "reason_violation";
 }
