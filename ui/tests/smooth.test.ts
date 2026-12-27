@@ -4,8 +4,18 @@ import { flight } from "../link/samples";
 import { Smooth } from "../state/smooth";
 
 function frame(time: number, part: Partial<AircraftNow>): Frame {
-  const aircraft = { id: "a", x: 0, y: 0, altitude: 50, course: 0, speed: 10, ...part };
-  return { type: "frame", state: "flying", time, aircraft: [aircraft] };
+  const aircraft = {
+    id: "a",
+    x: 0,
+    y: 0,
+    altitude: 50,
+    min_altitude: 30,
+    course: 0,
+    speed: 10,
+    level: "calm" as const,
+    ...part,
+  };
+  return { type: "frame", state: "flying", rate: 1, since: 0, till: time, time, aircraft: [aircraft] };
 }
 
 test("між знімками апарат рухається рівно", () => {
@@ -16,6 +26,21 @@ test("між знімками апарат рухається рівно", () =>
   expect(smooth.at(1075)[0]?.x).toBe(5);
   expect(smooth.at(1100)[0]?.x).toBe(10);
   expect(smooth.at(5000)[0]?.x).toBe(10); // знімків немає — далі останнього не вгадуємо
+});
+
+test("на ×0,5 знімки йдуть удвічі рідше, а рух так само рівний", () => {
+  const smooth = new Smooth();
+  smooth.add({ ...frame(0, { x: 0 }), rate: 0.5 }, 0);
+  smooth.add({ ...frame(0.05, { x: 10 }), rate: 0.5 }, 100);
+  expect(smooth.at(150)[0]?.x).toBe(5);
+  expect(smooth.at(200)[0]?.x).toBe(10);
+});
+
+test("на паузі показуємо саме ту мить, у якій стоїмо", () => {
+  const smooth = new Smooth();
+  smooth.add(frame(3, { x: 0 }), 0);
+  smooth.add({ ...frame(4, { x: 100 }), state: "paused" }, 50); // крок на секунду вперед
+  expect(smooth.at(51)[0]?.x).toBe(100);
 });
 
 test("через північ курс іде найкоротшим боком", () => {

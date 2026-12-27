@@ -3,11 +3,14 @@
 import logging
 import signal
 import sys
+from pathlib import Path
 
+from PySide6.QtCore import QStandardPaths
 from PySide6.QtWidgets import QApplication
 
-from omyn.data import first_scenario
+from omyn.data.cities import Cities
 from omyn.desktop import log
+from omyn.desktop.first_scene import first_scene
 from omyn.desktop.page import register_scheme
 from omyn.desktop.page_build import PageNotBuilt, build_if_needed
 from omyn.desktop.window import TITLE, Window
@@ -23,6 +26,13 @@ def create_application() -> QApplication:
     return application
 
 
+def program_folder() -> Path:
+    """Тека, яку система дає програмі: журнал, міста, налаштування. Її назва залежить від назви QApplication."""
+    folder = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation))
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
 def main() -> int:
     log.configure()
     try:
@@ -31,8 +41,9 @@ def main() -> int:
         logger.error("%s", error)
         return 1
     application = create_application()
-    log.write_to_file()
+    folder = program_folder()
+    log.write_to_file(folder)
     signal.signal(signal.SIGINT, signal.SIG_DFL)  # Ctrl+C у терміналі закриває програму
-    window = Window(Session(first_scenario()))
+    window = Window(Session(*first_scene(Cities(folder / "cities"))))
     window.show()
     return application.exec()

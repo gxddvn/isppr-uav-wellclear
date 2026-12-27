@@ -8,6 +8,7 @@ license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "gxddvn" }]
 requires-python = "==3.12.*"
 dependencies = [
+    "numpy==2.5.5",
     "pydantic==2.14.4",
     "pyside6-webengine==6.12.1.140",
 ]
@@ -43,7 +44,7 @@ output-format = "concise"
 select = ["E", "W", "F", "I", "B", "UP", "C4", "T20"]
 
 [tool.ruff.lint.per-file-ignores]
-"{check.py,tests/window.py,omyn/contract/__main__.py}" = ["T20"] # команди для термінала
+"{check.py,tests/window.py,omyn/contract/__main__.py,omyn/data/cities/__main__.py}" = ["T20"] # команди для термінала
 
 [tool.mypy]
 python_version = "3.12"

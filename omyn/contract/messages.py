@@ -10,7 +10,8 @@ from typing import Annotated, Literal
 
 from pydantic import Field, TypeAdapter
 
-from omyn.session import Frame, Mark, Marked, Pause, Refusal, Scene, Start, Stop
+from omyn.core.world import FaultCode
+from omyn.session import Command, Refusal, Update
 
 CONTRACT_VERSION = 1  # зростає, коли стара сторінка вже не зрозуміє нову програму
 
@@ -25,7 +26,7 @@ class Open:
 @dataclass(frozen=True, slots=True)
 class PageMessage:
     number: int  # з цим номером прийде відповідь
-    command: Annotated[Open | Start | Pause | Stop | Mark, Field(discriminator="type")]
+    command: Annotated[Open | Command, Field(discriminator="type")]
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,7 +47,10 @@ class Reply:
     """Команду виконано, або чому ні."""
 
     number: int
-    refused: Refusal | ProblemCode | None = None
+    refused: Refusal | FaultCode | ProblemCode | None = None
+    least: float | None = None  # дозволені межі, якщо відмовлено через число
+    most: float | None = None
+    created: str | None = None  # номер об'єкта, якого додала команда
     type: Literal["reply"] = "reply"
 
 
@@ -58,7 +62,7 @@ class Problem:
     type: Literal["problem"] = "problem"
 
 
-ProgramMessage = Hello | Scene | Frame | Marked | Reply | Problem
+ProgramMessage = Hello | Update | Reply | Problem
 
 PAGE: TypeAdapter[PageMessage] = TypeAdapter(PageMessage)
 PROGRAM: TypeAdapter[ProgramMessage] = TypeAdapter(Annotated[ProgramMessage, Field(discriminator="type")])

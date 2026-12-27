@@ -15,17 +15,19 @@ import threading
 import time
 import urllib.request
 from collections.abc import Callable
+from pathlib import Path
 from typing import ClassVar
 
 from PySide6.QtCore import QEventLoop, QPoint, Qt, QTimer
 from PySide6.QtTest import QTest
 
-from omyn.data import first_scenario
+from omyn.data.cities import Cities
 from omyn.desktop import log
+from omyn.desktop.first_scene import first_scene
 from omyn.desktop.main import create_application
 from omyn.desktop.page_build import build_if_needed
 from omyn.desktop.window import Window
-from omyn.session import Frame, Session
+from omyn.session import Session, Update
 
 BUSY_S = 0.3  # стільки програма рахує без перерви раз на секунду
 MEASURE_S = 4
@@ -56,7 +58,7 @@ class BusySession(Session):
     busy = False
     _rested = 0.0
 
-    def advance(self) -> Frame:
+    def advance(self) -> list[Update]:
         if self.busy and time.monotonic() - self._rested > 1:
             self._rested = time.monotonic()
             while time.monotonic() - self._rested < BUSY_S:
@@ -66,7 +68,7 @@ class BusySession(Session):
 
 class Check:
     def __init__(self) -> None:
-        self.session = BusySession(first_scenario())
+        self.session = BusySession(*first_scene(Cities(Path("немає"))))  # лише те, що йде разом із програмою
         self.window = Window(self.session)
         self.heard: list[dict] = []
         self.window.program.message.connect(lambda text: self.heard.append(json.loads(text)))
@@ -79,6 +81,9 @@ class Check:
                 return result
             self.pause(0.02)
         raise AssertionError(f"не дочекалися: {what}")
+
+    def frames(self) -> list[dict]:
+        return [message for message in self.heard if message["type"] == "frame"]
 
     @staticmethod
     def pause(seconds: float) -> None:
@@ -155,23 +160,18 @@ def run(photo: str | None, smooth: bool) -> None:
     button = check.box("button.main")
     assert button
     check.click(button["left"] + button["width"] / 2, button["top"] + button["height"] / 2)
-    check.wait("політ після «Старт»", lambda: check.heard[-1].get("time", 0) >= 1)
-    first, last = (json.dumps(message["aircraft"]) for message in (check.heard[-20], check.heard[-1]))
+    check.wait("політ після «Старт»", lambda: check.frames()[-1]["time"] >= 1)
+    first, last = (json.dumps(message["aircraft"]) for message in (check.frames()[-20], check.frames()[-1]))
     assert first != last, "апарати стоять на місці"
     print("✓ Python рухає апарати, сторінка отримує знімки")
 
     for aircraft in ("a1", "a2"):
         label = check.box(f".label[data-aircraft={aircraft}]")
         assert label
-        asked = time.perf_counter()
         check.click(label["left"] + label["width"] / 2, label["top"] - LABEL_GAP)
-        check.wait(
-            f"клік по {aircraft}",
-            lambda id=aircraft: any(m["type"] == "marked" and m["aircraft"] == id for m in check.heard),
-            seconds=5,
-        )
-        print(f"✓ клік по {aircraft} повернувся в Python і назад за {1000 * (time.perf_counter() - asked):.0f} мс")
-    check.wait("вибраний апарат", lambda: check.box(".label.selected[data-aircraft=a2]"))
+        chosen = f".label.selected[data-aircraft={aircraft}]"
+        check.wait(f"вибраний {aircraft}", lambda selector=chosen: check.box(selector), seconds=5)
+    print("✓ клік по апарату вибирає його")
 
     reached = check.reached_from_page()
     assert not reached, f"сторінка дісталася до {reached}"

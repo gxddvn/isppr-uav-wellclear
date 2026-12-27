@@ -25,7 +25,7 @@ class SessionThread(threading.Thread):
         self._session = session
         self._deliver = deliver
         self._inbox: queue.SimpleQueue[str | None] = queue.SimpleQueue()
-        self._next_step = 0.0
+        self._next_frame = 0.0
 
     def ask(self, text: str) -> None:
         """Передати повідомлення від сторінки. Не чекає, поки його виконають."""
@@ -37,26 +37,35 @@ class SessionThread(threading.Thread):
 
     def run(self) -> None:
         while True:
-            wait = max(0.0, self._next_step - now()) if self._session.flying else None
+            wait = max(0.0, self._next_frame - now()) if self._session.flying else None
             try:
                 text = self._inbox.get(timeout=wait)  # спершу команди: інакше на важкому польоті «Пауза» не спрацює
             except queue.Empty:
-                # Не встигаємо — політ іде повільніше, але жодного кроку не пропускаємо: результат той самий
-                self._next_step = max(self._next_step + STEP_S, now())
-                self._step()
+                self._fly()
                 continue
             if text is None:
                 return
             self._read(text)
 
-    def _step(self) -> None:
+    def _fly(self) -> None:
+        """
+        Кроки до наступного знімка. На швидкості ×8 їх вісім, а на ×0,5 один, але вдвічі рідше: довжина кроку завжди
+        та сама, тому й політ той самий.
+        """
+        steps = self._steps
+        # Не встигаємо — політ іде повільніше, але жодного кроку не пропускаємо
+        self._next_frame = max(self._next_frame + steps * STEP_S / self._session.rate, now())
         try:
-            frame = self._session.advance()
+            for _ in range(steps):
+                self._send(*self._session.advance())  # одразу: якщо зламається наступний крок, ці новини вже там
         except Exception:
             self._pause_after_error()
-            self._send(Problem(code=ProblemCode.INTERNAL), self._session.frame())
-        else:
-            self._send(frame)
+            self._send(Problem(code=ProblemCode.INTERNAL))
+        self._send(self._session.frame())
+
+    @property
+    def _steps(self) -> int:
+        return max(round(self._session.rate), 1)
 
     def _read(self, text: str) -> None:
         try:
@@ -65,24 +74,24 @@ class SessionThread(threading.Thread):
             logger.exception("Незрозуміле повідомлення від сторінки: %.200s", text)
             self._send(Problem(code=ProblemCode.BAD_MESSAGE))
             return
-        flew = self._session.flying
+        before = self._session.flying, self._session.rate
         self._execute(message)
-        if self._session.flying and not flew:
-            self._next_step = now() + STEP_S
+        if self._session.flying and before != (True, self._session.rate):
+            self._next_frame = now() + self._steps * STEP_S / self._session.rate
 
     def _execute(self, message: PageMessage) -> None:
-        if isinstance(message.command, Open):
-            self._send(Hello(), self._session.scene(), self._session.frame(), Reply(message.number))
-            return
         try:
-            updates = self._session.execute(message.command)
+            if isinstance(message.command, Open):
+                self._send(Hello(), *self._session.everything(), Reply(message.number))
+                return
+            done = self._session.execute(message.command)
+            self._send(*done.updates, Reply(message.number, created=done.created))
         except Refused as refused:
-            self._send(Reply(message.number, refused=refused.reason))
+            reply = Reply(message.number, refused=refused.reason, least=refused.least, most=refused.most)
+            self._send(reply)
         except Exception:
             self._pause_after_error()
             self._send(self._session.frame(), Reply(message.number, refused=ProblemCode.INTERNAL))
-        else:
-            self._send(*updates, Reply(message.number))
 
     def _send(self, *messages: ProgramMessage) -> None:
         for message in messages:
