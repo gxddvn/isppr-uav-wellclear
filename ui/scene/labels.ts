@@ -2,7 +2,7 @@
 
 import type { Point, Screen } from "./eye";
 
-const SIDES = ["below", "above", "right", "left"] as const;
+const SIDES = ["below", "above", "right", "left", "below right", "below left", "above right", "above left"] as const;
 type Side = (typeof SIDES)[number];
 
 export interface Box {
@@ -25,8 +25,8 @@ interface Corners {
 }
 
 export function corners({ x, y, width, height, gap }: Box, side: Side): Corners {
-  const left = side === "left" ? x - gap - width : side === "right" ? x + gap : x - width / 2;
-  const top = side === "above" ? y - gap - height : side === "below" ? y + gap : y - height / 2;
+  const left = side.endsWith("left") ? x - gap - width : side.endsWith("right") ? x + gap : x - width / 2;
+  const top = side.startsWith("above") ? y - gap - height : side.startsWith("below") ? y + gap : y - height / 2;
   return { left, top, right: left + width, bottom: top + height };
 }
 
@@ -60,6 +60,7 @@ export interface Label {
   readonly body: number; // половина розміру самого предмета, точки екрана: чужі підписи його не закривають. 0 — можна
   readonly weight: number; // важливіші займають місце першими
   readonly must: boolean; // показувати, навіть коли тісно
+  readonly spot?: string; // значок просто на точці: клас для scene.css
   readonly text: LabelText;
 }
 
@@ -95,7 +96,7 @@ export class Labels {
       }
     const placed = [...labels]
       .sort(([, one], [, other]) => other.weight - one.weight)
-      .map(([id, label]) => ({ label, shown: this.#write(id, label.text), pixel: project(label.at) }));
+      .map(([id, label]) => ({ label, shown: this.#write(id, label), pixel: project(label.at) }));
     const seen = placed.flatMap(({ label, shown, pixel }) => {
       const inside = pixel && pixel.x > -80 && pixel.x < width + 80 && pixel.y > -80 && pixel.y < height + 80;
       if (!inside) {
@@ -123,10 +124,11 @@ export class Labels {
     this.#shown.clear();
   }
 
-  #write(id: string, text: LabelText): Shown {
+  #write(id: string, { text, spot = "" }: Label): Shown {
     const shown = this.#shown.get(id) ?? this.#create(id);
-    const written = `${text.look}|${text.name}|${text.number}`;
+    const written = `${spot}|${text.look}|${text.name}|${text.number}`;
     if (shown.written !== written) {
+      shown.mark.className = `mark ${spot}`;
       shown.pill.className = `label ${text.look ?? ""}`;
       shown.name.data = text.name;
       shown.number.textContent = text.number ?? "";

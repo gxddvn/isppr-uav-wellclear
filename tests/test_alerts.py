@@ -14,7 +14,7 @@ from omyn.session import commands as do
 
 
 def encounter(violation_in, nmac_in=None):
-    apart = Apart(100, 0)
+    apart = Apart.of(100, 0)
     return Encounter(
         one="a",
         other="b",

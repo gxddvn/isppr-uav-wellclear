@@ -28,3 +28,29 @@ interface Named {
 export function objectName({ kind, number, name }: Named): string {
   return name || `${text(kind)} ${number}`;
 }
+
+/** Відстань: здалеку метри вже нічого не кажуть. */
+export function apart(metres: number): string {
+  return metres < 1000
+    ? text("metres", { value: metres.toFixed(0) })
+    : text("kilometres", { value: decimal(metres / 1000) });
+}
+
+interface Maneuver {
+  readonly action: "keep" | "climb" | "descend" | "left" | "right" | "slower" | "faster" | "hover";
+  readonly amount: number;
+}
+
+/** «Вправо 30°», «Підйом 20 м». */
+export function maneuverName({ action, amount }: Maneuver): string {
+  const unit = {
+    climb: "metres",
+    descend: "metres",
+    left: "degrees",
+    right: "degrees",
+    slower: "speed",
+    faster: "speed",
+  } as const;
+  if (action === "keep" || action === "hover") return text(action);
+  return `${text(action)} ${text(unit[action], { value: amount.toFixed(0) })}`;
+}

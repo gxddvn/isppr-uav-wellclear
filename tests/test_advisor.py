@@ -196,6 +196,7 @@ def test_drone_flies_the_path_it_was_shown(name):
     session, suggestions = until_advised(DEMOS[name])
     shown = suggestions[0]
     follow(session, shown)
+    assert shown.since == session.frame().time
     for x, y, altitude in shown.path[:30]:
         now = next(one for one in session.frame().aircraft if one.id == shown.id)
         assert (now.x, now.y, now.altitude) == pytest.approx((x, y, altitude), abs=0.1)

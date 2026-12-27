@@ -87,3 +87,61 @@
   border-radius: var(--round-small);
   background: var(--card);
 }
+
+/* Рівень видно не лише кольором: попередження обведено штрихами, небезпеку — суцільно */
+.label.warning {
+  outline: 2px dashed var(--level);
+}
+
+.label:is(.danger, .violation, .critical) {
+  outline: 2px solid var(--level);
+}
+
+.label.alarm {
+  padding: 5px 11px;
+  outline: 0;
+  background: var(--level-fill);
+}
+
+.label.alarm .number {
+  color: var(--on-level);
+  font-size: 13px;
+}
+
+.label.advice,
+.label.advice .number {
+  color: var(--advice);
+}
+
+.label.bare {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.label.bare .number {
+  color: var(--text);
+}
+
+/* Значок на самій точці */
+.mark:is(.waypoint, .meeting)::before {
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.mark.waypoint::before {
+  width: 15px;
+  height: 15px;
+  border: 2.5px solid var(--route);
+  background: var(--card);
+}
+
+.mark.meeting::before {
+  width: 18px;
+  height: 18px;
+  border: 2.5px solid var(--level);
+  background: color-mix(in srgb, var(--level-fill) 45%, transparent);
+}

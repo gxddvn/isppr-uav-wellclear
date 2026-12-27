@@ -12,5 +12,6 @@ export function usePageState(): PageState {
   return useSyncExternalStore(store.subscribe, store.state);
 }
 
-export type { Aircraft, AircraftNow, Kind, Obstacle, Scene, State } from "../link";
+export type { Aircraft, AircraftNow, Kind, Level, Obstacle, Route, Scene, State, Suggestion, Threat } from "../link";
+export { FORECAST_S, SAFE } from "../link";
 export { type CameraMode, type CameraWish, type PageState, Store };

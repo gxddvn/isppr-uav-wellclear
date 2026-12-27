@@ -2,6 +2,17 @@
 
 export const CONTRACT_VERSION = 1;
 export const STEP_S = 0.05;
+export const FORECAST_S = 90;
+export const RATES = [0.5, 1, 2, 4, 8] as const;
+
+export const SAFE = {
+  quadcopter: { well_clear: { radius: 30, height: 15 }, nmac: { radius: 15, height: 4.6 } },
+  fpv: { well_clear: { radius: 30, height: 15 }, nmac: { radius: 15, height: 4.6 } },
+  wing: { well_clear: { radius: 30, height: 15 }, nmac: { radius: 15, height: 4.6 } },
+  plane: { well_clear: { radius: 610, height: 76 }, nmac: { radius: 152, height: 30 } },
+  helicopter: { well_clear: { radius: 610, height: 76 }, nmac: { radius: 152, height: 30 } },
+  obstacle: { well_clear: { radius: 30, height: 15 }, nmac: { radius: 15, height: 4.6 } },
+} as const;
 
 export type Action = "keep" | "climb" | "descend" | "left" | "right" | "slower" | "faster" | "hover";
 
@@ -47,6 +58,7 @@ export interface AircraftNow {
 export interface Apart {
   readonly horizontal: number;
   readonly vertical: number;
+  readonly distance: number;
 }
 
 export type AtEnd = "hover" | "repeat" | "back" | "ahead";
@@ -329,6 +341,7 @@ export interface Suggestion {
   readonly risk: number;
   readonly options: readonly Option[];
   readonly path: readonly (readonly [number, number, number])[];
+  readonly since: number;
   readonly act_at: number | null;
 }
 

@@ -297,7 +297,7 @@ def _relative(times: Numbers, apart: Numbers) -> Relative:
 
 def _nearest(ids: Sequence[str], zones: Numbers, aside: Numbers, above: Numbers) -> tuple[Nearest, ...]:
     return tuple(
-        (ids[one], Apart(float(aside[row, one]), float(above[row, one])))
+        (ids[one], Apart.of(float(aside[row, one]), float(above[row, one])))
         for row, one in enumerate(zones.argmin(axis=1))
     )
 

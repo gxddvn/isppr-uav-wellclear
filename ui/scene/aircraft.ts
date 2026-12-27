@@ -90,7 +90,7 @@ export class AircraftLayer {
         text: {
           name: objectName(aircraft),
           number: text("metres", { value: one.altitude.toFixed(0) }),
-          look: `${drone ? "drone" : ""} ${selected ? "selected" : ""}`,
+          look: `${drone ? "drone" : ""} ${selected ? "selected" : ""} ${one.level}`,
         },
       });
     }

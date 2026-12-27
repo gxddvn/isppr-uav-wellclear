@@ -24,6 +24,9 @@ import { type Label, Labels } from "./labels";
 import { MapLayer, setSharpness } from "./map";
 import type { View } from "./map/names";
 import { ObstacleLayer } from "./obstacles";
+import { setScreen } from "./path";
+import { RouteLayer } from "./routes";
+import { ThreatLayer } from "./threats";
 
 const SHARPEST = 2; // більшої щільності точок око не бачить, а відеокарта бачить
 const HAZE = { from: 5, to: 22 }; // серпанок починається й закінчується на стількох відстанях камери
@@ -38,6 +41,8 @@ export class SceneView {
   readonly #lens = new PerspectiveCamera(FIELD_OF_VIEW, 1, 1, 5000);
   readonly #aircraft = new AircraftLayer(this.#world, this.#ground);
   readonly #obstacles = new ObstacleLayer(this.#world);
+  readonly #routes = new RouteLayer(this.#world, this.#ground);
+  readonly #threats = new ThreatLayer(this.#world);
   readonly #map: MapLayer;
   readonly #labels: Labels;
   readonly #caption: Caption;
@@ -65,6 +70,7 @@ export class SceneView {
     this.#world.add(new HemisphereLight("white", colors().roadEdge, 1.3), sun);
     this.#ground.add(sky(), land(), grid());
     this.#renderer.autoClear = false;
+    this.#renderer.localClippingEnabled = true;
 
     this.#renderer.setPixelRatio(Math.min(window.devicePixelRatio, SHARPEST));
     container.prepend(this.#renderer.domElement);
@@ -89,6 +95,8 @@ export class SceneView {
     this.#resize.disconnect();
     this.#aircraft.dispose();
     this.#obstacles.dispose();
+    this.#routes.dispose();
+    this.#threats.dispose();
     this.#map.dispose();
     this.#labels.dispose();
     this.#caption.dispose();
@@ -98,10 +106,12 @@ export class SceneView {
   }
 
   #update(): void {
-    const { scene, frame, routes } = this.#store.state();
+    const { scene, frame, routes, suggestions } = this.#store.state();
     if (!scene || !frame) return;
     this.#aircraft.replace(scene.scenario.aircraft);
     this.#obstacles.replace(scene.scenario.obstacles);
+    this.#routes.replace(routes, scene.scenario.aircraft);
+    this.#threats.replace(scene.scenario, suggestions);
     this.#map.replace(scene.scenario);
     if (this.#fitted.scene !== scene || this.#fitted.routes !== routes) this.#camera.refit();
     this.#fitted = { scene, routes };
@@ -144,7 +154,10 @@ export class SceneView {
     if (!eye) return;
     this.#look(eye);
     const labels = new Map<string, Label>();
-    const { selected } = this.#store.state();
+    const { selected, threats } = this.#store.state();
+    const time = this.#store.timeAt(moment);
+    const alarms = this.#threats.draw(time, aircraft, threats, labels);
+    this.#routes.draw(time, selected, alarms, labels);
     this.#aircraft.draw(aircraft, { selected, perPixel: this.#perPixel }, labels);
     this.#obstacles.draw(labels);
     this.#map.draw(moment, this.#view(), labels);
@@ -203,6 +216,7 @@ export class SceneView {
     this.#caption.place(this.#screen);
     this.#camera.resize(this.#screen);
     setSharpness(focal(this.#screen));
+    setScreen(width, height, focal(this.#screen));
   }
 
   /** Курсор каже, що станеться: рука тягне карту, палець вибирає апарат. */

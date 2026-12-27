@@ -64,6 +64,11 @@ export class Store {
     return this.#smooth.at(moment);
   }
 
+  /** І яка це секунда польоту. */
+  timeAt(moment: number): number {
+    return this.#smooth.time(moment);
+  }
+
   async open(link: Link): Promise<void> {
     this.#link = link;
     await this.send({ type: "open" });

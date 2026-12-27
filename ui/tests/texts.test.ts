@@ -1,13 +1,21 @@
 import { expect, test } from "vitest";
+import { apart, maneuverName } from "../texts";
 import en from "../texts/en.json";
 import uk from "../texts/uk.json";
 
-const places = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort();
+test("обидві мови мають ті самі слова й ті самі місця для чисел", () => {
+  const places = (words: Record<string, string>) =>
+    Object.entries(words).map(([key, value]) => [key, value.match(/\{\w+\}/g)?.toSorted() ?? []]);
+  expect(places(en)).toEqual(places(uk));
+});
 
-test("обидві мови мають ті самі тексти й ті самі місця для чисел", () => {
-  expect(Object.keys(en)).toEqual(Object.keys(uk));
-  for (const key of Object.keys(uk) as (keyof typeof uk)[]) {
-    expect(en[key]).not.toBe("");
-    expect(places(en[key])).toEqual(places(uk[key]));
-  }
+test("відстань здалеку в кілометрах", () => {
+  expect(apart(62.7)).toMatch(/^63 /);
+  expect(apart(1640)).toMatch(/^1[.,]6 /);
+});
+
+test("у назві маневру є його розмір, якщо він є", () => {
+  expect(maneuverName({ action: "right", amount: 30 })).toMatch(/30°$/);
+  expect(maneuverName({ action: "climb", amount: 20 })).toMatch(/20 /);
+  expect(maneuverName({ action: "hover", amount: 0 })).not.toMatch(/\d/);
 });

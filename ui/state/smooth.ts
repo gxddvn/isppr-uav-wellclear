@@ -18,6 +18,14 @@ export class Smooth {
     this.#arrived = at;
   }
 
+  /** Яку секунду польоту зараз показує сцена. */
+  time(moment: number): number {
+    if (!this.#now) return 0;
+    if (!this.#before) return this.#now.time;
+    const part = Math.min(Math.max((moment - this.#arrived) / this.#lasts, 0), 1);
+    return this.#before.time + (this.#now.time - this.#before.time) * part;
+  }
+
   at(moment: number): readonly AircraftNow[] {
     if (!this.#now) return [];
     const { aircraft } = this.#now;
