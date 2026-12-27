@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass, replace
 
+import numpy as np
+
 from omyn.core.config import STEP_S
 from omyn.core.motion.legs import Aim, State
 from omyn.core.motion.maneuver import Order
@@ -36,6 +38,14 @@ class Flight:
 
     def states(self) -> tuple[State, ...]:
         return tuple(one.track.state(self.time) for one in self.flying)
+
+    def floors(self, ground: Ground) -> list[float]:
+        """Мінімальна висота району під кожним апаратом."""
+        states = self.states()
+        floors: list[float] = ground.min_altitude(
+            np.array([now.x for now in states]), np.array([now.y for now in states])
+        ).tolist()
+        return floors
 
 
 def begin(scenario: Scenario, ground: Ground, known: Flight | None = None) -> Flight:

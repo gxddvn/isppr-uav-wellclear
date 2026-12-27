@@ -396,6 +396,14 @@ def test_route_shows_floor_and_obstacles_nearby():
     assert (nearby.obstacle, nearby.time, nearby.distance, nearby.away) == (near, 100, 1000, 45)
 
 
+def test_frame_tells_the_lowest_allowed_altitude():
+    session = Session(Scenario(), CITY)
+    session.execute(do.SetMinAltitude("d1", 45))
+    for x in (0, 5000):
+        session.execute(do.AddAircraft(Kind.FPV, x, 0))
+    assert [aircraft.min_altitude for aircraft in session.frame().aircraft] == [45, 30]
+
+
 def test_fifty_aircraft_fly_much_faster_than_real_time():
     import time
 

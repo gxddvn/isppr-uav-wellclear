@@ -36,6 +36,7 @@ export interface AircraftNow {
   readonly x: number;
   readonly y: number;
   readonly altitude: number;
+  readonly min_altitude: number;
   readonly course: number;
   readonly speed: number;
 }

@@ -4,7 +4,7 @@ import { flight } from "../link/samples";
 import { Smooth } from "../state/smooth";
 
 function frame(time: number, part: Partial<AircraftNow>): Frame {
-  const aircraft = { id: "a", x: 0, y: 0, altitude: 50, course: 0, speed: 10, ...part };
+  const aircraft = { id: "a", x: 0, y: 0, altitude: 50, min_altitude: 30, course: 0, speed: 10, ...part };
   return { type: "frame", state: "flying", rate: 1, since: 0, till: time, time, aircraft: [aircraft] };
 }
 

@@ -39,6 +39,7 @@ class AircraftNow:
     x: float
     y: float
     altitude: float
+    min_altitude: float  # район під апаратом: нижче дрону не можна
     course: float
     speed: float
 

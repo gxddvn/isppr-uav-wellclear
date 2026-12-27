@@ -243,6 +243,7 @@ class Session:
     def frame(self) -> Frame:
         """Знімок для сторінки. Міліметрів вистачає, а повідомлення втричі коротше."""
         since, till = self._record.range
+        states, floors = self._flight.states(), self._flight.floors(self._ground)
         return Frame(
             time=round(self._flight.time, 2),
             state=self._state,
@@ -255,10 +256,11 @@ class Session:
                     x=round(now.x, 3),
                     y=round(now.y, 3),
                     altitude=round(now.altitude, 3),
+                    min_altitude=lowest,
                     course=round(now.course, 3),
                     speed=round(now.speed, 2),
                 )
-                for one, now in zip(self._flight.flying, self._flight.states(), strict=True)
+                for one, now, lowest in zip(self._flight.flying, states, floors, strict=True)
             ),
         )
 
