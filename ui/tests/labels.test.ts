@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { arrange, type Box } from "../scene/labels";
+import { arrange, type Box, covered } from "../scene/labels";
 
 const box = (part: Partial<Box>): Box => ({
   x: 0,
@@ -57,4 +57,13 @@ test("важливий підпис не ховається за панеллю,
   const room = { left: 0, top: 0, right: 400, bottom: 300 };
   const neighbour = box({ x: 330, y: 150, width: 0, height: 0, gap: 0, body: 12 });
   expect(arrange([neighbour, box({ x: 390, y: 150, must: true })], room)[1]).toMatch(/left/);
+});
+
+test("власний предмет підпису не заважає, навіть коли більший за відступ", () => {
+  expect(arrange([box({ gap: 9, body: 7 }), box({ y: 200, gap: 9, body: 7 })])).toEqual(["below", "below"]);
+});
+
+test("значок ховається, лише коли стоїть просто на чужому предметі", () => {
+  const boxes = [box({ body: 24 }), box({ x: 10, body: 10 }), box({ x: 60, body: 10 })];
+  expect(boxes.map((_, index) => covered(index, boxes))).toEqual([false, true, false]);
 });

@@ -202,7 +202,7 @@ function meeting({ x, y, altitude, level, closest, closest_in }: Threat, worst: 
     gap: 16,
     body: 10,
     weight: 70 + LEVELS.indexOf(level),
-    must: worst,
+    must: worst || CLOSE.includes(level),
     spot: `meeting ${level}`,
     text: {
       name: "",

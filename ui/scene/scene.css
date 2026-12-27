@@ -16,7 +16,8 @@
   pointer-events: none;
 }
 
-.mark[hidden] {
+.mark[hidden],
+.label[hidden] {
   display: none;
 }
 

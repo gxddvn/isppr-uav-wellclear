@@ -59,11 +59,11 @@ const ANYWHERE: Corners = {
  * Коли вільного місця немає, а показати треба, вибираємо бік, де підпис закриє найменше.
  */
 export function arrange(boxes: readonly Box[], room = ANYWHERE, busy: readonly Corners[] = []): (Side | null)[] {
-  const taken: Corners[] = boxes
-    .filter(({ body }) => body > 0)
-    .map(({ x, y, body }) => ({ left: x - body, top: y - body, right: x + body, bottom: y + body }));
-  taken.push(...busy);
-  return boxes.map((box) => {
+  const bodies = boxes.map(({ x, y, body }) => ({ left: x - body, top: y - body, right: x + body, bottom: y + body }));
+  const pills = [...busy];
+  return boxes.map((box, index) => {
+    // Від свого предмета підпис і так відступає
+    const taken = [...pills, ...bodies.filter((_, owner) => owner !== index && (boxes[owner]?.body ?? 0) > 0)];
     const free = [box.side, ...SIDES].find((one) => {
       const place = corners(box, one);
       return within(place, room) && !taken.some((other) => cross(place, other));
@@ -75,9 +75,15 @@ export function arrange(boxes: readonly Box[], room = ANYWHERE, busy: readonly C
     };
     const least = () => [box.side, ...SIDES].reduce((best, one) => (worse(one) < worse(best) * 0.8 ? one : best));
     const side = free ?? (box.must ? least() : null);
-    if (side) taken.push(corners(box, side));
+    if (side) pills.push(corners(box, side));
     return side;
   });
+}
+
+/** Чи стоїть точка просто на чужому предметі. */
+export function covered(index: number, boxes: readonly Box[]): boolean {
+  const { x, y } = boxes[index] as Box;
+  return boxes.some((one, owner) => owner !== index && Math.max(Math.abs(one.x - x), Math.abs(one.y - y)) < one.body);
 }
 
 export interface LabelText {
@@ -102,6 +108,7 @@ interface Shown {
   readonly name: Text;
   readonly number: HTMLElement;
   written: string;
+  spot: boolean;
   side: Side;
   width: number;
   height: number;
@@ -139,19 +146,17 @@ export class Labels {
       const { gap, body, must } = label;
       return [{ shown, box: { ...pixel, gap, body, must, ...sizeOf(shown), side: shown.side } }];
     });
-    const sides = arrange(
-      seen.map(({ box }) => box),
-      free,
-      busy,
-    );
+    const boxes = seen.map(({ box }) => box);
+    const sides = arrange(boxes, free, busy);
     for (const [index, { shown, box }] of seen.entries()) {
       const side = sides[index] ?? null;
-      shown.mark.hidden = side === null;
+      shown.pill.hidden = side === null; // значок на точці лишається й без підпису
+      shown.mark.hidden = !side && (!shown.spot || covered(index, boxes));
+      shown.mark.style.zIndex = `${seen.length - index}`; // важливіше лежить зверху
+      shown.mark.style.transform = `translate(${box.x}px, ${box.y}px)`;
       if (!side) continue;
       shown.side = side;
       const { left, top } = corners(box, side);
-      shown.mark.style.zIndex = `${seen.length - index}`; // важливіше лежить зверху
-      shown.mark.style.transform = `translate(${box.x}px, ${box.y}px)`;
       shown.pill.style.transform = `translate(${Math.round(left - box.x)}px, ${Math.round(top - box.y)}px)`;
     }
   }
@@ -165,6 +170,7 @@ export class Labels {
     const shown = this.#shown.get(id) ?? this.#create(id);
     const written = `${spot}|${text.look}|${text.name}|${text.number}`;
     if (shown.written !== written) {
+      shown.spot = spot !== "";
       shown.mark.className = `mark ${spot}`;
       shown.pill.className = `label ${text.look ?? ""}`;
       shown.name.data = text.name;
@@ -186,7 +192,7 @@ export class Labels {
     pill.append(name, number);
     mark.append(pill);
     this.#container.append(mark);
-    const shown: Shown = { mark, pill, name, number, written: "", side: "below", width: 0, height: 0 };
+    const shown: Shown = { mark, pill, name, number, written: "", spot: false, side: "below", width: 0, height: 0 };
     this.#shown.set(id, shown);
     return shown;
   }
@@ -194,7 +200,7 @@ export class Labels {
 
 function sizeOf(shown: Shown): { width: number; height: number } {
   if (!shown.width) {
-    shown.mark.hidden = false;
+    shown.mark.hidden = shown.pill.hidden = false;
     shown.width = shown.pill.offsetWidth;
     shown.height = shown.pill.offsetHeight;
   }

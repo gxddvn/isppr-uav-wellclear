@@ -51,7 +51,6 @@ export class RouteLayer {
       const endless = route.ends === null;
       const seen = endless ? { since: now - TRAIL_S, till: now + FORECAST_S, fade: FADE_S } : {};
       line.see({ ...seen, now, alarm: alarms.get(id) ?? null });
-      line.object.visible = shadow.object.visible = true;
       shadow.see(seen);
       if (id === selected || this.#shown.size === 1 || !endless) this.#mark(id, labels);
     }

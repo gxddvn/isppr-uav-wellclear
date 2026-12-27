@@ -110,8 +110,10 @@ export class Path {
 
 function segments(count: number): InstancedBufferGeometry {
   const geometry = new InstancedBufferGeometry();
-  geometry.index = corner.index;
-  geometry.setAttribute("position", corner.getAttribute("position"));
+  // Свої, а не спільні: dispose однієї лінії стер би їх у відеокарті для всіх
+  const { index, attributes } = corner.clone();
+  geometry.setIndex(index);
+  geometry.setAttribute("position", attributes.position as BufferAttribute);
   geometry.setAttribute("begin", new InstancedBufferAttribute(new Float32Array(count * 3), 3));
   geometry.setAttribute("end", new InstancedBufferAttribute(new Float32Array(count * 3), 3));
   geometry.setAttribute("stretch", new InstancedBufferAttribute(new Float32Array(count * 4), 4));

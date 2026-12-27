@@ -11,6 +11,7 @@
 import argparse
 import http.server
 import json
+import logging
 import os
 import sys
 import threading
@@ -80,8 +81,22 @@ class BusySession(Session):
         return super().advance()
 
 
+class Complaints(logging.Handler):
+    """Запам'ятовує, на що скаржиться відеокарта: сцену видно й тоді, коли якась лінія не намалювалася."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.heard: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if "WebGL: " in record.getMessage():
+            self.heard.append(record.getMessage())
+
+
 class Check:
     def __init__(self, session: BusySession, cities: Cities) -> None:
+        self.complaints = Complaints()
+        logging.getLogger("omyn.page").addHandler(self.complaints)
         self.session = session
         self.window = Window(self.session, cities)
         self.window.resize(*SIZE)
@@ -107,6 +122,8 @@ class Check:
         self.pause(0.2)  # вікно прибирає сторінку вже після закриття
         problems = [message for message in self.heard if message["type"] == "problem"]
         assert not problems, problems
+        logging.getLogger("omyn.page").removeHandler(self.complaints)
+        assert not self.complaints.heard, f"відеокарта: {self.complaints.heard[0]}, разів: {len(self.complaints.heard)}"
 
     def frames(self) -> list[dict]:
         return [message for message in self.heard if message["type"] == "frame"]
