@@ -51,6 +51,12 @@ const light = {
   zone: "#d1491b",
   steel: "#4c5d6b",
   ground: "#16283a",
+  // моделі
+  hull: "#e6ecf1",
+  carbon: "#33424f",
+  metal: "#8b9aa7",
+  glass: "#47647c",
+  tail: "#51626f",
 };
 
 export type Colors = Readonly<typeof light>;
@@ -101,6 +107,11 @@ const blue: Colors = {
   zone: "#ffffff",
   steel: "#ffffff",
   ground: "#081f6b",
+  hull: "#c9d6fa",
+  carbon: "#0c2a80",
+  metal: "#a9bef5",
+  glass: "#3c66d6",
+  tail: "#5f86e6",
 };
 
 export const themes = { light, blue } as const;

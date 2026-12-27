@@ -1,7 +1,8 @@
-// Перешкоди й заборонені зони. Моделі поки тимчасові, справжні робить UW-SCN-003.
+// Перешкоди й заборонені зони.
 
 import {
   BufferGeometry,
+  CircleGeometry,
   CylinderGeometry,
   DoubleSide,
   Group,
@@ -18,8 +19,11 @@ import type { Obstacle } from "../state";
 import { objectName, text } from "../texts";
 import { colors } from "../theme";
 import { place } from "./axes";
+import { ORDER } from "./backdrop";
 import { discard } from "./discard";
 import type { Label } from "./labels";
+import { obstacleModel } from "./models";
+import { shadowMaterial } from "./shadow";
 
 const SEEN_THROUGH = { side: 0.14, top: 0.24 };
 
@@ -69,15 +73,22 @@ export class ObstacleLayer {
   }
 }
 
-function solid({ kind, top, bottom, radius }: Obstacle): Group {
-  const material = new MeshLambertMaterial({ color: colors().steel });
-  if (kind === "sphere") {
-    const ball = new Mesh(new SphereGeometry(radius, 24, 16), material);
-    ball.position.y = (top + bottom) / 2;
-    return new Group().add(ball);
-  }
-  const wide = kind === "crane" ? 1.5 : radius;
-  const body = new Mesh(new CylinderGeometry(kind === "tower" ? wide * 0.2 : wide, wide, top - bottom, 20), material);
+function solid(obstacle: Obstacle): Group {
+  return (obstacleModel(obstacle) ?? plain(obstacle)).add(footprint(obstacle.radius));
+}
+
+/** Слід на землі: скільки місця займає перешкода, у крана — куди сягає стріла. */
+function footprint(radius: number): Mesh {
+  const print = new Mesh(new CircleGeometry(radius, 64).rotateX(-Math.PI / 2), shadowMaterial());
+  print.renderOrder = ORDER.shadows;
+  return print;
+}
+
+function plain(obstacle: Obstacle): Group {
+  const { kind, top, bottom, radius } = obstacle;
+  const shape =
+    kind === "sphere" ? new SphereGeometry(radius, 32, 20) : new CylinderGeometry(radius, radius, top - bottom, 32);
+  const body = new Mesh(shape, new MeshLambertMaterial({ color: colors().steel }));
   body.position.y = (top + bottom) / 2;
   return new Group().add(body);
 }

@@ -22,8 +22,8 @@ import { shadowMaterial, shadowOf } from "./shadow";
 
 // Квадрокоптер завширшки 35 см за кілометр не видно взагалі, тому здалеку модель більша за справжню: не менша за
 // стільки точок екрана
-const SMALLEST: Record<Kind, number> = { quadcopter: 46, fpv: 42, wing: 58, plane: 66, helicopter: 66 };
-const CLICK = 26; // точок екрана навколо апарата, куди ще можна влучити
+const SMALLEST: Record<Kind, number> = { quadcopter: 64, fpv: 60, wing: 72, plane: 84, helicopter: 88 };
+const CLICK = 30; // точок екрана навколо апарата, куди ще можна влучити
 const DRONES: readonly Kind[] = ["quadcopter", "fpv", "wing"];
 
 interface Shown {
@@ -83,8 +83,8 @@ export class AircraftLayer {
       const drone = DRONES.includes(aircraft.kind);
       labels.set(one.id, {
         at: one,
-        gap: 24,
-        body: 20,
+        gap: 30,
+        body: 24,
         weight: (selected ? 100 : 0) + (one.level === "calm" ? 0 : 50) + (drone ? 10 : 0),
         must: true,
         text: {

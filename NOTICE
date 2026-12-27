@@ -18,4 +18,5 @@ The map of Kyiv, omyn/assets/cities, is made from OpenStreetMap data:
   The map is available under the Open Database License 1.0, https://opendatacommons.org/licenses/odbl/1-0/
   Any other city the program downloads comes from the same source under the same license.
 
-3D models are not here yet. The old program, tag v0.9.0, lists its own in its NOTICE.
+The 3D models of aircraft and obstacles are drawn by the program's own code, ui/scene/models, and have no other
+authors. The old program, tag v0.9.0, used models by other people and lists them in its NOTICE.
