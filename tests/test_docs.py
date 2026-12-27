@@ -2,6 +2,7 @@
 
 import dataclasses
 import re
+import tomllib
 from pathlib import Path
 
 import numpy as np
@@ -124,3 +125,11 @@ def test_links_and_pictures_lead_to_real_files(name):
     local = [link for link in links if not link.startswith("http")]
     assert local
     assert [link for link in local if not (ROOT / link).exists()] == []
+
+
+def test_release_of_this_version_has_notes():
+    """Без них тег не створить чернетку релізу."""
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    notes = (ROOT / "docs" / "releases" / f"{version}.md").read_text(encoding="utf-8")
+    assert {"Omyn-Mac.zip", "Omyn-Windows.zip"} <= set(re.findall(r"Omyn-\w+\.zip", notes))
+    assert set(re.findall(r"wellclear/(?:blob/)?(v[\d.]+\d)/", notes)) == {f"v{version}"}
