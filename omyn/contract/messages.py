@@ -36,22 +36,24 @@ class Hello:
     type: Literal["hello"] = "hello"
 
 
-@dataclass(frozen=True, slots=True)
-class Reply:
-    """Команду виконано, або чому ні."""
-
-    number: int
-    refused: Refusal | None = None
-    type: Literal["reply"] = "reply"
-
-
 class ProblemCode(StrEnum):
     BAD_MESSAGE = "bad_message"  # сторінка надіслала те, чого програма не розуміє
     INTERNAL = "internal"  # помилка в самій програмі, подробиці в журналі
 
 
 @dataclass(frozen=True, slots=True)
+class Reply:
+    """Команду виконано, або чому ні."""
+
+    number: int
+    refused: Refusal | ProblemCode | None = None
+    type: Literal["reply"] = "reply"
+
+
+@dataclass(frozen=True, slots=True)
 class Problem:
+    """Помилка, яка не є відповіддю на команду."""
+
     code: ProblemCode
     type: Literal["problem"] = "problem"
 

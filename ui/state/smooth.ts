@@ -1,9 +1,9 @@
 // Програма дає знімок 20 разів за секунду, а екран малює 60 і більше. Між знімками рухаємо апарати самі,
 // тому сцена відстає від розрахунку рівно на один знімок.
 
-import type { AircraftNow, Frame } from "../link";
+import { type AircraftNow, type Frame, STEP_S } from "../link";
 
-const FRAME_MS = 50;
+const FRAME_MS = STEP_S * 1000;
 
 export class Smooth {
   #before: Frame | null = null;

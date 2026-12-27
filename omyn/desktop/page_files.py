@@ -18,6 +18,8 @@ MIME = {
 
 def find(address: str, root: Path = PAGE) -> tuple[Path, str] | None:
     """Файл і його тип за шляхом з адреси. Поза текою сторінки або незнайомого типу — None."""
+    if "\\" in address or "\0" in address:  # у Windows \\сервер\файл повів би в мережу
+        return None
     path = (root / PurePosixPath(address.lstrip("/") or "index.html")).resolve()
     mime = MIME.get(path.suffix)
     if mime is None or not path.is_relative_to(root.resolve()) or not path.is_file():

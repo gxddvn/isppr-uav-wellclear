@@ -24,7 +24,16 @@ def test_page_gets_its_files(page):
 
 
 @pytest.mark.parametrize(
-    "address", ["/../secret.json", "/assets/../../secret.json", "/no.js", "/assets", "//etc/passwd"]
+    "address",
+    [
+        "/../secret.json",
+        "/assets/../../secret.json",
+        "/no.js",
+        "/assets",
+        "//etc/passwd",
+        "/\\\\host\\share\\a.js",
+        "/a\0.js",
+    ],
 )
 def test_page_gets_nothing_else(page, address):
     assert find(address, page) is None
@@ -58,6 +67,23 @@ def test_page_is_built_again_only_after_a_change(source, page):
     page_build.build_if_needed(folder, page)
     assert calls == []
     os.utime(folder / "main.tsx", (fresh + 10, fresh + 10))
+    page_build.build_if_needed(folder, page)
+    assert calls == ["run"]
+
+
+def test_page_is_built_again_after_a_file_is_gone(source, page):
+    folder, calls = source
+    (folder / "node_modules" / ".package-lock.json").write_text("", encoding="utf-8")
+    extra = folder / "state" / "extra.ts"
+    extra.parent.mkdir()
+    extra.write_text("", encoding="utf-8")
+    past = extra.stat().st_mtime - 10
+    for path in [*folder.rglob("*"), folder]:
+        os.utime(path, (past, past))
+    page_build.build_if_needed(folder, page)
+    assert calls == []
+    os.utime(page / "index.html", (past + 5, past + 5))
+    extra.unlink()
     page_build.build_if_needed(folder, page)
     assert calls == ["run"]
 

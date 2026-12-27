@@ -8,10 +8,14 @@
 """
 
 import argparse
+import http.server
 import json
 import sys
+import threading
 import time
+import urllib.request
 from collections.abc import Callable
+from typing import ClassVar
 
 from PySide6.QtCore import QEventLoop, QPoint, Qt, QTimer
 from PySide6.QtTest import QTest
@@ -33,6 +37,16 @@ COUNT_FRAMES = """
 window.gaps = []; (function count(last) {
   requestAnimationFrame((now) => { if (!gaps) return; if (last) gaps.push(now - last); count(now); });
 })(0)
+"""
+
+
+ASK_SERVER = """
+fetch("http://HOST/fetch", { mode: "no-cors" }).catch(() => 0);
+new Image().src = "http://HOST/image";
+document.head.append(Object.assign(document.createElement("script"), { src: "http://HOST/script" }));
+navigator.sendBeacon("http://HOST/beacon", "");
+new WebSocket("ws://HOST/socket");
+0
 """
 
 
@@ -90,10 +104,39 @@ class Check:
         )
         return json.loads(str(found)) if found else None
 
+    def reached_from_page(self) -> list[str]:
+        """Пробує вийти зі сторінки в мережу всіма способами. Повертає адреси, які відповіли."""
+        with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Server) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            host = f"127.0.0.1:{server.server_port}"
+            with urllib.request.urlopen(f"http://{host}/python"):
+                assert Server.reached == ["/python"], "сервер для перевірки не чує"
+            self.js(ASK_SERVER.replace("HOST", host))
+            self.pause(1)
+            server.shutdown()
+        return Server.reached[1:]
+
     def frame_gaps(self) -> list[float]:
         self.js(COUNT_FRAMES)
         self.pause(MEASURE_S)
         return json.loads(str(self.js("(() => { const all = JSON.stringify(gaps); gaps = null; return all })()")))
+
+
+class Server(http.server.BaseHTTPRequestHandler):
+    """Замість інтернету: сервер на цьому ж комп'ютері, який запам'ятовує, хто до нього дійшов."""
+
+    reached: ClassVar[list[str]] = []
+
+    def do_GET(self) -> None:
+        self.reached.append(self.path)
+        self.send_response(200)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+
+    do_POST = do_GET
+
+    def log_message(self, format: str, *args: object) -> None:
+        pass
 
 
 def describe(gaps: list[float]) -> str:
@@ -130,10 +173,8 @@ def run(photo: str | None, smooth: bool) -> None:
         print(f"✓ клік по {aircraft} повернувся в Python і назад за {1000 * (time.perf_counter() - asked):.0f} мс")
     check.wait("вибраний апарат", lambda: check.box(".label.selected[data-aircraft=a2]"))
 
-    blocked = "window.out = ''; fetch('https://example.com').then(() => out = 'open', () => out = 'blocked'); 0"
-    check.js(blocked)
-    answer = check.wait("відповідь на запит в інтернет", lambda: check.js("window.out"))
-    assert answer == "blocked", "сторінка вийшла в мережу"
+    reached = check.reached_from_page()
+    assert not reached, f"сторінка дісталася до {reached}"
     print("✓ сторінка не може вийти в інтернет")
 
     calm = check.frame_gaps()
@@ -158,6 +199,7 @@ def run(photo: str | None, smooth: bool) -> None:
     print("✓ сцену видно на знімку")
 
     check.window.close()
+    check.pause(0.2)  # вікно прибирає сторінку вже після закриття
     problems = [message for message in check.heard if message["type"] == "problem"]
     assert not problems, problems
 

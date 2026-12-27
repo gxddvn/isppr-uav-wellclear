@@ -1,10 +1,8 @@
 // Записаний політ замість програми: щоб робити вигляд сторінки у звичайному браузері, npm run dev.
 
-import type { Command, Frame, PageMessage, Refusal, State } from "./contract";
+import { type Command, type Frame, type PageMessage, type Refusal, STEP_S, type State } from "./contract";
 import { Conversation, type Link, type Listener } from "./link";
 import { flight, messages } from "./samples";
-
-const FRAME_MS = 50;
 
 export function connectToRecorded(listener: Listener): Promise<Link> {
   let moment = 0;
@@ -53,6 +51,6 @@ export function connectToRecorded(listener: Listener): Promise<Link> {
     if (state !== "flying") return;
     moment = (moment + 1) % flight.length;
     frame();
-  }, FRAME_MS);
+  }, STEP_S * 1000);
   return Promise.resolve(conversation);
 }

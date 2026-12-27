@@ -7,8 +7,8 @@
 import logging
 import queue
 import threading
-import time
 from collections.abc import Callable
+from time import perf_counter as now  # monotonic у Windows рахує кроками по 16 мс
 
 from omyn.contract import Hello, Open, PageMessage, Problem, ProblemCode, ProgramMessage, Reply, read_page
 from omyn.contract import write_program as write
@@ -37,20 +37,26 @@ class SessionThread(threading.Thread):
 
     def run(self) -> None:
         while True:
-            wait = max(0.0, self._next_step - time.monotonic()) if self._session.flying else None
+            wait = max(0.0, self._next_step - now()) if self._session.flying else None
             try:
                 text = self._inbox.get(timeout=wait)  # спершу команди: інакше на важкому польоті «Пауза» не спрацює
             except queue.Empty:
                 # Не встигаємо — політ іде повільніше, але жодного кроку не пропускаємо: результат той самий
-                self._next_step = max(self._next_step + STEP_S, time.monotonic())
-                self._guarded(self._step)
+                self._next_step = max(self._next_step + STEP_S, now())
+                self._step()
                 continue
             if text is None:
                 return
-            self._guarded(self._read, text)
+            self._read(text)
 
     def _step(self) -> None:
-        self._send(self._session.advance())
+        try:
+            frame = self._session.advance()
+        except Exception:
+            self._pause_after_error()
+            self._send(Problem(code=ProblemCode.INTERNAL), self._session.frame())
+        else:
+            self._send(frame)
 
     def _read(self, text: str) -> None:
         try:
@@ -62,7 +68,7 @@ class SessionThread(threading.Thread):
         flew = self._session.flying
         self._execute(message)
         if self._session.flying and not flew:
-            self._next_step = time.monotonic() + STEP_S
+            self._next_step = now() + STEP_S
 
     def _execute(self, message: PageMessage) -> None:
         if isinstance(message.command, Open):
@@ -72,18 +78,17 @@ class SessionThread(threading.Thread):
             updates = self._session.execute(message.command)
         except Refused as refused:
             self._send(Reply(message.number, refused=refused.reason))
-            return
-        self._send(*updates, Reply(message.number))
+        except Exception:
+            self._pause_after_error()
+            self._send(self._session.frame(), Reply(message.number, refused=ProblemCode.INTERNAL))
+        else:
+            self._send(*updates, Reply(message.number))
 
     def _send(self, *messages: ProgramMessage) -> None:
         for message in messages:
             self._deliver(write(message))
 
-    def _guarded[**P](self, action: Callable[P, None], *args: P.args, **kwargs: P.kwargs) -> None:
+    def _pause_after_error(self) -> None:
         """Помилка в програмі ставить політ на паузу, а не вбиває потік: інакше вікно мовчки перестало б відповідати."""
-        try:
-            action(*args, **kwargs)
-        except Exception:
-            logger.exception("Помилка в сесії")
-            self._session.hold()
-            self._send(Problem(code=ProblemCode.INTERNAL), self._session.frame())
+        logger.exception("Помилка в сесії")
+        self._session.hold()

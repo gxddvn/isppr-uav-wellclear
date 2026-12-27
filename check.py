@@ -39,12 +39,12 @@ FIXES = [
 def run(checks: dict[str, tuple[Path, list[str]]]) -> list[str]:
     """Запускає перевірки одночасно, друкує вивід кожної, що не пройшла, і повертає їхні назви."""
     started = {
-        name: subprocess.Popen(command, cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8")
+        name: subprocess.Popen(command, cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         for name, (folder, command) in checks.items()
     }
     failed = []
     for name, process in started.items():
-        output, _ = process.communicate()
+        output = process.communicate()[0].decode(errors="replace")
         print(f"{'✗' if process.returncode else '✓'} {name}")
         if process.returncode:
             failed.append(name)

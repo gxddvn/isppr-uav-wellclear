@@ -5,6 +5,7 @@ from typing import Any
 from pydantic import TypeAdapter
 
 from omyn.contract.messages import CONTRACT_VERSION, PAGE, PROGRAM
+from omyn.core.config import STEP_S
 
 HEADER = "// Створено з Python: uv run python -m omyn.contract. Руками не правити.\n"
 Schema = dict[str, Any]
@@ -19,7 +20,8 @@ def types() -> str:
     return "\n".join(
         [
             HEADER,
-            f"export const CONTRACT_VERSION = {CONTRACT_VERSION};\n",
+            f"export const CONTRACT_VERSION = {CONTRACT_VERSION};",
+            f"export const STEP_S = {STEP_S};\n",
             *declared,
             f"export type PageMessage = {_object(page)};\n",
             f"export type Command = {_type(page['properties']['command'])};\n",

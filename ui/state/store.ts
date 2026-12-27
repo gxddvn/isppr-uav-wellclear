@@ -9,7 +9,7 @@ import {
   type Marked,
   type News,
   type ProblemCode,
-  type Refusal,
+  type Reply,
   type Scene,
 } from "../link";
 import { Smooth } from "./smooth";
@@ -19,7 +19,7 @@ export interface PageState {
   readonly frame: Frame | null;
   readonly selected: string | null;
   readonly marked: Marked | null;
-  readonly refused: Refusal | null;
+  readonly refused: Reply["refused"];
   readonly problem: ProblemCode | "other_version" | null;
 }
 

@@ -122,3 +122,17 @@ def test_error_in_the_program_pauses_the_flight(open_page):
     page.wait(lambda message: message.get("code") == "internal")
     page.wait(lambda message: message.get("state") == "paused")
     assert page.send(type="stop")["refused"] is None  # програма жива
+
+
+def test_command_that_broke_the_program_still_gets_its_answer(open_page):
+    class Broken(Session):
+        def execute(self, command):
+            if command.type == "mark":
+                raise ZeroDivisionError
+            return super().execute(command)
+
+    page = open_page(Broken(first_scenario()))
+    page.send(type="start")
+    assert page.send(type="mark", aircraft="a1")["refused"] == "internal"
+    assert page.frames()[-1]["state"] == "paused"
+    assert page.send(type="start")["refused"] is None

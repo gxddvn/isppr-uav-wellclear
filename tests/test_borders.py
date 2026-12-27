@@ -26,8 +26,8 @@ LIBRARIES = {
     "contract": {"pydantic"},
     "desktop": {"PySide6"},
 }
-OUTSIDE = {"http", "io", "json", "os", "pathlib", "shutil", "socket", "subprocess", "tempfile", "urllib"}
-WITHOUT_OUTSIDE = {"core", "session"}  # ні файлів, ні інтернету, ні JSON
+CLOSED = {"core", "session"}  # ні файлів, ні інтернету, ні JSON: лише ці частини стандартної бібліотеки
+CALCULATIONS = {"bisect", "collections", "dataclasses", "enum", "functools", "heapq", "itertools", "math", "typing"}
 
 TYPESCRIPT = {
     "link": set(),
@@ -72,10 +72,18 @@ def test_python_part_knows_only_allowed(part):
             if library == "omyn":
                 assert rest[0] in PYTHON[part] | {part}, f"{file.relative_to(ROOT)} не може знати {name}"
             elif library in sys.stdlib_module_names:
-                hidden = part in WITHOUT_OUTSIDE and library in OUTSIDE
-                assert not hidden, f"{file.relative_to(ROOT)} не може знати {name}"
+                assert part not in CLOSED or library in CALCULATIONS, f"{file.relative_to(ROOT)} не може знати {name}"
             else:
                 assert library in LIBRARIES[part], f"{file.relative_to(ROOT)} не може знати {name}"
+
+
+@pytest.mark.parametrize("part", CLOSED)
+def test_closed_part_opens_no_files(part):
+    for file in (PROGRAM / part).rglob("*.py"):
+        names = {
+            node.id for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))) if isinstance(node, ast.Name)
+        }
+        assert not names & {"open", "__import__", "exec", "eval"}, file.relative_to(ROOT)
 
 
 @pytest.mark.parametrize("part", TYPESCRIPT)

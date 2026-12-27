@@ -33,7 +33,7 @@ def build_if_needed(source: Path = SOURCE, page: Path = PAGE) -> None:
 
 def _sources(source: Path) -> list[Path]:
     parts = [part for part in source.iterdir() if part.name not in NOT_SOURCE and not part.name.startswith(".")]
-    return [file for part in parts for file in ([part] if part.is_file() else part.rglob("*")) if file.is_file()]
+    return [path for part in parts for path in [part, *part.rglob("*")]]  # і теки: з них видно, що файл прибрали
 
 
 def _older(result: Path, sources: list[Path]) -> bool:

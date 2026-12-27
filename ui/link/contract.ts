@@ -1,6 +1,7 @@
 // Створено з Python: uv run python -m omyn.contract. Руками не правити.
 
 export const CONTRACT_VERSION = 1;
+export const STEP_S = 0.05;
 
 export interface Aircraft {
   readonly id: string;
@@ -71,7 +72,7 @@ export type Refusal = "already_flying" | "not_flying" | "no_such_aircraft";
 
 export interface Reply {
   readonly number: number;
-  readonly refused: Refusal | null;
+  readonly refused: Refusal | ProblemCode | null;
   readonly type: "reply";
 }
 
