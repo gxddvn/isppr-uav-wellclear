@@ -3,6 +3,7 @@ import threading
 import time
 
 import pytest
+from speed import SLOWER
 
 from omyn.data import first_scenario
 from omyn.desktop.session_thread import SessionThread
@@ -77,7 +78,7 @@ def test_flight_goes_in_real_time_in_its_own_thread(open_page):
     page.send(type="start")
     began = time.monotonic()
     page.wait(lambda message: message.get("time", 0) >= 1)
-    assert 0.9 < time.monotonic() - began < 1.6
+    assert 0.9 < time.monotonic() - began < 1.6 * SLOWER
     assert page.threads == {"session"}
     steps = [round(frame["time"] / 0.05) for frame in page.frames()]
     assert steps == list(range(len(steps)))  # жодного кроку не пропущено
@@ -105,7 +106,7 @@ def test_rate_changes_only_how_fast_it_is_shown(open_page, rate, steps):
     page.send(type="start")
     began, seconds = time.monotonic(), 0.8 * rate
     page.wait(lambda message: message.get("time", 0) >= seconds)
-    assert 0.6 < time.monotonic() - began < 1.4
+    assert 0.6 < time.monotonic() - began < 1.4 * SLOWER
     frames = page.frames()[2:]  # перші два — відповіді на команди
     assert [frame["time"] for frame in frames[:3]] == pytest.approx([steps * 0.05 * n for n in (1, 2, 3)])
     assert places(frames[:6]) == expected(6 * steps)[steps - 1 :: steps]

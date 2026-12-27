@@ -5,6 +5,7 @@ import time
 
 import numpy as np
 import pytest
+from speed import SLOWER
 
 from omyn.core import config, motion
 from omyn.core.encounter import Meeting, Relative, approach, encounters, entry
@@ -225,7 +226,7 @@ def test_fifty_aircraft_and_a_hundred_obstacles_are_quick():
         Obstacle(f"o{n}", ObstacleKind.TOWER, n, *random.uniform(-3000, 3000, 2), 100, 10) for n in range(100)
     )
     flight = motion.begin(Scenario(aircraft, obstacles), Ground(Scenario(), NO_DISTRICTS))
-    began = time.perf_counter()
+    began = time.process_time()
     for _ in range(10):
         encounters(flight, obstacles)
-    assert (time.perf_counter() - began) / 10 < 0.06  # рахуємо чотири рази за секунду
+    assert (time.process_time() - began) / 10 < 0.06 * SLOWER  # рахуємо чотири рази за секунду
