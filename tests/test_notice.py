@@ -34,6 +34,7 @@ def test_licenses_tell_about_the_qt_we_use():
     index = (LICENSES / "README.txt").read_text(encoding="utf-8")
     libraries = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
     qt = next(one.split("==")[1] for one in libraries if one.startswith("pyside6-webengine"))
-    qt = ".".join(qt.split(".")[:3])  # четверте число — версія Chromium
-    assert index.count(f"Qt {qt}, Qt WebEngine {qt}") == 2, "українською й англійською"
-    assert index.count(f"/{qt}/") == 2
+    qt, chromium = qt.rsplit(".", 1)  # Qt WebEngine зветься за версією Chromium: 6.140.0
+    assert index.count(f"Qt {qt}, Qt WebEngine 6.{chromium}.") == 2, "українською й англійською"
+    for address in (f"/{qt}/", f"/qtwebengine/6.{chromium}/6.{chromium}.", f"/pyside6/PySide6-{qt}-src/"):
+        assert index.count(address) == 2, address

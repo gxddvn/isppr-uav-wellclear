@@ -176,7 +176,12 @@ jobs:
           skip-decompress: true
 
       - name: Перевірити зібране
-        run: uv run --no-sync python tests/built.py dist/Omyn-Mac.zip
+        run: |
+          for flags in "" "--use-angle=swiftshader"; do
+            echo "Параметри рушія: ${flags:-звичайні}"
+            QTWEBENGINE_CHROMIUM_FLAGS="$flags" uv run --no-sync python tests/built.py dist/Omyn-Mac.zip && exit 0
+          done
+          exit 1
 
   release:
     # Тег v1.0.0 створює чернетку релізу з готовими файлами. Її ніхто не бачить, доки власник не натисне Publish
@@ -201,6 +206,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml)"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Тег $GITHUB_REF_NAME, а версія в pyproject.toml $version"
+            exit 1
+          fi
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Omyn $version" \
             --notes-file "docs/releases/$version.md" files/Omyn-Mac.zip files/Omyn-Windows.zip

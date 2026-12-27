@@ -176,12 +176,21 @@ def unpack(archive: Path, folder: Path) -> Path:
     return folder / "Omyn" / "Omyn.exe"
 
 
+def told(home: Path) -> str:
+    """Що програма встигла сказати. У Windows вона без консолі, тож усе лише в журналі."""
+    data = Path(os.environ["APPDATA"]) if sys.platform == "win32" else home / "Library" / "Application Support"
+    files = [file for file in (home / "output.txt", data / "Omyn" / "omyn.log") if file.is_file()]
+    return "\n".join(f"{file.name}:\n{file.read_text(encoding='utf-8', errors='replace')[-3000:]}" for file in files)
+
+
 def main() -> int:
     options = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     options.add_argument("program", type=Path, help="файл програми або архів із нею")
     options.add_argument("--photo", help="куди записати знімок сторінки")
     options.add_argument("--background", action="store_true", help="нічого не показувати на екрані")
     chosen = options.parse_args()
+    if sys.platform == "win32" and "CI" not in os.environ:
+        options.error("у Windows перевірка змінила б твої налаштування Omyn, тож тут її запускає лише GitHub")
     if chosen.background:
         os.environ.update(IN_BACKGROUND)
     sys.stdout.reconfigure(encoding="utf-8")
@@ -194,7 +203,7 @@ def main() -> int:
             run([str(unpack(program, Path(folder)) if program.suffix == ".zip" else program)], chosen.photo, home)
         except AssertionError as error:
             print(f"✗ {error}")
-            print(Path(home, "output.txt").read_text(encoding="utf-8", errors="replace")[-3000:])
+            print(told(home))
             return 1
         finally:
             del application
