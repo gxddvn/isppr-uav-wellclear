@@ -71,7 +71,9 @@ export function Heights({ plan, aircraft, route }: HeightsProps) {
       {stops.map(({ point, time, altitude }) => {
         const [x, y] = [across(plan, time), Math.max(up(plan, altitude), EDGE.top)];
         const height = text("metres", { value: altitude.toFixed(0) });
-        const words = aircraft.route.length ? `${point + 1}: ${height}` : `${objectName(aircraft)}, ${height}`;
+        const flying = point === 0 && frame.state !== "stopped"; // тоді це вже не старт, а де апарат зараз
+        const place = flying ? height : `${point + 1}: ${height}`;
+        const words = aircraft.route.length ? place : `${objectName(aircraft)}, ${height}`;
         const taken = drag ? drag.point === point : selected === aircraft.id && chosen === point;
         return (
           <g key={point} className={taken ? "chosen" : undefined}>

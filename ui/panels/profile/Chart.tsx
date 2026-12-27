@@ -111,7 +111,8 @@ function Floor({ plan, route }: { plan: Plan; route: Route }) {
   if (!last) return null;
   const floor = up(plan, last.altitude);
   const above = floor - up(plan, altitudeAt(route.points, plan.span.to)); // точок екрана від лінії до шляху над нею
-  const under = above > 0 && above < 24 && plan.height - EDGE.bottom - floor > 14; // тоді підпис краще під лінією
+  const room = plan.height - EDGE.bottom - floor;
+  const under = above > 0 && above < 24 && room > 10; // тоді підпис краще під лінією
   const shape = `${line(plan, [{ time: plan.span.from, altitude: 0 }, ...lowest, { time: plan.span.to, altitude: 0 }])}`;
   return (
     <g className="floor">
@@ -122,7 +123,7 @@ function Floor({ plan, route }: { plan: Plan; route: Route }) {
       </defs>
       <polygon points={shape} fill="url(#hatch)" />
       <polyline points={line(plan, lowest)} />
-      <text x={plan.width - EDGE.right - 4} y={floor + (under ? 13 : -5)} textAnchor="end">
+      <text x={plan.width - EDGE.right - 4} y={floor + (under ? Math.min(room - 1, 13) : -5)} textAnchor="end">
         {text("lowest", { value: last.altitude.toFixed(0) })}
       </text>
     </g>
