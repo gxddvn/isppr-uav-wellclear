@@ -1,7 +1,8 @@
 """Виконує команди й веде політ. Працює в одному потоці, тому команда ніколи не застає політ посеред кроку."""
 
 from omyn.core import motion
-from omyn.core.world import Flight, Scenario
+from omyn.core.motion import Flight
+from omyn.core.world import Scenario
 from omyn.session.commands import Command, Mark, Pause, Refusal, Refused, Start, Stop
 from omyn.session.updates import AircraftNow, Frame, Marked, Scene, State, Update
 

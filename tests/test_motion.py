@@ -3,7 +3,8 @@ import math
 import pytest
 
 from omyn.core import motion
-from omyn.core.world import Aircraft, Flight, Kind, Place, Scenario
+from omyn.core.motion import Flight
+from omyn.core.world import Aircraft, Kind, Place, Scenario
 
 
 def fly(aircraft: Aircraft, seconds: float) -> Place:

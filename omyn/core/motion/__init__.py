@@ -1,9 +1,26 @@
 """Рух: один крок політу. Та сама функція згодом рахуватиме й прогноз."""
 
 import math
+from dataclasses import dataclass
 
 from omyn.core.config import STEP_S
-from omyn.core.world import Aircraft, Flight, Place, Scenario
+from omyn.core.world import Aircraft, Place, Scenario
+
+
+@dataclass(frozen=True, slots=True)
+class Flight:
+    """Одна мить польоту. Місця стоять у тому самому порядку, що й апарати в сценарії."""
+
+    step: int
+    places: tuple[Place, ...]
+
+    @property
+    def time(self) -> float:
+        return self.step * STEP_S
+
+    @classmethod
+    def begin(cls, scenario: Scenario) -> "Flight":
+        return cls(step=0, places=tuple(aircraft.start for aircraft in scenario.aircraft))
 
 
 def advance(scenario: Scenario, flight: Flight) -> Flight:

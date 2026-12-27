@@ -12,7 +12,7 @@ export const commands: readonly PageMessage[] = [
 
 export const messages: readonly ProgramMessage[] = [
   {"contract":1,"type":"hello"},
-  {"aircraft":[{"id":"a1","kind":"quadcopter","number":1,"start":{"x":-150.0,"y":0.0,"altitude":60.0,"course":0.0},"speed":15.0,"turn_rate":5.7},{"id":"a2","kind":"wing","number":1,"start":{"x":260.0,"y":0.0,"altitude":100.0,"course":0.0},"speed":25.0,"turn_rate":-5.5}],"type":"scene"},
+  {"aircraft":[{"id":"a1","kind":"quadcopter","number":1,"start":{"x":-150.0,"y":0.0,"altitude":60.0,"course":0.0},"speed":15.0,"route":[],"at_end":"ahead","name":null,"turn_rate":5.7},{"id":"a2","kind":"wing","number":1,"start":{"x":260.0,"y":0.0,"altitude":100.0,"course":0.0},"speed":25.0,"route":[],"at_end":"ahead","name":null,"turn_rate":-5.5}],"type":"scene"},
   {"aircraft":"a1","time":0.0,"type":"marked"},
   {"number":1,"refused":null,"type":"reply"},
   {"number":2,"refused":"not_flying","type":"reply"},

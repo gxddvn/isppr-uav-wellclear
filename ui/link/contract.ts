@@ -9,6 +9,9 @@ export interface Aircraft {
   readonly number: number;
   readonly start: Place;
   readonly speed: number;
+  readonly route: readonly Waypoint[];
+  readonly at_end: AtEnd;
+  readonly name: string | null;
   readonly turn_rate: number;
 }
 
@@ -20,6 +23,8 @@ export interface AircraftNow {
   readonly course: number;
   readonly speed: number;
 }
+
+export type AtEnd = "hover" | "repeat" | "back" | "ahead";
 
 export interface Frame {
   readonly time: number;
@@ -89,6 +94,13 @@ export type State = "stopped" | "flying" | "paused";
 
 export interface Stop {
   readonly type: "stop";
+}
+
+export interface Waypoint {
+  readonly x: number;
+  readonly y: number;
+  readonly altitude: number;
+  readonly speed: number | null;
 }
 
 export type PageMessage = {
