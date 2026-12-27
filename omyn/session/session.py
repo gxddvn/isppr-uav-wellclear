@@ -76,6 +76,11 @@ class Session:
     def scenario(self) -> Scenario:
         return self._scenario
 
+    @property
+    def unsaved(self) -> bool:
+        """Чи відрізняється сценарій від того, що у файлі."""
+        return self._scenario != self._saved
+
     def saved(self) -> list[Update]:
         """Теперішній сценарій записано у файл."""
         self._saved = self._scenario
@@ -279,7 +284,7 @@ class Session:
 
     def _news(self) -> list[Update]:
         """Те, що змінилося, відколи розповідали востаннє."""
-        scene = Scene(self._scenario, self._edits.can_undo, self._edits.can_redo, self._scenario != self._saved)
+        scene = Scene(self._scenario, self._edits.can_undo, self._edits.can_redo, self.unsaved)
         return self._told.since_last(scene, self._now, self._ground)
 
 

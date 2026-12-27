@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { Command, News } from "../link";
+import type { Command, News, Reply } from "../link";
 import { flight, messages } from "../link/samples";
 import { Store } from "../state/store";
 
@@ -78,4 +78,87 @@ test("програма іншої версії — це проблема, а н�
   const store = new Store();
   store.receive({ type: "hello", contract: 999 });
   expect(store.state().problem).toBe("other_version");
+});
+
+/** Програма, яка на команди відповідає за списком: чому відмовлено й що створено. */
+async function answering(...answers: { refused?: Reply["refused"]; created?: string }[]) {
+  const store = new Store();
+  const sent: Command[] = [];
+  const nothing = { refused: null, least: null, most: null, created: null };
+  await store.open({
+    send(command) {
+      const answer = sent.length ? answers[sent.length - 1] : {}; // перша команда — open
+      sent.push(command);
+      return Promise.resolve({ type: "reply", number: sent.length, ...nothing, ...answer });
+    },
+  });
+  return { store, sent, after: () => sent.slice(1) };
+}
+
+test("незбережене: зберегти й піти далі", async () => {
+  const { store, after } = await answering({ refused: "unsaved" });
+  await store.leave({ type: "new_scene" });
+  expect(store.state().asking).toEqual({ type: "new_scene" });
+  expect(store.state().refused).toBeNull(); // замість напису про відмову — питання
+  await store.answer(true);
+  expect(after()).toEqual([{ type: "new_scene" }, { type: "save_file" }, { type: "new_scene" }]);
+  expect(store.state().asking).toBeNull();
+});
+
+test("незбережене: передумали вибирати файл — сцена лишається", async () => {
+  const { store, after } = await answering({ refused: "unsaved" }, { refused: "not_chosen" });
+  await store.leave({ type: "open_file" });
+  await store.answer(true);
+  expect(after()).toEqual([{ type: "open_file" }, { type: "save_file" }]);
+  expect(store.state().refused).toBeNull();
+});
+
+test("незбережене: не зберігати або нічого не робити", async () => {
+  const { store, after } = await answering();
+  store.receive({ type: "leaving" }); // людина закриває вікно
+  await store.answer(null);
+  expect(after()).toEqual([]);
+  store.receive({ type: "leaving" });
+  await store.answer(false);
+  expect(after()).toEqual([{ type: "leave", lose: true }]);
+});
+
+test("порожня сцена відкривається в редакторі, готова — в польоті, а правки режиму не міняють", () => {
+  const { store } = opened();
+  const scene = messages.find((message) => message.type === "scene");
+  if (!scene) throw new Error("у зразках немає сцени");
+  const empty = { ...scene, scenario: { ...scene.scenario, aircraft: [], obstacles: [] } };
+  const project = (number: number) => ({ type: "project", name: null, scene: number, districts: [] }) as const;
+  store.receive(project(1));
+  store.receive(empty);
+  expect(store.state().mode).toBe("edit");
+  store.receive(scene);
+  expect(store.state().mode).toBe("edit");
+  store.select("a1");
+  store.receive(project(2));
+  store.receive(scene);
+  expect(store.state()).toMatchObject({ mode: "fly", selected: null });
+});
+
+test("редактор зупиняє політ, а старт повертає з редактора", async () => {
+  const { store, sent, ready } = opened();
+  await ready;
+  const frame = flight.at(-1);
+  if (!frame) throw new Error("у зразках немає знімків");
+  store.receive({ ...frame, state: "flying" });
+  await store.show("edit");
+  expect(sent.at(-1)).toEqual({ type: "pause" });
+  store.receive({ ...frame, state: "paused" });
+  expect(store.state().mode).toBe("edit");
+  store.receive({ ...frame, state: "flying" });
+  expect(store.state().mode).toBe("fly");
+});
+
+test("щойно поставлене й копія стають вибраними", async () => {
+  const { store } = await answering({ created: "a7" }, { created: "a8" });
+  store.carry("fpv", true);
+  await store.put("fpv", { x: 1, y: 2 });
+  expect(store.state()).toMatchObject({ carried: null, selected: "a7" });
+  await store.copy("a7");
+  expect(store.state().selected).toBe("a8");
 });

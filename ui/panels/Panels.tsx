@@ -3,37 +3,49 @@
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { usePageState, useStore } from "../state";
 import { text } from "../texts";
+import { CameraButtons } from "./CameraButtons";
 import { EventStrip } from "./EventStrip";
+import { Palette } from "./editor/Palette";
+import { Properties } from "./editor/Properties";
+import { useKeys } from "./keys";
 import "./panels.css";
 import { Profile } from "./profile/Profile";
+import { Unsaved } from "./project/Unsaved";
 import { TopBar } from "./TopBar";
 
 export function Panels({ children }: { children?: ReactNode }) {
   const box = useCovering();
-  const { scene, frame, refused, problem } = usePageState();
+  useKeys();
+  const { scene, frame, refused, problem, mode } = usePageState();
   if (!scene || !frame) return null;
   const wrong = problem ?? refused;
+  const editing = mode === "edit";
   return (
     <div className="panels" ref={box}>
+      {editing && (
+        <div className="left" data-covers="left">
+          <Palette />
+        </div>
+      )}
       <div className="corner">
         <div className="top" data-covers="top">
           <TopBar scene={scene} />
-          <EventStrip />
+          {!editing && <EventStrip />}
         </div>
         {wrong && (
           <p className="card message problem" role="alert">
             {text(wrong)}
           </p>
         )}
+        <CameraButtons />
       </div>
-      {children && (
-        <div className="aside" data-covers="right">
-          {children}
-        </div>
-      )}
+      <div className="aside" data-covers="right">
+        {editing ? <Properties /> : children}
+      </div>
       <div className="below" data-covers="bottom">
         <Profile frame={frame} />
       </div>
+      <Unsaved />
     </div>
   );
 }
@@ -42,16 +54,18 @@ export function Panels({ children }: { children?: ReactNode }) {
 function useCovering() {
   const store = useStore();
   const box = useRef<HTMLDivElement>(null);
-  const shown = usePageState().frame !== null;
+  const { frame, mode } = usePageState();
+  const shown = frame !== null && mode; // у редакторі панелі інші, міряємо знову
   useLayoutEffect(() => {
     const parts = shown ? [...(box.current?.querySelectorAll("[data-covers]") ?? [])] : [];
     const measure = () => {
       const covered = { left: 0, top: 0, right: 0, bottom: 0 };
       for (const part of parts) {
-        const { top, bottom, left, width } = part.getBoundingClientRect();
+        const { top, bottom, left, right, width } = part.getBoundingClientRect();
         if (!width) continue;
         const side = part.getAttribute("data-covers");
         if (side === "top") covered.top = bottom;
+        if (side === "left") covered.left = right;
         if (side === "right") covered.right = innerWidth - left;
         if (side === "bottom") covered.bottom = innerHeight - top;
       }

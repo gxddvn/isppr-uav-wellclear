@@ -19,6 +19,8 @@ function opened(points: readonly Point[]) {
   const modes: CameraMode[] = [];
   const camera = new Camera(element as unknown as HTMLElement, SCREEN, {
     clicked: () => undefined,
+    taken: () => null,
+    dropped: () => undefined,
     changed: (mode) => modes.push(mode),
   });
   const subject = { all: points, followed: [] as readonly Point[] };

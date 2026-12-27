@@ -14,6 +14,11 @@ export const SAFE = {
   obstacle: { well_clear: { radius: 30, height: 15 }, nmac: { radius: 15, height: 4.6 } },
 } as const;
 
+export const NEW_ALTITUDE = { quadcopter: 60, fpv: 60, wing: 60, plane: 300, helicopter: 150 } as const;
+export const NEW_SIZE = { tower: { top: 100, radius: 5 }, mast: { top: 60, radius: 2 }, crane: { top: 90, radius: 40 }, zone: { top: 170, radius: 250 }, cylinder: { top: 80, radius: 20 }, sphere: { top: 40, radius: 20 } } as const;
+export const HIGHEST = 10000;
+export const WIDEST = 20000;
+
 export type Action = "keep" | "climb" | "descend" | "left" | "right" | "slower" | "faster" | "hover";
 
 export interface AddAircraft {
@@ -116,7 +121,13 @@ export interface Decline {
   readonly type: "decline";
 }
 
-export type DeskRefusal = "city_in_use" | "cannot_write";
+export type DeskRefusal = "city_in_use" | "unsaved" | "not_chosen";
+
+export interface DistrictName {
+  readonly id: string;
+  readonly name: string;
+  readonly name_en: string | null;
+}
 
 export interface Event {
   readonly time: number;
@@ -169,6 +180,15 @@ export type Kind = "quadcopter" | "fpv" | "wing" | "plane" | "helicopter";
 
 export type Language = "uk" | "en";
 
+export interface Leave {
+  readonly lose?: boolean;
+  readonly type: "leave";
+}
+
+export interface Leaving {
+  readonly type: "leaving";
+}
+
 export type Level = "calm" | "warning" | "danger" | "violation" | "critical";
 
 export interface Maneuver {
@@ -195,6 +215,11 @@ export interface Nearby {
   readonly away: number;
 }
 
+export interface NewScene {
+  readonly lose?: boolean;
+  readonly type: "new_scene";
+}
+
 export interface Obstacle {
   readonly id: string;
   readonly kind: ObstacleKind;
@@ -211,6 +236,11 @@ export type ObstacleKind = "tower" | "mast" | "crane" | "zone" | "cylinder" | "s
 
 export interface Open {
   readonly type: "open";
+}
+
+export interface OpenFile {
+  readonly lose?: boolean;
+  readonly type: "open_file";
 }
 
 export interface Option {
@@ -252,6 +282,15 @@ export interface Problem {
 
 export type ProblemCode = "bad_message" | "internal";
 
+export interface ProjectNow {
+  readonly name: string | null;
+  readonly scene: number;
+  readonly districts: readonly DistrictName[];
+  readonly type: "project";
+}
+
+export type ProjectProblem = "cannot_read" | "cannot_write" | "not_a_project" | "newer_program" | "damaged";
+
 export interface ReadyCity {
   readonly id: string;
   readonly name: string;
@@ -287,7 +326,7 @@ export interface RemoveCity {
 
 export interface Reply {
   readonly number: number;
-  readonly refused: Refusal | FaultCode | DeskRefusal | ProblemCode | null;
+  readonly refused: Refusal | FaultCode | DeskRefusal | ProjectProblem | ProblemCode | null;
   readonly least: number | null;
   readonly most: number | null;
   readonly created: string | null;
@@ -315,6 +354,11 @@ export interface Routes {
 }
 
 export type Rule = "head_on" | "overtake" | "give_way_right" | "give_way_left";
+
+export interface SaveFile {
+  readonly elsewhere?: boolean;
+  readonly type: "save_file";
+}
 
 export interface Scenario {
   readonly aircraft: readonly Aircraft[];
@@ -430,9 +474,9 @@ export interface Waypoint {
 
 export type PageMessage = {
   readonly number: number;
-  readonly command: Open | ChangeSettings | RemoveCity | Start | Pause | Stop | Step | SetRate | Rewind | Follow | Decline | AddAircraft | AddObstacle | MoveAircraft | ChangeAircraft | SetRoute | ChangeObstacle | Copy | Remove | SetMinAltitude | SetControl | Undo | Redo;
+  readonly command: Open | ChangeSettings | RemoveCity | NewScene | OpenFile | SaveFile | Leave | Start | Pause | Stop | Step | SetRate | Rewind | Follow | Decline | AddAircraft | AddObstacle | MoveAircraft | ChangeAircraft | SetRoute | ChangeObstacle | Copy | Remove | SetMinAltitude | SetControl | Undo | Redo;
 };
 
-export type Command = Open | ChangeSettings | RemoveCity | Start | Pause | Stop | Step | SetRate | Rewind | Follow | Decline | AddAircraft | AddObstacle | MoveAircraft | ChangeAircraft | SetRoute | ChangeObstacle | Copy | Remove | SetMinAltitude | SetControl | Undo | Redo;
+export type Command = Open | ChangeSettings | RemoveCity | NewScene | OpenFile | SaveFile | Leave | Start | Pause | Stop | Step | SetRate | Rewind | Follow | Decline | AddAircraft | AddObstacle | MoveAircraft | ChangeAircraft | SetRoute | ChangeObstacle | Copy | Remove | SetMinAltitude | SetControl | Undo | Redo;
 
-export type ProgramMessage = Hello | SettingsNow | CitiesNow | Scene | Routes | Threats | Suggestions | Events | Frame | Reply | Problem;
+export type ProgramMessage = Hello | SettingsNow | CitiesNow | ProjectNow | Leaving | Scene | Routes | Threats | Suggestions | Events | Frame | Reply | Problem;

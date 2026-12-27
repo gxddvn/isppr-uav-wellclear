@@ -10,15 +10,22 @@ from omyn.contract.messages import (
     ChangeSettings,
     CitiesNow,
     DeskCommand,
+    DistrictName,
     Hello,
+    Leave,
+    Leaving,
+    NewScene,
     Open,
+    OpenFile,
     PageMessage,
     Problem,
     ProblemCode,
     ProgramMessage,
+    ProjectNow,
     ReadyCity,
     RemoveCity,
     Reply,
+    SaveFile,
     SettingsNow,
 )
 from omyn.contract.messages import write_program as write
@@ -58,6 +65,10 @@ def commands() -> list[PageMessage]:
         do.Redo(),
         ChangeSettings(theme=Theme.BLUE),
         RemoveCity(id="node/337511"),
+        NewScene(),
+        OpenFile(lose=True),
+        SaveFile(),
+        Leave(),
     ]
     return [PageMessage(number=number, command=command) for number, command in enumerate(asked, start=1)]
 
@@ -85,6 +96,8 @@ def others() -> list[ProgramMessage]:
         Hello(),
         SettingsNow(Language.UK, Theme.LIGHT, Control.ADVISE),
         CitiesNow((kyiv, village)),
+        ProjectNow("Над Подолом", 1, (DistrictName("relation/1", "Подільський район", "Podilskyi District"),)),
+        Leaving(),
         *(update for update in updates if not isinstance(update, Frame)),
         Reply(number=1),
         Reply(number=2, refused=Refusal.NOT_FLYING),

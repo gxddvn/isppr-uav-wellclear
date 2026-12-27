@@ -12,6 +12,7 @@ from pydantic import Field, TypeAdapter
 
 from omyn.core.world import Control, FaultCode
 from omyn.data.cities import SavedCity
+from omyn.data.project import ProjectProblem
 from omyn.data.settings import Language, Theme
 from omyn.session import Command, Refusal, Update
 
@@ -43,7 +44,41 @@ class RemoveCity:
     type: Literal["remove_city"] = "remove_city"
 
 
-DeskCommand = ChangeSettings | RemoveCity
+# Ці закінчують політ і забувають сцену. Якщо в ній є незбережене, відмовляємо: unsaved. lose — людина вже
+# відповіла, що воно не потрібне
+@dataclass(frozen=True, slots=True)
+class NewScene:
+    """Порожня сцена в тому самому місті."""
+
+    lose: bool = False
+    type: Literal["new_scene"] = "new_scene"
+
+
+@dataclass(frozen=True, slots=True)
+class OpenFile:
+    """Файл людина вибирає в системному вікні."""
+
+    lose: bool = False
+    type: Literal["open_file"] = "open_file"
+
+
+@dataclass(frozen=True, slots=True)
+class Leave:
+    """Закрити програму."""
+
+    lose: bool = False
+    type: Literal["leave"] = "leave"
+
+
+@dataclass(frozen=True, slots=True)
+class SaveFile:
+    """Записати сцену. Куди, питаємо вперше або коли просять інший файл."""
+
+    elsewhere: bool = False
+    type: Literal["save_file"] = "save_file"
+
+
+DeskCommand = ChangeSettings | RemoveCity | NewScene | OpenFile | SaveFile | Leave
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,11 +127,36 @@ class CitiesNow:
     type: Literal["cities"] = "cities"
 
 
+@dataclass(frozen=True, slots=True)
+class DistrictName:
+    id: str
+    name: str
+    name_en: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class ProjectNow:
+    """Що відкрито. Приходить з новою сценою і після запису у файл."""
+
+    name: str | None  # None — ще не збережено
+    scene: int  # котра це сцена від запуску: інше число — камеру й вибір починаємо спочатку
+    districts: tuple[DistrictName, ...]  # райони міста: їм можна задати мінімальну висоту
+    type: Literal["project"] = "project"
+
+
+@dataclass(frozen=True, slots=True)
+class Leaving:
+    """Людина закриває вікно, а в сцені є незбережене. Сторінка питає й відповідає командою leave."""
+
+    type: Literal["leaving"] = "leaving"
+
+
 class DeskRefusal(StrEnum):
     """Чому не виконано те, що стосується файлів. Словами це пояснює сторінка."""
 
     CITY_IN_USE = "city_in_use"  # на цій карті стоїть сцена
-    CANNOT_WRITE = "cannot_write"
+    UNSAVED = "unsaved"  # спершу треба спитати
+    NOT_CHOSEN = "not_chosen"  # людина закрила системне вікно, не вибравши файлу
 
 
 class ProblemCode(StrEnum):
@@ -109,7 +169,7 @@ class Reply:
     """Команду виконано, або чому ні."""
 
     number: int
-    refused: Refusal | FaultCode | DeskRefusal | ProblemCode | None = None
+    refused: Refusal | FaultCode | DeskRefusal | ProjectProblem | ProblemCode | None = None
     least: float | None = None  # дозволені межі, якщо відмовлено через число
     most: float | None = None
     created: str | None = None  # номер об'єкта, якого додала команда
@@ -124,7 +184,7 @@ class Problem:
     type: Literal["problem"] = "problem"
 
 
-ProgramMessage = Hello | SettingsNow | CitiesNow | Update | Reply | Problem
+ProgramMessage = Hello | SettingsNow | CitiesNow | ProjectNow | Leaving | Update | Reply | Problem
 
 PAGE: TypeAdapter[PageMessage] = TypeAdapter(PageMessage)
 PROGRAM: TypeAdapter[ProgramMessage] = TypeAdapter(Annotated[ProgramMessage, Field(discriminator="type")])

@@ -28,6 +28,7 @@ const paths = {
   plus: "M12 5v14M5 12h14",
   up: "M6 15l6-6 6 6",
   down: "M6 9l6 6 6-6",
+  scene: "M3 19V5.5h6.5l2 2.5H21v11z",
   search: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20",
   layers: "M12 4l9 5-9 5-9-5zM3 14l9 5 9-5",
   settings:

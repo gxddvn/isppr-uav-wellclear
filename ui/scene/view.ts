@@ -18,17 +18,21 @@ import { place } from "./axes";
 import { grid, haze, land, sky, visibleCell } from "./backdrop";
 import { Camera, type Memory } from "./camera";
 import { Caption } from "./caption";
+import { Editing } from "./editing";
 import { axes, type Eye, FIELD_OF_VIEW, focal, middle, type Pixel, type Point, type Screen, standsAt } from "./eye";
 import { FrameRate } from "./frame_rate";
+import { awayFrom } from "./grips";
 import { type Label, Labels } from "./labels";
 import { MapLayer, setSharpness } from "./map";
 import type { View } from "./map/names";
-import { ObstacleLayer } from "./obstacles";
+import { isThin, ObstacleLayer } from "./obstacles";
 import { setScreen } from "./path";
+import { pictures } from "./pictures";
 import { RouteLayer } from "./routes";
 import { ThreatLayer } from "./threats";
 
 const LEAST_FREE = 120; // панелі закрили майже все: камері однаково треба кудись дивитися, точок екрана
+const THIN = 14; // точок екрана від осі вежі, куди ще можна влучити
 const SHARPEST = 2; // більшої щільності точок око не бачить, а відеокарта бачить
 const HAZE = { from: 5, to: 22 }; // серпанок починається й закінчується на стількох відстанях камери
 
@@ -44,6 +48,7 @@ export class SceneView {
   readonly #obstacles = new ObstacleLayer(this.#world, this.#ground);
   readonly #routes = new RouteLayer(this.#world, this.#ground);
   readonly #threats = new ThreatLayer(this.#world);
+  readonly #editing: Editing;
   readonly #map: MapLayer;
   readonly #labels: Labels;
   readonly #caption: Caption;
@@ -52,14 +57,18 @@ export class SceneView {
   readonly #unsubscribe: () => void;
   readonly #point = new Vector3();
   #covered: Covered | null = null;
-  #fitted: Pick<PageState, "scene" | "routes"> = { scene: null, routes: [] }; // за чим шукали місце камері
+  #fitted: Pick<PageState, "scene" | "routes" | "project"> = { scene: null, routes: [], project: null }; // за чим шукали місце камері
   #screen: Screen = { width: 1, height: 1, free: { left: 0, top: 0, right: 1, bottom: 1 } };
+  #eye: Eye | null = null; // звідки дивимося в цьому кадрі
   readonly #camera: Camera;
   readonly #giveBack: () => void; // віддати камеру
+  readonly #stop = new AbortController();
+  readonly #painting: number; // малюнки для списку робимо, коли сцена вже на екрані
 
   constructor(container: HTMLElement, store: Store, memory: Memory | null = null) {
     this.#container = container;
     this.#store = store;
+    this.#editing = new Editing(store, this.#world, this.#ground);
     this.#labels = new Labels(container);
     this.#caption = new Caption(container);
     this.#map = new MapLayer(this.#ground, this.#world, (city) => {
@@ -77,11 +86,18 @@ export class SceneView {
     this.#renderer.setPixelRatio(Math.min(window.devicePixelRatio, SHARPEST));
     container.prepend(this.#renderer.domElement);
     const wishes = {
-      clicked: (at: Pixel) => store.select(this.#under(at)),
+      clicked: (at: Pixel) => this.#editing.put(at) || store.select(this.#under(at)),
+      taken: (at: Pixel) => this.#editing.grab(at, this.#under(at)),
+      dropped: (at: Pixel) => this.#editing.put(at) || store.carry(null), // над небом ставити нікуди
       changed: (mode: CameraMode, course: number) => store.cameraIs(mode, course),
     };
     this.#camera = new Camera(this.#renderer.domElement, this.#screen, wishes, memory);
-    this.#giveBack = store.steers((wish) => this.#steer(wish));
+    this.#giveBack = store.steers({ look: (wish) => this.#steer(wish), middle: () => this.#eye });
+    const letGo = (key: KeyboardEvent) => {
+      if (key.key === "Escape" && this.#camera.letGo()) key.stopPropagation(); // те, що тягнули, лишається, де було
+    };
+    window.addEventListener("keydown", letGo, { signal: this.#stop.signal, capture: true });
+    this.#painting = requestIdleCallback(() => store.paint(pictures(this.#renderer)), { timeout: 1000 });
     this.#resize = new ResizeObserver(() => this.#fit());
     this.#resize.observe(container);
     this.#unsubscribe = store.subscribe(() => this.#update());
@@ -93,6 +109,8 @@ export class SceneView {
   /** Повертає, звідки дивилася камера. */
   dispose(): Memory {
     this.#renderer.setAnimationLoop(null);
+    cancelIdleCallback(this.#painting);
+    this.#stop.abort();
     this.#unsubscribe();
     this.#giveBack();
     const memory = this.#camera.dispose();
@@ -101,6 +119,7 @@ export class SceneView {
     this.#obstacles.dispose();
     this.#routes.dispose();
     this.#threats.dispose();
+    this.#editing.dispose();
     this.#map.dispose();
     this.#labels.dispose();
     this.#caption.dispose();
@@ -113,19 +132,20 @@ export class SceneView {
   }
 
   #update(): void {
-    const { scene, frame, routes, suggestions, covered } = this.#store.state();
+    const { scene, frame, routes, covered, project, mode } = this.#store.state();
     if (covered !== this.#covered) {
       this.#covered = covered;
       this.#fit();
     }
     if (!scene || !frame) return;
-    this.#aircraft.replace(scene.scenario.aircraft);
-    this.#obstacles.replace(scene.scenario.obstacles);
     this.#routes.replace(routes, scene.scenario.aircraft);
-    this.#threats.replace(scene.scenario, suggestions);
     this.#map.replace(scene.scenario);
-    if (this.#fitted.scene !== scene || this.#fitted.routes !== routes) this.#camera.refit();
-    this.#fitted = { scene, routes };
+    const same = this.#fitted.project?.scene === project?.scene;
+    if (this.#fitted.scene !== scene || this.#fitted.routes !== routes) {
+      if (same && mode === "edit") this.#camera.stay();
+      else this.#camera.refit();
+    }
+    this.#fitted = { scene, routes, project };
   }
 
   #steer(wish: CameraWish): void {
@@ -162,20 +182,28 @@ export class SceneView {
   }
 
   #draw(moment: number): void {
-    const aircraft = this.#store.aircraftAt(moment);
+    const flying = this.#store.aircraftAt(moment);
     const eye = this.#camera.at(moment, {
-      all: () => this.#everything(aircraft),
-      followed: this.#followed(aircraft),
+      all: () => this.#everything(flying),
+      followed: this.#followed(flying),
     });
     if (!eye) return;
     this.#look(eye);
+    this.#editing.look({ eye, screen: this.#screen, cursor: this.#camera.cursor, onScreen: this.#onScreen });
     const labels = new Map<string, Label>();
-    const { selected, threats } = this.#store.state();
+    const { selected, threats, scene, suggestions } = this.#store.state();
+    const aircraft = this.#editing.places(flying);
+    const all = scene?.scenario.aircraft ?? [];
+    const obstacles = this.#editing.obstacles(scene?.scenario.obstacles ?? []);
+    this.#aircraft.replace(this.#editing.aircraft(all));
+    this.#obstacles.replace(obstacles);
+    this.#threats.replace({ aircraft: all, obstacles }, suggestions);
     const time = this.#store.timeAt(moment);
     const alarms = this.#threats.draw(time, aircraft, threats, labels);
-    this.#routes.draw(time, selected, alarms, labels);
+    this.#routes.draw(time, { selected, moving: this.#editing.moving }, alarms, labels);
     this.#aircraft.draw(aircraft, { selected, perPixel: this.#perPixel }, labels);
-    this.#obstacles.draw(labels);
+    this.#obstacles.draw(selected, labels);
+    this.#editing.draw(aircraft, obstacles, labels);
     this.#map.draw(moment, this.#view(), labels);
     this.#caption.draw(visibleCell(eye.distance / focal(this.#screen)));
     this.#labels.draw(labels, this.#onScreen, this.#screen, [this.#caption.box]);
@@ -193,6 +221,7 @@ export class SceneView {
 
   /** Поставити камеру three.js туди, звідки дивиться eye. */
   #look(eye: Eye): void {
+    this.#eye = eye;
     const { ahead, right, up } = axes(eye);
     const [x, y, z] = [right, up, ahead].map(([x, y, altitude]) => place(new Vector3(), { x, y, altitude })) as [
       Vector3,
@@ -240,17 +269,26 @@ export class SceneView {
   /** Курсор каже, що станеться: рука тягне карту, палець вибирає апарат. */
   #showCursor(): void {
     const { cursor, dragging } = this.#camera;
-    const style = dragging ? "grabbing" : cursor && this.#under(cursor) ? "pointer" : "grab";
+    const special = cursor && this.#editing.cursorAt(cursor);
+    const style = special ?? (dragging ? "grabbing" : cursor && this.#under(cursor) ? "pointer" : "grab");
     if (this.#renderer.domElement.style.cursor !== style) this.#renderer.domElement.style.cursor = style;
   }
 
-  /** Апарат під курсором: найближчий із тих, у кого влучив промінь. */
-  #under({ x, y }: Pixel): string | null {
+  /** Апарат під курсором: найближчий із тих, у кого влучив промінь. У редакторі — ще й перешкода. */
+  #under(at: Pixel): string | null {
     const { width, height } = this.#screen;
     const ray = new Raycaster();
-    ray.setFromCamera(new Vector2((x / width) * 2 - 1, 1 - (y / height) * 2), this.#lens);
+    ray.setFromCamera(new Vector2((at.x / width) * 2 - 1, 1 - (at.y / height) * 2), this.#lens);
     const [nearest] = ray.intersectObjects(this.#aircraft.targets());
-    return nearest ? (nearest.object.userData.id as string) : null;
+    if (nearest) return nearest.object.userData.id as string;
+    if (!this.#editing.active) return null;
+    const thin = (this.#store.state().scene?.scenario.obstacles ?? []).filter(isThin).find(({ x, y, bottom, top }) => {
+      const [from, to] = [bottom, top].map((altitude) => this.#onScreen({ x, y, altitude }));
+      return from && to && awayFrom(at, from, to) <= THIN;
+    });
+    if (thin) return thin.id;
+    const [wide] = ray.intersectObjects(this.#obstacles.targets());
+    return wide ? ((wide.object.userData.id ?? wide.object.parent?.userData.id) as string) : null;
   }
 }
 

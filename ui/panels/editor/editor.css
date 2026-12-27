@@ -1,0 +1,115 @@
+/* Список моделей ліворуч і картка вибраного праворуч */
+
+.palette {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 268px;
+  max-height: 100%;
+  padding: 16px;
+}
+
+.models {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.model {
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 4px 8px;
+  font-size: 13px;
+  cursor: grab;
+}
+
+.model[aria-pressed="true"] {
+  outline: 2px solid var(--main);
+  outline-offset: -2px;
+}
+
+.model :is(img, .no-picture) {
+  width: 104px;
+  height: 72px;
+  pointer-events: none;
+}
+
+.properties {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 100%;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.properties .name {
+  width: calc(100% + 16px);
+  min-height: 34px;
+  margin: -6px -8px -8px;
+  padding: 4px 8px;
+  border-color: transparent;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.properties .name::placeholder {
+  color: var(--text);
+}
+
+.properties .name:hover {
+  border-color: var(--edge);
+}
+
+.numbers {
+  display: grid;
+  gap: 8px;
+}
+
+.hint {
+  font-size: 13px;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.properties summary {
+  cursor: pointer;
+}
+
+.properties details > .hint {
+  margin: 6px 0 10px;
+}
+
+@media (max-width: 1366px), (max-height: 800px) {
+  .palette {
+    gap: 8px;
+    width: 196px;
+    padding: 12px 10px;
+  }
+
+  .models {
+    gap: 6px;
+  }
+
+  .model {
+    padding: 4px 2px 6px;
+    font-size: 12px;
+  }
+
+  .model :is(img, .no-picture) {
+    width: 78px;
+    height: 54px;
+  }
+
+  .properties {
+    gap: 10px;
+    padding: 12px;
+  }
+}

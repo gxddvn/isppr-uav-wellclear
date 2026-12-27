@@ -1,0 +1,27 @@
+.project-name {
+  max-width: 240px;
+  padding: 6px 14px;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unsaved {
+  width: 440px;
+  padding: 20px;
+  color: var(--text);
+}
+
+.unsaved p {
+  margin: 6px 0 18px;
+}
+
+.unsaved div {
+  display: flex;
+  gap: 8px;
+}
+
+.unsaved::backdrop {
+  background: var(--shadow);
+}

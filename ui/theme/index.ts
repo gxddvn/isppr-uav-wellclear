@@ -35,5 +35,5 @@ function dashed(name: string): string {
 
 export type { Colors, ThemeName } from "./colors";
 export { themes } from "./colors";
-export { Button, LevelMark, Segments } from "./controls";
+export { Button, LevelMark, NumberField, Segments } from "./controls";
 export { Icon, type IconName } from "./icons";

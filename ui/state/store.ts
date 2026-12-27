@@ -10,6 +10,7 @@ import {
   type Link,
   type News,
   type ProblemCode,
+  type ProjectNow,
   type Reply,
   type Routes,
   type Scene,
@@ -18,10 +19,17 @@ import {
   type Threats,
 } from "../link";
 import { Smooth } from "./smooth";
+import { isAircraft, type Thing } from "./things";
 
 /** whole — уся сцена, follow — вибраний апарат, free — людина рухає камеру сама. */
 export type CameraMode = "whole" | "follow" | "free";
 export type CameraWish = "whole" | "follow" | "north";
+
+/** edit — ставимо апарати й перешкоди, fly — дивимось на політ і рішення. */
+export type PageMode = "edit" | "fly";
+
+/** Команда, після якої теперішню сцену буде забуто. */
+export type Farewell = Extract<Command, { readonly lose?: boolean }>;
 
 /** Скільки точок екрана від кожного краю вікна закрили панелі. */
 export interface Covered {
@@ -34,6 +42,7 @@ export interface Covered {
 export interface PageState {
   readonly settings: SettingsNow | null;
   readonly cities: CitiesNow["cities"]; // карти, які вже є на цьому комп'ютері
+  readonly project: ProjectNow | null;
   readonly scene: Scene | null;
   readonly routes: Routes["routes"];
   readonly threats: Threats["threats"];
@@ -41,6 +50,10 @@ export interface PageState {
   readonly events: Events["events"];
   readonly frame: Frame | null;
   readonly selected: string | null;
+  readonly mode: PageMode;
+  readonly carried: { readonly kind: Thing; readonly pressed: boolean } | null; // що несуть зі списку на карту
+  readonly pictures: Partial<Record<Thing, string>>; // малюнки моделей для списку: їх робить сцена
+  readonly asking: Farewell | null; // чекає, що людина вирішить із незбереженим
   readonly held: string | null; // чию пораду зараз читають: панель не перескакує на іншу
   readonly camera: { readonly mode: CameraMode; readonly course: number };
   readonly covered: Covered;
@@ -48,10 +61,20 @@ export interface PageState {
   readonly problem: ProblemCode | "other_version" | null;
 }
 
+// Про ці відмови не кажемо словами: на першу є питання, а другу людина вибрала сама
+const SILENT: readonly Reply["refused"][] = ["unsaved", "not_chosen"];
+
+/** Що сцена вміє для панелей. */
+interface Helm {
+  look(wish: CameraWish): void;
+  middle(): { readonly x: number; readonly y: number } | null; // місце посеред екрана
+}
+
 export class Store {
   #state: PageState = {
     settings: null,
     cities: [],
+    project: null,
     scene: null,
     routes: [],
     threats: [],
@@ -59,6 +82,10 @@ export class Store {
     events: [],
     frame: null,
     selected: null,
+    mode: "fly",
+    carried: null,
+    pictures: {},
+    asking: null,
     held: null,
     camera: { mode: "whole", course: 0 },
     covered: { left: 0, top: 0, right: 0, bottom: 0 },
@@ -67,7 +94,8 @@ export class Store {
   };
   #link: Link | null = null;
   #rewindTo: number | null = null;
-  #steer: ((wish: CameraWish) => void) | null = null;
+  #fresh = false; // зараз прийде інша сцена
+  #helm: Helm | null = null;
   readonly #smooth = new Smooth();
   readonly #listeners = new Set<() => void>();
 
@@ -93,12 +121,69 @@ export class Store {
     await this.send({ type: "open" });
   }
 
-  async send(command: Command): Promise<void> {
-    if (!this.#link) return;
-    const { refused } = await this.#link.send(command);
+  async send(command: Command): Promise<Reply | null> {
+    const reply = await this.ask(command);
+    if (!reply) return null;
+    const refused = SILENT.includes(reply.refused) ? null : reply.refused;
     // Команда вдалася — отже, попередня помилка вже позаду. Іншу версію програми це не виправить
     const { problem } = this.#state;
     this.#change({ refused, problem: refused || problem === "other_version" ? problem : null });
+    return reply;
+  }
+
+  /** Те саме, але про відмову каже той, хто питав: поле з числом пояснює її просто під собою. */
+  async ask(command: Command): Promise<Reply | null> {
+    return (await this.#link?.send(command)) ?? null;
+  }
+
+  /** Забути теперішню сцену. Якщо в ній є незбережене, спершу питаємо. */
+  async leave(command: Farewell): Promise<void> {
+    const reply = await this.send(command);
+    if (reply?.refused === "unsaved") this.#change({ asking: command });
+  }
+
+  /** Відповідь на питання про незбережене. null — людина передумала. */
+  async answer(save: boolean | null): Promise<void> {
+    const { asking } = this.#state;
+    this.#change({ asking: null });
+    if (!asking || save === null) return;
+    if (!save) await this.send({ ...asking, lose: true });
+    else if ((await this.send({ type: "save_file" }))?.refused === null) await this.send(asking);
+  }
+
+  /** Редактор або політ. Правити можна лише те, що стоїть, тому в редакторі політ зупиняється. */
+  async show(mode: PageMode): Promise<void> {
+    if (mode === "edit" && this.#state.frame?.state === "flying") await this.send({ type: "pause" });
+    this.#change({ mode, carried: null });
+  }
+
+  async copy(id: string): Promise<void> {
+    const reply = await this.send({ type: "copy", id });
+    if (reply?.created) this.select(reply.created);
+  }
+
+  /** Узяти модель зі списку. pressed — кнопку миші ще не відпустили. */
+  carry(kind: Thing | null, pressed = false): void {
+    const { carried } = this.#state;
+    if (kind || carried) this.#change({ carried: kind && { kind, pressed } });
+  }
+
+  /** Поставити на сцену те, що несли, й вибрати його. */
+  async put(kind: Thing, { x, y }: { readonly x: number; readonly y: number }): Promise<void> {
+    this.carry(null);
+    const reply = await this.send(
+      isAircraft(kind) ? { type: "add_aircraft", kind, x, y } : { type: "add_obstacle", kind, x, y },
+    );
+    if (reply?.created) this.select(reply.created);
+  }
+
+  /** Те саме посеред екрана: для тих, хто працює з клавіатури. */
+  async putInMiddle(kind: Thing): Promise<void> {
+    await this.put(kind, this.#helm?.middle() ?? { x: 0, y: 0 });
+  }
+
+  paint(pictures: PageState["pictures"]): void {
+    this.#change({ pictures });
   }
 
   /** Перемотка, доки тягнуть повзунок: наступну мить просимо, коли показано попередню, інакше черга росте. */
@@ -123,14 +208,14 @@ export class Store {
 
   /** Панелі просять камеру, а рухає її сцена. */
   look(wish: CameraWish): void {
-    this.#steer?.(wish);
+    this.#helm?.look(wish);
   }
 
   /** Сцена бере камеру на себе. Повертає, як її віддати. */
-  steers(steer: (wish: CameraWish) => void): () => void {
-    this.#steer = steer;
+  steers(helm: Helm): () => void {
+    this.#helm = helm;
     return () => {
-      this.#steer = null;
+      this.#helm = null;
     };
   }
 
@@ -159,9 +244,23 @@ export class Store {
       case "cities":
         this.#change({ cities: news.cities });
         break;
-      case "scene":
-        this.#change({ scene: news, selected: this.#stillThere(news) });
+      case "project": {
+        this.#fresh = this.#state.project?.scene !== news.scene;
+        const start = { selected: null, held: null, carried: null };
+        this.#change({ project: news, ...(this.#fresh ? start : {}) });
         break;
+      }
+      case "leaving":
+        this.#change({ asking: { type: "leave" } });
+        break;
+      case "scene": {
+        const { aircraft, obstacles } = news.scenario;
+        const mode = aircraft.length || obstacles.length ? "fly" : "edit"; // у порожній сцені дивитися нема на що
+        this.#change({ scene: news, selected: this.#stillThere(news), ...(this.#fresh ? { mode } : {}) });
+        if (this.#fresh) this.look("whole");
+        this.#fresh = false;
+        break;
+      }
       case "routes":
         this.#change({ routes: news.routes });
         break;
@@ -176,7 +275,7 @@ export class Store {
         break;
       case "frame":
         this.#smooth.add(news, performance.now());
-        this.#change({ frame: news });
+        this.#change({ frame: news, ...(news.state === "flying" ? { mode: "fly", carried: null } : {}) });
         break;
       case "problem":
         this.#change({ problem: news.code });

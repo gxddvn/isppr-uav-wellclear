@@ -2,19 +2,23 @@
 
 import json
 from datetime import date
+from pathlib import Path
 
 import pytest
 from openstreetmap import CENTER, TOWN
 
-from omyn.contract import ChangeSettings, DeskRefusal, RemoveCity
-from omyn.core.world import City, Control, Scenario
+from omyn.contract import ChangeSettings, DeskRefusal, Leave, NewScene, OpenFile, RemoveCity, SaveFile
+from omyn.core.world import City, Control, Kind, Scenario
 from omyn.data import KYIV, first_scenario
 from omyn.data.cities import Cities, Place
 from omyn.data.cities.city_map import drawn
+from omyn.data.project import ProjectProblem, read_project
 from omyn.data.settings import Language, Theme, language_of
-from omyn.desktop.desk import Desk, DeskRefused
+from omyn.desktop.desk import CloseWindow, Desk, DeskRefused, NeedFile
 from omyn.session import Session
+from omyn.session.commands import AddAircraft, Start
 
+OLD = Path(__file__).parent / "projects" / "old_uav_scenario_1.json"
 SMALL = City("relation/7", "Містечко", CENTER)
 
 
@@ -31,6 +35,12 @@ def open_desk(cities, tmp_path, city=KYIV, system=Language.UK) -> Desk:
     return Desk(Session(Scenario(city=city)), cities, tmp_path, system)
 
 
+def heard(updates, type):
+    """Повідомлення цього виду, воно має бути одне."""
+    [found] = [one for one in updates if one.type == type]
+    return found
+
+
 # --- налаштування ---
 def test_choice_is_kept_after_restart(cities, tmp_path):
     desk = open_desk(cities, tmp_path)
@@ -40,15 +50,18 @@ def test_choice_is_kept_after_restart(cities, tmp_path):
         ChangeSettings(control=Control.ACT),
     ):
         [told] = desk.execute(change)
-    again, _ = open_desk(cities, tmp_path).everything()
+    again = heard(open_desk(cities, tmp_path).everything(), "settings")
     assert again == told
     assert (told.language, told.theme, told.control) == (Language.EN, Theme.BLUE, Control.ACT)
 
 
 def test_language_of_the_system_until_another_is_chosen(cities, tmp_path):
-    assert open_desk(cities, tmp_path, system=Language.EN).everything()[0].language is Language.EN
+    def language(system):
+        return heard(open_desk(cities, tmp_path, system=system).everything(), "settings").language
+
+    assert language(Language.EN) is Language.EN
     open_desk(cities, tmp_path, system=Language.EN).execute(ChangeSettings(theme=Theme.BLUE))
-    assert open_desk(cities, tmp_path, system=Language.UK).everything()[0].language is Language.UK  # мови не вибирали
+    assert language(Language.UK) is Language.UK  # мови не вибирали
 
 
 @pytest.mark.parametrize(
@@ -73,14 +86,13 @@ def test_settings_that_cannot_be_written_do_not_change(cities, tmp_path):
     before = desk.everything()
     with pytest.raises(DeskRefused) as refused:
         desk.execute(ChangeSettings(theme=Theme.BLUE))
-    assert refused.value.reason is DeskRefusal.CANNOT_WRITE
+    assert refused.value.reason is ProjectProblem.CANNOT_WRITE
     assert desk.everything() == before
 
 
 # --- карти міст ---
 def test_cities_and_their_size(cities, tmp_path):
-    _, now = open_desk(cities, tmp_path).everything()
-    kyiv, small = now.cities
+    kyiv, small = heard(open_desk(cities, tmp_path).everything(), "cities").cities
     assert (kyiv.name, kyiv.name_en, kyiv.shipped) == ("Київ", "Kyiv", True) and kyiv.megabytes > 1
     assert (small.name, small.name_en, small.region, small.shipped) == ("Містечко", "Town", "Область", False)
 
@@ -101,3 +113,104 @@ def test_first_scene_does_not_need_the_settings(cities, tmp_path):
     session = Session(first_scenario())
     Desk(session, cities, tmp_path).everything()
     assert session.scenario == first_scenario()
+
+
+# --- файли проєктів ---
+def edited_desk(cities, tmp_path, city=KYIV) -> Desk:
+    desk = open_desk(cities, tmp_path, city)
+    desk.session.execute(AddAircraft(Kind.FPV, 10, 20))
+    return desk
+
+
+def test_saved_scene_opens_the_same(cities, tmp_path):
+    desk, path = edited_desk(cities, tmp_path), tmp_path / "Над Подолом.omyn"
+    asked = desk.execute(SaveFile())
+    assert isinstance(asked, NeedFile) and asked.saving and asked.suggested.name == "Київ.omyn"
+    told = asked.then(path)
+    assert heard(told, "project").name == "Над Подолом" and not heard(told, "scene").unsaved
+
+    desk.session.execute(AddAircraft(Kind.PLANE, 0, 0))
+    saved = desk.session.scenario
+    assert not heard(desk.execute(SaveFile()), "scene").unsaved  # тепер файл відомий, удруге не питаємо
+    desk.execute(NewScene())
+    asked = desk.execute(OpenFile())
+    assert isinstance(asked, NeedFile) and not asked.saving
+    told = asked.then(path)
+    assert heard(told, "scene").scenario == saved and heard(told, "project").name == "Над Подолом"
+
+
+def test_every_scene_has_its_own_number(cities, tmp_path):
+    """За ним сторінка бачить, що це інша сцена, навіть коли в ній те саме."""
+    desk = open_desk(cities, tmp_path)
+    numbers = [heard(desk.everything(), "project").scene]
+    numbers += [heard(desk.execute(NewScene()), "project").scene for _ in range(2)]
+    assert numbers == [0, 1, 2]
+
+
+@pytest.mark.parametrize("command", [NewScene, OpenFile, Leave])
+def test_unsaved_work_is_never_lost_silently(cities, tmp_path, command):
+    desk = edited_desk(cities, tmp_path)
+    before = desk.session.scenario
+    with pytest.raises(DeskRefused) as refused:
+        desk.execute(command())
+    assert refused.value.reason is DeskRefusal.UNSAVED and desk.session.scenario == before
+    desk.execute(command(lose=True))  # людина відповіла: не зберігати
+    desk.session.saved()
+    desk.execute(command())  # усе як у файлі, питати нема про що
+
+
+def test_new_scene_takes_the_city_and_the_chosen_control(cities, tmp_path):
+    desk = open_desk(cities, tmp_path, city=SMALL)
+    desk.execute(ChangeSettings(control=Control.ACT))
+    desk.session.execute(Start())
+    told = desk.execute(NewScene())
+    scenario = heard(told, "scene").scenario
+    assert (scenario.city, scenario.control, scenario.aircraft) == (SMALL, Control.ACT, ())
+    assert heard(told, "frame").state == "stopped"
+
+
+def test_leaving_closes_the_window(cities, tmp_path):
+    assert isinstance(open_desk(cities, tmp_path).execute(Leave()), CloseWindow)
+
+
+def test_wrong_file_leaves_the_scene_alone(cities, tmp_path):
+    desk = edited_desk(cities, tmp_path)
+    before = desk.everything()
+    (tmp_path / "нотатки.json").write_text("[]", encoding="utf-8")
+    for name, problem in (
+        ("немає.omyn", ProjectProblem.CANNOT_READ),
+        ("нотатки.json", ProjectProblem.NOT_A_PROJECT),
+    ):
+        with pytest.raises(DeskRefused) as refused:
+            desk.execute(OpenFile(lose=True)).then(tmp_path / name)
+        assert refused.value.reason is problem
+    with pytest.raises(DeskRefused) as refused:
+        desk.execute(SaveFile()).then(tmp_path / "немає такої теки" / "сцена.omyn")
+    assert refused.value.reason is ProjectProblem.CANNOT_WRITE
+    assert desk.everything() == before
+
+
+def test_file_of_the_old_program_is_not_overwritten(cities, tmp_path):
+    old = tmp_path / "Стара сцена.json"
+    old.write_text(OLD.read_text(encoding="utf-8"), encoding="utf-8")
+    desk = open_desk(cities, tmp_path)
+    assert heard(desk.execute(OpenFile()).then(old), "project").name == "Стара сцена"
+    asked = desk.execute(SaveFile())
+    assert isinstance(asked, NeedFile) and asked.suggested == tmp_path / "Стара сцена.omyn"
+
+
+def test_districts_come_with_the_city(cities, tmp_path):
+    """Їм задають висоту на сторінці, а межі лишаються в програмі."""
+    desk = open_desk(cities, tmp_path)
+    kyiv = heard(desk.everything(), "project").districts
+    assert "Подільський район" in [one.name for one in kyiv]
+
+
+def test_city_that_is_not_here_opens_without_a_map(cities, tmp_path):
+    path = tmp_path / "сцена.omyn"
+    desk = edited_desk(cities, tmp_path, city=SMALL)
+    desk.execute(SaveFile()).then(path)
+    scenario = read_project(path, ()).scenario
+    cities.remove(SMALL.id)
+    told = open_desk(cities, tmp_path).execute(OpenFile()).then(path)
+    assert heard(told, "scene").scenario == scenario and heard(told, "project").districts == ()

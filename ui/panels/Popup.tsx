@@ -5,11 +5,12 @@ interface PopupProps {
   readonly icon: IconName;
   readonly hint: string;
   readonly className?: string;
+  readonly from?: "left" | "right"; // з якого краю кнопки починається картка
   readonly children: (close: () => void) => ReactNode;
 }
 
 /** Кнопка, під якою відкривається картка. Закриває її Esc, та сама кнопка або клік деінде. */
-export function Popup({ icon, hint, className = "", children }: PopupProps) {
+export function Popup({ icon, hint, className = "", from = "right", children }: PopupProps) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const close = () => setOpen(false);
@@ -31,7 +32,7 @@ export function Popup({ icon, hint, className = "", children }: PopupProps) {
   return (
     <div className="popup" ref={box}>
       <Button look="quiet" icon={icon} hint={hint} aria-expanded={open} onClick={() => setOpen(!open)} />
-      {open && <div className={`card opened ${className}`}>{children(close)}</div>}
+      {open && <div className={`card opened from-${from} ${className}`}>{children(close)}</div>}
     </div>
   );
 }

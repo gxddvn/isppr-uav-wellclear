@@ -29,6 +29,7 @@ def types() -> str:
             f"export const FORECAST_S = {config.FORECAST_S:g};",
             f"export const RATES = [{', '.join(f'{rate:g}' for rate in config.RATES)}] as const;\n",
             _zones(),
+            _new_objects(),
             *declared,
             f"export type PageMessage = {_object(page)};\n",
             f"export type Command = {_type(page['properties']['command'])};\n",
@@ -44,6 +45,20 @@ def _zones() -> str:
     sizes["obstacle"] = config.WELL_CLEAR_OBSTACLE, config.NMAC_OBSTACLE
     rows = [f"  {name}: {{ well_clear: {_zone(big)}, nmac: {_zone(small)} }}," for name, (big, small) in sizes.items()]
     return "\n".join(["export const SAFE = {", *rows, "} as const;\n"])
+
+
+def _new_objects() -> str:
+    """З якою висотою й розміром з'являється те, що тягнуть зі списку: інакше на сцені воно б підстрибнуло."""
+    altitudes = [f"{kind}: {config.NEW_ALTITUDE.get(kind, config.NEW_DRONE_ALTITUDE):g}" for kind in Kind]
+    sizes = [f"{kind}: {{ top: {top:g}, radius: {radius:g} }}" for kind, (top, radius) in config.NEW_SIZE.items()]
+    return "\n".join(
+        [
+            f"export const NEW_ALTITUDE = {{ {', '.join(altitudes)} }} as const;",
+            f"export const NEW_SIZE = {{ {', '.join(sizes)} }} as const;",
+            f"export const HIGHEST = {config.HIGHEST:g};",
+            f"export const WIDEST = {config.WIDEST:g};\n",
+        ]
+    )
 
 
 def _zone(zone: Zone) -> str:

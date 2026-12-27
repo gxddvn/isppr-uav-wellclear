@@ -29,8 +29,10 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 from scenarios import CROSSING
 
+from omyn.core.world import Aircraft, Scenario
 from omyn.data import KYIV
 from omyn.data.cities import Cities
+from omyn.data.project import read_project
 from omyn.desktop import log
 from omyn.desktop.desk import Desk
 from omyn.desktop.first_scene import first_scene
@@ -120,7 +122,7 @@ class Check:
         return bool(said) and part in json.dumps(said[-1], separators=(",", ":"))
 
     def close(self) -> None:
-        self.window.close()
+        self.window.leave()  # перевірку закінчено, про незбережене не питаємо
         self.pause(0.2)  # вікно прибирає сторінку вже після закриття
         problems = [message for message in self.heard if message["type"] == "problem"]
         assert not problems, problems
@@ -148,9 +150,34 @@ class Check:
 
     def press(self, selector: str) -> None:
         """Натиснути мишею посередині кнопки."""
+        self.click(*self.middle(selector))
+
+    def middle(self, selector: str) -> tuple[float, float]:
         box = self.box(selector)
         assert box, f"немає {selector}"
-        self.click(box["left"] + box["width"] / 2, box["top"] + box["height"] / 2)
+        return box["left"] + box["width"] / 2, box["top"] + box["height"] / 2
+
+    def drag(self, selector: str, x: float, y: float) -> None:
+        """Узяти мишею й перетягнути до точки вікна."""
+        target, button = self.window.view.focusProxy(), Qt.MouseButton.LeftButton
+        begin, steps = self.middle(selector), 5
+        QTest.mousePress(target, button, pos=QPoint(*map(round, begin)))
+        for step in range(1, steps + 1):
+            at = [a + (b - a) * step / steps for a, b in zip(begin, (x, y), strict=True)]
+            QTest.mouseMove(target, QPoint(*map(round, at)))
+            self.pause(0.03)
+        QTest.mouseRelease(target, button, pos=QPoint(round(x), round(y)))
+
+    def type(self, *keys: Qt.Key | str, control: bool = False) -> None:
+        """Натиснути клавіші. control — разом із Ctrl, на Mac це Cmd."""
+        target = self.window.view.focusProxy()
+        for key in keys:
+            if isinstance(key, str):
+                QTest.keyClicks(target, key)
+            else:
+                held = Qt.KeyboardModifier.ControlModifier if control else Qt.KeyboardModifier.NoModifier
+                QTest.keyClick(target, key, held)
+        self.pause(0.05)
 
     def turn_wheel(self, x: float, y: float, steps: int) -> None:
         target = self.window.view.focusProxy()
@@ -281,6 +308,7 @@ def run(photo: str | None, smooth: bool, folder: Path) -> None:
     print("✓ сцену видно на знімку")
 
     check.close()
+    build(cities, folder)
     decide(cities, folder)
 
 
@@ -289,7 +317,7 @@ def restyle(check: Check) -> None:
     before = check.frames()[-1]["time"]
     background = "getComputedStyle(document.querySelector('.card')).backgroundColor"
     light = check.js(background)
-    check.press(".top-bar button[aria-expanded]")
+    check.press(".tools button[aria-expanded]")
     check.press(".settings input[name=theme]:not(:checked)")
     check.wait("синю тему", lambda: check.js(background) != light, seconds=5)
     check.wait("карту в новій темі", lambda: check.box(".scene[data-city]"), seconds=5)
@@ -297,10 +325,73 @@ def restyle(check: Check) -> None:
     check.press(".settings input[name=language]:not(:checked)")
     check.wait("іншу мову", lambda: check.js("document.documentElement.lang") != language, seconds=5)
     check.wait("карту іншою мовою", lambda: check.box(".scene[data-city]"), seconds=5)
-    check.press(".top-bar button[aria-expanded]")
+    check.press(".tools button[aria-expanded]")
     check.wait("апарати після зміни", lambda: check.box(".mark[data-id=a1]"), seconds=5)
     assert check.frames()[-1]["state"] == "flying" and check.frames()[-1]["time"] > before, "політ не пережив зміни"
     print("✓ тему й мову міняють посеред польоту")
+
+
+def build(cities: Cities, folder: Path) -> None:
+    """Редактор: сцена з нуля мишею, точне число, клавіші, збереження й закриття."""
+    session = BusySession(Scenario(city=KYIV))
+    check = Check(session, cities, folder)
+    check.wait("список моделей", lambda: check.box(".model img"))
+    left, top = SIZE[0] * 0.4, SIZE[1] * 0.45
+
+    def aircraft() -> tuple[Aircraft, ...]:
+        return session.scenario.aircraft
+
+    check.drag(".model[data-kind=quadcopter]", left, top)
+    check.wait("квадрокоптер на сцені", lambda: len(aircraft()) == 1, seconds=5)
+    check.drag(".model[data-kind=plane]", left + 150, top - 60)
+    check.wait("літак на сцені", lambda: len(aircraft()) == 2, seconds=5)
+    check.wait("ручку курсу", lambda: check.box(".mark.course"), seconds=5)
+    check.drag(".mark.course", left, top)
+    check.wait("новий курс", lambda: 180 < aircraft()[1].start.course < 360, seconds=5)
+    place = aircraft()[1].start
+    check.drag(".mark[data-id=a2]", left + 180, top - 20)
+    check.wait("нове місце", lambda: aircraft()[1].start.x > place.x, seconds=5)
+    assert aircraft()[1].start.altitude == place.altitude, "апарат пересунули, а змінилася висота"
+    print("✓ моделі тягнуть зі списку на карту, повертають і пересувають")
+
+    check.press("input[name=speed]")
+    check.type("180", Qt.Key.Key_Return)
+    check.wait("швидкість 180 км/год", lambda: aircraft()[1].speed == 50, seconds=5)
+    check.type(Qt.Key.Key_Space, Qt.Key.Key_Delete)  # фокус іще в полі: це не старт і не видалення
+    check.type("1900", Qt.Key.Key_Return)
+    check.wait("пояснення біля поля", lambda: check.box(".number-field [role=alert]"), seconds=5)
+    assert len(aircraft()) == 2 and aircraft()[1].speed == 50 and check.frames()[-1]["state"] == "stopped"
+    check.type(Qt.Key.Key_Escape)
+    print("✓ точне число вписують, а неможливе пояснюють")
+
+    check.press(".mark[data-id=a1]")
+    check.pause(0.2)
+    check.type(Qt.Key.Key_Delete)
+    check.wait("видалений апарат", lambda: len(aircraft()) == 1, seconds=5)
+    check.type(Qt.Key.Key_Z, control=True)
+    check.wait("повернений апарат", lambda: len(aircraft()) == 2, seconds=5)
+    check.type(Qt.Key.Key_Space)
+    check.wait("політ", lambda: check.frames()[-1]["state"] == "flying", seconds=5)
+    check.type(Qt.Key.Key_Space)
+    check.wait("паузу", lambda: check.frames()[-1]["state"] == "paused", seconds=5)
+    print("✓ клавіші видаляють, скасовують, починають і спиняють політ")
+
+    file = folder / "Перша сцена.omyn"
+    choices: list[Path | None] = [None, file]  # замість системного вікна: спершу передумали
+    check.window.choose_file = lambda need, chosen: chosen(choices.pop(0))
+    check.window.close()
+    check.wait("питання про незбережене", lambda: check.box("dialog.unsaved"), seconds=5)
+    check.press("dialog.unsaved button.main")
+    check.wait("закрите питання", lambda: not check.box("dialog.unsaved") and len(choices) == 1, seconds=5)
+    check.pause(0.3)
+    assert check.window.isVisible(), "людина передумала зберігати, а програма закрилася"
+    check.window.close()
+    check.wait("питання вдруге", lambda: check.box("dialog.unsaved"), seconds=5)
+    check.press("dialog.unsaved button.main")
+    check.wait("закрите вікно", lambda: not check.window.isVisible(), seconds=5)
+    assert read_project(file, ()).scenario == session.scenario, "у файлі не та сцена"
+    print("✓ незбережену сцену без питання не закрити")
+    check.close()
 
 
 def decide(cities: Cities, folder: Path) -> None:

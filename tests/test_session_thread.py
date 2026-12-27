@@ -8,8 +8,8 @@ from speed import SLOWER
 
 from omyn.data import first_scenario
 from omyn.data.cities import Cities
-from omyn.desktop.desk import Desk
-from omyn.desktop.session_thread import SessionThread
+from omyn.desktop.desk import Desk, NeedFile
+from omyn.desktop.session_thread import Chosen, SessionThread
 from omyn.session import Session, Threats
 from omyn.session.commands import SetRate, Start
 
@@ -18,12 +18,18 @@ class Page:
     """Сторінка для тесту: надсилає команди й пам'ятає все, що почула."""
 
     def __init__(self, session: Session, folder: Path) -> None:
+        self.choices = []  # що людина вибере в системному вікні
+        self.closed = threading.Event()
         self.heard = []
         self.threads = set()
         self._news = threading.Condition()
         self._number = 0
-        self.thread = SessionThread(Desk(session, Cities(folder), folder), self._hear)
+        desk = Desk(session, Cities(folder), folder)
+        self.thread = SessionThread(desk, self._hear, self._choose, self.closed.set)
         self.thread.start()
+
+    def _choose(self, need: NeedFile, chosen: Chosen) -> None:
+        threading.Timer(0.05, chosen, [self.choices.pop(0)]).start()  # відповідь приходить згодом і з іншого потоку
 
     def _hear(self, text: str) -> None:
         with self._news:
@@ -68,6 +74,7 @@ def test_opened_page_gets_everything_and_then_the_answer(open_page):
         "hello",
         "settings",
         "cities",
+        "project",
         "scene",
         "routes",
         "threats",
@@ -153,6 +160,27 @@ def test_settings_are_changed_in_flight(open_page):
     [settings] = [message for message in page.heard if message["type"] == "settings"]
     assert settings["theme"] == "blue" and page.frames()[-1]["state"] == "flying"
     assert page.send(type="remove_city", id="relation/421866")["refused"] == "city_in_use"
+
+
+def test_flight_goes_on_while_a_file_is_chosen(open_page, tmp_path):
+    page = open_page(Session(first_scenario()))
+    page.send(type="start")
+    page.choices = [None, tmp_path / "сцена.omyn", tmp_path / "немає.omyn"]
+    frames = len(page.frames())
+    assert page.send(type="save_file")["refused"] == "not_chosen"
+    assert page.send(type="save_file")["refused"] is None
+    assert [message["name"] for message in page.heard if message["type"] == "project"] == ["сцена"]
+    assert page.send(type="open_file")["refused"] == "cannot_read"
+    assert page.frames()[-1]["state"] == "flying" and len(page.frames()) > frames
+    assert page.threads == {"session"}
+
+
+def test_program_closes_only_when_nothing_is_lost(open_page):
+    page = open_page(Session(first_scenario()))
+    page.send(type="add_aircraft", kind="fpv", x=10, y=20)
+    assert page.send(type="leave")["refused"] == "unsaved" and not page.closed.is_set()
+    page.send(type="leave", lose=True)
+    assert page.closed.wait(1)
 
 
 def test_new_object_comes_with_its_id(open_page):

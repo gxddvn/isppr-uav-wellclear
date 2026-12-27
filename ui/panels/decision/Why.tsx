@@ -1,5 +1,5 @@
 import type { Suggestion, Threat } from "../../state";
-import { text } from "../../texts";
+import { KMH, text } from "../../texts";
 
 interface WhyProps {
   readonly threat: Threat;
@@ -10,7 +10,7 @@ interface WhyProps {
 export function Why({ threat: { risk, reasons, violation_in }, suggestion }: WhyProps) {
   const [main, ...rest] = reasons.map(({ code, value }) =>
     text(code === "time" ? timeReason(violation_in) : `reason_${code}`, {
-      value: code === "time" ? `${Math.ceil(value)}` : Math.abs(value).toFixed(0),
+      value: code === "time" ? `${Math.ceil(value)}` : Math.abs(code === "closing" ? value * KMH : value).toFixed(0),
     }),
   );
   return (

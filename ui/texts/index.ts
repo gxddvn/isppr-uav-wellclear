@@ -46,6 +46,19 @@ export function objectName({ kind, number, name }: Named): string {
   return name || `${text(kind)} ${number}`;
 }
 
+/** Скільки кілометрів за годину в одному метрі за секунду. Програма рахує в м/с, людям звичніші км/год. */
+export const KMH = 3.6;
+
+/** Число, як його пишуть у полі. */
+export function plain(value: number): string {
+  return value.toLocaleString(now, { maximumFractionDigits: 1, useGrouping: false });
+}
+
+/** Довжина шляху. */
+export function distance(metres: number): string {
+  return apart(metres);
+}
+
 /** Відстань: здалеку метри вже нічого не кажуть. */
 export function apart(metres: number): string {
   return metres < 1000
@@ -59,19 +72,20 @@ interface Maneuver {
   readonly speed?: number | null;
 }
 
-/** «Вправо 30°», «Підйом 20 м», «Вліво 90°, до 21 м/с». */
+/** «Вправо 30°», «Підйом 20 м», «Вліво 90°, до 76 км/год». */
 export function maneuverName({ action, amount, speed }: Maneuver): string {
   const unit = {
     climb: "metres",
     descend: "metres",
     left: "degrees",
     right: "degrees",
-    slower: "speed",
-    faster: "speed",
+    slower: "up_to_speed",
+    faster: "up_to_speed",
   } as const;
   if (action === "keep" || action === "hover") return text(action);
-  const name = `${text(action)} ${text(unit[action], { value: amount.toFixed(0) })}`;
-  return speed ? `${name}, ${text("speed", { value: speed.toFixed(0) })}` : name;
+  const fast = action === "slower" || action === "faster";
+  const name = `${text(action)} ${text(unit[action], { value: (fast ? amount * KMH : amount).toFixed(0) })}`;
+  return speed ? `${name}, ${text("up_to_speed", { value: (speed * KMH).toFixed(0) })}` : name;
 }
 
 /** Скільки місця займає файл. */

@@ -27,7 +27,7 @@ const CLICK = 30; // точок екрана навколо апарата, ку
 const DRONES: readonly Kind[] = ["quadcopter", "fpv", "wing"];
 
 interface Shown {
-  readonly aircraft: Aircraft;
+  aircraft: Aircraft;
   readonly body: Group; // у центрі апарата, збільшена
   readonly turned: Group; // модель за курсом
   readonly shadow: Object3D;
@@ -56,9 +56,18 @@ export class AircraftLayer {
   /** Кого показувати. Викликати можна щокадру: без змін нічого не робить. */
   replace(aircraft: readonly Aircraft[]): void {
     if (aircraft === this.#aircraft) return;
-    this.#clear();
     this.#aircraft = aircraft;
-    for (const one of aircraft) this.#shown.set(one.id, this.#create(one));
+    const left = new Set(this.#shown.keys());
+    for (const one of aircraft) {
+      left.delete(one.id);
+      const shown = this.#shown.get(one.id);
+      if (shown?.aircraft.kind === one.kind) shown.aircraft = one;
+      else {
+        this.#remove(one.id);
+        this.#shown.set(one.id, this.#create(one));
+      }
+    }
+    for (const id of left) this.#remove(id);
   }
 
   draw(now: readonly AircraftNow[], look: Look, labels: Map<string, Label>): void {
@@ -102,7 +111,7 @@ export class AircraftLayer {
   }
 
   dispose(): void {
-    this.#clear();
+    for (const id of [...this.#shown.keys()]) this.#remove(id);
     this.#shadow.dispose();
   }
 
@@ -121,12 +130,13 @@ export class AircraftLayer {
     return { aircraft, body, turned, shadow, pole, target };
   }
 
-  #clear(): void {
-    for (const { body, shadow, pole, target } of this.#shown.values()) {
-      this.#world.remove(body, pole, target);
-      this.#ground.remove(shadow);
-      for (const part of [body, pole, target]) discard(part);
-    }
-    this.#shown.clear();
+  #remove(id: string): void {
+    const shown = this.#shown.get(id);
+    if (!shown) return;
+    const { body, shadow, pole, target } = shown;
+    this.#world.remove(body, pole, target);
+    this.#ground.remove(shadow);
+    for (const part of [body, pole, target]) discard(part);
+    this.#shown.delete(id);
   }
 }

@@ -30,7 +30,7 @@ const SEEN_THROUGH = { side: 0.14, top: 0.24 };
 export class ObstacleLayer {
   readonly #world: Object3D;
   readonly #ground: Object3D;
-  #shown: Object3D[] = [];
+  readonly #shown = new Map<string, Shown>();
   #obstacles: readonly Obstacle[] = [];
 
   constructor(world: Object3D, ground: Object3D) {
@@ -40,46 +40,76 @@ export class ObstacleLayer {
 
   replace(obstacles: readonly Obstacle[]): void {
     if (obstacles === this.#obstacles) return;
-    this.dispose();
     this.#obstacles = obstacles;
+    const left = new Set(this.#shown.keys());
     for (const one of obstacles) {
-      if (one.kind === "zone") this.#put(volume(one), one, this.#world);
-      else {
-        this.#put(obstacleModel(one) ?? plain(one), one, this.#world);
-        this.#put(footprint(one.radius), one, this.#ground);
+      left.delete(one.id);
+      if (!alike(this.#shown.get(one.id)?.obstacle, one)) {
+        this.#remove(one.id);
+        this.#shown.set(one.id, this.#create(one));
       }
+      for (const part of this.#shown.get(one.id)?.parts ?? []) place(part.position, { ...one, altitude: 0 });
     }
+    for (const id of left) this.#remove(id);
   }
 
-  draw(labels: Map<string, Label>): void {
+  /** Ті, у які легко влучити променем від миші. */
+  targets(): Object3D[] {
+    return [...this.#shown.values()].flatMap(({ obstacle, parts }) => (isThin(obstacle) ? [] : parts.slice(0, 1)));
+  }
+
+  draw(selected: string | null, labels: Map<string, Label>): void {
     for (const one of this.#obstacles)
       labels.set(one.id, {
         at: { x: one.x, y: one.y, altitude: one.kind === "zone" ? (one.top + one.bottom) / 2 : one.top },
         gap: one.kind === "zone" ? 0 : 10,
         body: 0,
-        weight: 5,
-        must: false,
+        weight: one.id === selected ? 100 : 5,
+        must: one.id === selected,
         text: {
           name: objectName(one),
           number: text(one.kind === "zone" ? "up_to" : "metres", { value: one.top.toFixed(0) }),
-          look: "thing",
+          look: one.id === selected ? "thing selected" : "thing",
         },
       });
   }
 
   dispose(): void {
-    for (const one of this.#shown) {
-      one.removeFromParent();
-      discard(one);
-    }
-    this.#shown = [];
+    for (const id of [...this.#shown.keys()]) this.#remove(id);
   }
 
-  #put(shape: Object3D, { x, y }: Obstacle, parent: Object3D): void {
-    place(shape.position, { x, y, altitude: 0 });
-    parent.add(shape);
-    this.#shown.push(shape);
+  #create(obstacle: Obstacle): Shown {
+    const body = obstacle.kind === "zone" ? volume(obstacle) : (obstacleModel(obstacle) ?? plain(obstacle));
+    body.userData = { id: obstacle.id };
+    this.#world.add(body);
+    if (obstacle.kind === "zone") return { obstacle, parts: [body] };
+    const print = footprint(obstacle.radius);
+    this.#ground.add(print);
+    return { obstacle, parts: [body, print] };
   }
+
+  #remove(id: string): void {
+    for (const part of this.#shown.get(id)?.parts ?? []) {
+      part.removeFromParent();
+      discard(part);
+    }
+    this.#shown.delete(id);
+  }
+}
+
+interface Shown {
+  readonly obstacle: Obstacle; // яким його намальовано: місце могло відтоді змінитися
+  readonly parts: readonly Object3D[]; // перша — сам предмет
+}
+
+/** Та сама фігура, байдуже де. */
+function alike(one: Obstacle | undefined, other: Obstacle): boolean {
+  return one !== undefined && (["kind", "top", "bottom", "radius"] as const).every((part) => one[part] === other[part]);
+}
+
+/** Ґрати: променем між ними легко промахнутися, тому їх шукаємо за відстанню на екрані. */
+export function isThin({ kind }: Obstacle): boolean {
+  return kind === "tower" || kind === "mast" || kind === "crane";
 }
 
 /** Слід на землі: скільки місця займає перешкода, у крана — куди сягає стріла. */

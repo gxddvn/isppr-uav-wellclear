@@ -19,6 +19,7 @@ from omyn.data.geography import Projection
 from omyn.data.old_project import OldProject, modernized
 
 VERSION: Final = 1
+ENDING = ".omyn"  # стара програма писала .json, такі файли теж відкриваємо
 MOST_BYTES = 50_000_000  # найбільша сцена важить кілька мегабайтів
 MOST_OBJECTS = config.MOST_AIRCRAFT + config.MOST_OBSTACLES
 

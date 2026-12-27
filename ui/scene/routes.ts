@@ -46,8 +46,15 @@ export class RouteLayer {
     }
   }
 
-  draw(now: number, selected: string | null, alarms: ReadonlyMap<string, Alarm>, labels: Map<string, Label>): void {
+  /** moving — кого зараз тягнуть мишею: його старий шлях уже неправда. */
+  draw(
+    now: number,
+    { selected, moving }: { readonly selected: string | null; readonly moving: string | null },
+    alarms: ReadonlyMap<string, Alarm>,
+    labels: Map<string, Label>,
+  ): void {
     for (const [id, { route, line, shadow }] of this.#shown) {
+      line.object.visible = shadow.object.visible = id !== moving;
       const endless = route.ends === null;
       const seen = endless ? { since: now - TRAIL_S, till: now + FORECAST_S, fade: FADE_S } : {};
       line.see({ ...seen, now, alarm: alarms.get(id) ?? null });

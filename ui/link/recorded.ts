@@ -20,7 +20,8 @@ export function connectToRecorded(listener: Listener): Promise<Link> {
 
   const everything = () => {
     for (const message of messages)
-      if (["hello", "settings", "cities", "scene", "routes"].includes(message.type)) conversation.receive(message);
+      if (["hello", "settings", "cities", "project", "scene", "routes"].includes(message.type))
+        conversation.receive(message);
   };
   const frame = () => {
     const recorded = flight[moment] as Frame;

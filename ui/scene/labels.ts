@@ -94,6 +94,7 @@ export interface LabelText {
 
 export interface Label {
   readonly at: Point;
+  readonly shift?: { readonly x: number; readonly y: number }; // на скільки точок екрана відійти від цього місця
   readonly gap: number;
   readonly body: number; // половина розміру самого предмета, точки екрана: чужі підписи його не закривають. 0 — можна
   readonly weight: number; // важливіші займають місце першими
@@ -136,7 +137,7 @@ export class Labels {
       }
     const placed = [...labels]
       .sort(([, one], [, other]) => other.weight - one.weight)
-      .map(([id, label]) => ({ label, shown: this.#write(id, label), pixel: project(label.at) }));
+      .map(([id, label]) => ({ label, shown: this.#write(id, label), pixel: moved(project(label.at), label.shift) }));
     const seen = placed.flatMap(({ label, shown, pixel }) => {
       const inside = pixel && pixel.x > -80 && pixel.x < width + 80 && pixel.y > -80 && pixel.y < height + 80;
       if (!inside) {
@@ -196,6 +197,10 @@ export class Labels {
     this.#shown.set(id, shown);
     return shown;
   }
+}
+
+function moved(pixel: { x: number; y: number } | null, shift = { x: 0, y: 0 }) {
+  return pixel && { x: pixel.x + shift.x, y: pixel.y + shift.y };
 }
 
 function sizeOf(shown: Shown): { width: number; height: number } {

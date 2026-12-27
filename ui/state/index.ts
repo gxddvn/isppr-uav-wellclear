@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
-import { type CameraMode, type CameraWish, type Covered, type PageState, Store } from "./store";
+import { type CameraMode, type CameraWish, type Covered, type PageMode, type PageState, Store } from "./store";
 
 export const StoreContext = createContext(new Store());
 
@@ -23,6 +23,7 @@ export type {
   Option,
   ReadyCity,
   Reason,
+  Reply,
   Route,
   Scene,
   SettingsNow,
@@ -30,6 +31,7 @@ export type {
   Suggestion,
   Threat,
 } from "../link";
-export { FORECAST_S, RATES, SAFE } from "../link";
+export { FORECAST_S, HIGHEST, NEW_ALTITUDE, NEW_SIZE, RATES, SAFE, WIDEST } from "../link";
 export { concernOf, declinedOf, focusOf, maneuverOf, objectOf } from "./focus";
-export { type CameraMode, type CameraWish, type Covered, type PageState, Store };
+export { isAircraft, LISTED, type Thing } from "./things";
+export { type CameraMode, type CameraWish, type Covered, type PageMode, type PageState, Store };
