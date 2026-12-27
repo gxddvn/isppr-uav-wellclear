@@ -41,6 +41,8 @@ def _faults(scenario: Scenario) -> Iterator[Fault]:
     for objects, most in ((scenario.aircraft, config.MOST_AIRCRAFT), (scenario.obstacles, config.MOST_OBSTACLES)):
         if len(objects) > most:
             yield Fault(FaultCode.TOO_MANY, most=most)
+    if scenario.city and not (abs(scenario.city.center[0]) <= 85 and abs(scenario.city.center[1]) <= 180):
+        yield Fault(FaultCode.BAD_PLACE, scenario.city.id)  # градуси; біля самих полюсів пласкої карти не буває
     ids = Counter([aircraft.id for aircraft in scenario.aircraft] + [obstacle.id for obstacle in scenario.obstacles])
     yield from (Fault(FaultCode.SAME_ID, id) for id, count in ids.items() if count > 1)
 

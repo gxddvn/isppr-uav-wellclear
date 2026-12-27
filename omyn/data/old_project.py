@@ -17,10 +17,10 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
-from omyn.core.world import Aircraft, City, Control, District, Kind, Obstacle, ObstacleKind, Place, Scenario
+from omyn.core.world import Aircraft, Control, District, Kind, Obstacle, ObstacleKind, Place, Scenario
+from omyn.data import KYIV
 from omyn.data.geography import Projection
 
-KYIV = City("relation/421866", "Київ", (50.4501, 30.5234))
 # Середина старої карти: на захід і схід від неї було по 0,28°, на північ і південь по 0,18°
 OLD_CENTER = ((50.230289 + 50.5913347) / 2, (30.229035 + 30.7890096) / 2)
 OLD_METRES = 111_320.0  # стільки стара програма рахувала в градусі широти

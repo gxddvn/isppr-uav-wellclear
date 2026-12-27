@@ -25,7 +25,7 @@ STYLE = {
     "Сторінка: типи": (PAGE, [*NPM, "types"]),
 }
 PYTHON_TESTS = [str(file) for file in sorted((ROOT / "tests").glob("test_*.py"))]
-PARTS = 3  # тести Python ідуть кількома частинами одночасно: так швидше
+PARTS = 4  # тести Python ідуть кількома частинами одночасно: так швидше
 TESTS = {
     **{f"Python: тести, {part + 1}": (ROOT, [*PYTHON, "pytest", *PYTHON_TESTS[part::PARTS]]) for part in range(PARTS)},
     "Сторінка: тести": (PAGE, [*NPM, "test"]),

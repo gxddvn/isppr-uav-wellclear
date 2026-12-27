@@ -19,13 +19,14 @@ from omyn.core.world import (
     Scenario,
     Waypoint,
 )
-from omyn.data import first_scenario
+from omyn.data import KYIV, first_scenario
 from omyn.data.geography import Projection
-from omyn.data.old_project import KYIV, OLD_CENTER, OLD_METRES
+from omyn.data.old_project import OLD_CENTER, OLD_METRES
 from omyn.data.project import (
     Project,
     ProjectError,
     ProjectProblem,
+    moved_to,
     read_project,
     read_text,
     write_project,
@@ -165,6 +166,31 @@ def test_impossible_numbers_are_explained(change, code, id):
         read_text(changed(change))
     assert caught.value.problem is ProjectProblem.DAMAGED
     assert (caught.value.fault.code, caught.value.fault.id) == (code, id)
+
+
+def test_center_of_a_city_must_be_on_the_earth():
+    with pytest.raises(ProjectError) as caught:
+        read_text(changed(lambda data: data["city"].update(center=[500, math.nan])))
+    assert caught.value.fault.code is FaultCode.BAD_PLACE
+
+
+def test_project_from_a_map_with_another_center():
+    """На іншому комп'ютері центр того самого міста може бути трохи не там. Апарати лишаються над своїми вулицями."""
+    here = City("relation/421866", "Київ", (50.46, 30.50))
+    moved = moved_to(here, VERSION_1.scenario)
+    assert moved.city == here
+    old_map, new_map = Projection(*VERSION_1.scenario.city.center), Projection(*here.center)
+    places = [
+        ((one.x, one.y), (other.x, other.y))
+        for one, other in (
+            (VERSION_1.scenario.aircraft[0].start, moved.aircraft[0].start),
+            (VERSION_1.scenario.aircraft[0].route[1], moved.aircraft[0].route[1]),
+            (VERSION_1.scenario.obstacles[0], moved.obstacles[0]),
+        )
+    ]
+    for before, after in places:
+        assert old_map.to_degrees(*before) == pytest.approx(new_map.to_degrees(*after), abs=1e-5)  # до метра
+    assert moved_to(VERSION_1.scenario.city, VERSION_1.scenario) == VERSION_1.scenario
 
 
 def test_picture_is_not_a_project(tmp_path):

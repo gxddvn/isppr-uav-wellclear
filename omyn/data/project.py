@@ -6,8 +6,7 @@
 """
 
 import json
-import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, Final, Literal
@@ -15,6 +14,8 @@ from typing import Any, Final, Literal
 from pydantic import TypeAdapter, ValidationError
 
 from omyn.core.world import Aircraft, City, Control, District, Fault, Obstacle, Scenario, find_fault
+from omyn.data.files import write_whole
+from omyn.data.geography import Projection
 from omyn.data.old_project import OldProject, modernized
 
 VERSION: Final = 1
@@ -78,18 +79,9 @@ def read_project(path: Path, kyiv: tuple[District, ...] = ()) -> Project:
 
 
 def write_project(path: Path, project: Project) -> None:
-    """Спершу записуємо поруч, а тоді підміняємо: якщо щось піде не так, старий файл лишиться цілим."""
-    text = write_text(project)
-    draft = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    content = write_text(project).encode()
     try:
-        try:
-            with draft.open("w", encoding="utf-8", newline="\n") as file:
-                file.write(text)
-                file.flush()
-                os.fsync(file.fileno())
-            draft.replace(path)
-        finally:
-            draft.unlink(missing_ok=True)
+        write_whole(path, content)
     except OSError as error:
         raise ProjectError(ProjectProblem.CANNOT_WRITE) from error
 
@@ -129,6 +121,29 @@ def write_text(project: Project) -> str:
         obstacles=scenario.obstacles,
     )
     return FILE.dump_json(file, indent=2, exclude_none=True).decode() + "\n"
+
+
+def moved_to(city: City, scenario: Scenario) -> Scenario:
+    """
+    Той самий сценарій на карті, яку завантажено на цьому комп'ютері. Її центр міг трохи відрізнятися від центру
+    в автора проєкту, а метри рахуємо саме від нього.
+    """
+    if scenario.city is None or scenario.city.center == city.center:
+        return replace(scenario, city=city)
+    dx, dy = Projection(*city.center).to_metres(*scenario.city.center)
+    return replace(
+        scenario,
+        city=city,
+        aircraft=tuple(
+            replace(
+                one,
+                start=replace(one.start, x=one.start.x + dx, y=one.start.y + dy),
+                route=tuple(replace(point, x=point.x + dx, y=point.y + dy) for point in one.route),
+            )
+            for one in scenario.aircraft
+        ),
+        obstacles=tuple(replace(one, x=one.x + dx, y=one.y + dy) for one in scenario.obstacles),
+    )
 
 
 def _scenario(file: _File) -> Scenario:
