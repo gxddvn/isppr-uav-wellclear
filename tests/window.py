@@ -25,8 +25,8 @@ from pathlib import Path
 from typing import ClassVar
 
 from openstreetmap import TOWN, found_text, map_text, service
-from PySide6.QtCore import QEventLoop, QPoint, QPointF, Qt, QTimer
-from PySide6.QtGui import QWheelEvent
+from PySide6.QtCore import QEventLoop, QObject, QPoint, QPointF, Qt, QTimer, QUrl, Slot
+from PySide6.QtGui import QDesktopServices, QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWebEngineCore import QWebEngineScript
 from PySide6.QtWidgets import QApplication
@@ -309,6 +309,7 @@ def run(photo: str | None, smooth: bool, folder: Path) -> None:
     print("✓ камера слухається колеса й кнопки")
 
     restyle(check)
+    refer(check)
 
     reached = check.reached_from_page()
     assert not reached, f"сторінка дісталася до {reached}"
@@ -361,6 +362,39 @@ def restyle(check: Check) -> None:
     check.wait("апарати після зміни", lambda: check.box(".mark[data-id=a1]"), seconds=5)
     assert check.frames()[-1]["state"] == "flying" and check.frames()[-1]["time"] > before, "політ не пережив зміни"
     print("✓ тему й мову міняють посеред польоту")
+
+
+class Outside(QObject):
+    """Замість системи отримує адреси, які програма хоче відкрити: ні Finder, ні браузер не з'являться."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.opened: list[QUrl] = []
+        for scheme in ("file", "https"):
+            QDesktopServices.setUrlHandler(scheme, self, "hear")
+
+    @Slot(QUrl)
+    def hear(self, address: QUrl) -> None:
+        self.opened.append(address)
+
+    def close(self) -> None:
+        for scheme in ("file", "https"):
+            QDesktopServices.unsetUrlHandler(scheme)
+
+
+def refer(check: Check) -> None:
+    """Код і тексти ліцензій відкриваються поза вікном програми."""
+    outside = Outside()
+    check.press(".tools button[aria-expanded]")
+    check.press(".about button:first-of-type")
+    check.press(".about button:last-of-type")
+    check.wait("дві адреси", lambda: len(outside.opened) == 2, seconds=5)
+    check.press(".tools button[aria-expanded]")
+    outside.close()
+    code, licenses = outside.opened
+    assert code.host() == "github.com", code
+    assert Path(licenses.toLocalFile(), "LGPL-3.0.txt").is_file(), licenses
+    print("✓ код і тексти ліцензій відкриваються поза вікном")
 
 
 def build(cities: Cities, folder: Path) -> None:

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Command, News, Reply } from "../link";
 import { flight, messages } from "../link/samples";
-import { Store } from "../state/store";
+import { Store, trouble } from "../state/store";
 
 function opened() {
   const store = new Store();
@@ -101,6 +101,19 @@ test("3D-графіки немає — людина знає чому, хоч б
   store.cannotDraw();
   await store.send({ type: "start" });
   expect(store.state().problem).toBe("no_graphics");
+});
+
+test("без 3D-графіки видно й чому не вдалася команда", async () => {
+  const { store, refused, ready } = opened();
+  await ready;
+  store.cannotDraw();
+  expect(trouble(store.state())).toBe("no_graphics");
+  refused.value = "not_flying";
+  await store.send({ type: "pause" });
+  expect(trouble(store.state())).toBe("not_flying");
+  refused.value = null;
+  await store.send({ type: "start" });
+  expect(trouble(store.state())).toBe("no_graphics");
 });
 
 test("незбережене: зберегти й піти далі", async () => {

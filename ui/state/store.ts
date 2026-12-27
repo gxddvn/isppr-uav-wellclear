@@ -79,6 +79,11 @@ const SILENT: readonly Reply["refused"][] = ["unsaved", "not_chosen"];
 type Lasting = "other_version" | "no_graphics";
 const LASTING: readonly PageState["problem"][] = ["other_version", "no_graphics"] satisfies Lasting[];
 
+/** Що сказати людині зараз. Біда, яка не минає, поступається свіжій відмові: інакше тієї ніхто не побачить. */
+export function trouble({ problem, refused }: Pick<PageState, "problem" | "refused">) {
+  return LASTING.includes(problem) ? (refused ?? problem) : (problem ?? refused);
+}
+
 /** Що сцена вміє для панелей. */
 interface Helm {
   look(wish: CameraWish): void;
