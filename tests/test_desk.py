@@ -68,6 +68,7 @@ def test_choice_is_kept_after_restart(cities, tmp_path):
     again = heard(open_desk(cities, tmp_path).everything(), "settings")
     assert again == told
     assert (told.language, told.theme, told.control) == (Language.EN, Theme.BLUE, Control.ACT)
+    assert "services" not in (tmp_path / "settings.json").read_text()  # нова версія може мати інші адреси
 
 
 def test_language_of_the_system_until_another_is_chosen(cities, tmp_path):

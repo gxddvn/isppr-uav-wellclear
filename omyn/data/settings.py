@@ -55,5 +55,6 @@ def read_settings(folder: Path) -> Settings:
 
 
 def write_settings(folder: Path, settings: Settings) -> None:
-    """Кидає OSError."""
-    write_whole(folder / NAME, FILE.dump_json(settings, indent=2) + b"\n")
+    """Кидає OSError. Звичайні адреси сервісів не пишемо: закриється сервіс — нова версія матиме вже іншу адресу."""
+    hidden = {"services"} if settings.services == Services() else None
+    write_whole(folder / NAME, FILE.dump_json(settings, indent=2, exclude=hidden) + b"\n")
