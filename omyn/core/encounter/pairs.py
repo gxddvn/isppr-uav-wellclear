@@ -1,7 +1,7 @@
 """Усі зустрічі, які бачить прогноз: дрон з іншим апаратом або з перешкодою."""
 
 import math
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -71,24 +71,32 @@ def look_ahead(flight: Flight, seconds: float = config.FORECAST_S) -> Ahead:
     return Ahead(times, np.stack(x), np.stack(y), np.stack(z))
 
 
-def encounters(flight: Flight, obstacles: tuple[Obstacle, ...]) -> list[Encounter]:
-    """Усі, хто протягом прогнозу підійде до дрона хоча б на FAR_AWAY безпечних відстаней."""
+def encounters(
+    flight: Flight, obstacles: tuple[Obstacle, ...], known: Collection[tuple[str, str]] = ()
+) -> list[Encounter]:
+    """
+    Усі, хто протягом прогнозу підійде до дрона хоча б на FAR_AWAY безпечних відстаней. known — про кого треба
+    знати, хоч би як далеко вони розлетілися.
+    """
     ahead = look_ahead(flight)
-    return [*_with_aircraft(flight, ahead), *_with_obstacles(flight, obstacles, ahead)]
+    return [*_with_aircraft(flight, ahead, known), *_with_obstacles(flight, obstacles, ahead, known)]
 
 
-def _with_aircraft(flight: Flight, ahead: Ahead) -> Iterator[Encounter]:
+def _with_aircraft(flight: Flight, ahead: Ahead, known: Collection[tuple[str, str]]) -> Iterator[Encounter]:
     drone = np.array([one.aircraft.is_drone for one in flight.flying], dtype=bool)
     first, second = np.triu_indices(len(drone), 1)
     first, second = np.where(drone[first], first, second), np.where(drone[first], second, first)  # першим — дрон
     small = drone[first] & drone[second]
     radius, height = _sizes(small, config.WELL_CLEAR_DRONES, config.WELL_CLEAR_MANNED)
     boxes = [(a.min(axis=1), a.max(axis=1)) for a in (ahead.x, ahead.y, ahead.z)]
+    ids = [one.aircraft.id for one in flight.flying]
+    wanted = _table(ids, ids, known)[first, second]
     near = drone[first] & _may_meet(
         [(low[first], high[first]) for low, high in boxes],
         [(low[second], high[second]) for low, high in boxes],
         (config.FAR_AWAY * radius, config.FAR_AWAY * height),
     )
+    near |= wanted
     if not near.any():
         return
     first, second, small, radius, height = first[near], second[near], small[near], radius[near], height[near]
@@ -96,7 +104,7 @@ def _with_aircraft(flight: Flight, ahead: Ahead) -> Iterator[Encounter]:
     where = Relative(ahead.times, x, y, z)
     found = approach(where, radius, height)
     nmac = entry(where, *_sizes(small, config.NMAC_DRONES, config.NMAC_MANNED))
-    for pair in np.flatnonzero(found.zones <= config.FAR_AWAY):
+    for pair in np.flatnonzero((found.zones <= config.FAR_AWAY) | wanted[near]):
         one, other = flight.flying[first[pair]], flight.flying[second[pair]]
         moment = float(found.time[pair])
         then = one.track.state(flight.time + moment)
@@ -116,7 +124,9 @@ def _with_aircraft(flight: Flight, ahead: Ahead) -> Iterator[Encounter]:
         )
 
 
-def _with_obstacles(flight: Flight, obstacles: tuple[Obstacle, ...], ahead: Ahead) -> Iterator[Encounter]:
+def _with_obstacles(
+    flight: Flight, obstacles: tuple[Obstacle, ...], ahead: Ahead, known: Collection[tuple[str, str]]
+) -> Iterator[Encounter]:
     drones = np.array([row for row, one in enumerate(flight.flying) if one.aircraft.is_drone], dtype=int)
     if not len(drones) or not obstacles:
         return
@@ -129,9 +139,11 @@ def _with_obstacles(flight: Flight, obstacles: tuple[Obstacle, ...], ahead: Ahea
         [(low, high) for low, high in zip((center - size)[second].T, (center + size)[second].T, strict=True)],
         (config.FAR_AWAY * safe.radius, config.FAR_AWAY * safe.height),
     )
+    wanted = _table([one.aircraft.id for one in flight.flying], [one.id for one in obstacles], known)[first, second]
+    near |= wanted
     if not near.any():
         return
-    first, second = first[near], second[near]
+    first, second, wanted = first[near], second[near], wanted[near]
     x, y, z = (center[second, axis, None] - a[first] for axis, a in enumerate((ahead.x, ahead.y, ahead.z)))
     where = Relative(ahead.times, x, y, z)
     radius, height = size[second, 0], size[second, 2]
@@ -150,7 +162,7 @@ def _with_obstacles(flight: Flight, obstacles: tuple[Obstacle, ...], ahead: Ahea
         then = one.track.state(flight.time + moment)
         nearest = _to_edge(obstacle, then)
         zones = math.hypot(nearest.horizontal / safe.radius, nearest.vertical / safe.height)
-        if zones <= config.FAR_AWAY:
+        if zones <= config.FAR_AWAY or wanted[pair]:
             yield _encounter(
                 one=one.aircraft.id,
                 other=obstacle.id,
@@ -200,6 +212,16 @@ def _encounter(
         violation_in=float(violation) if math.isfinite(violation) else None,
         nmac_in=float(nmac) if math.isfinite(nmac) else None,
     )
+
+
+def _table(ones: list[str], others: list[str], known: Collection[tuple[str, str]]) -> NDArray[np.bool_]:
+    """Рядок — перший у парі, стовпчик — другий: чи є така пара серед known."""
+    table = np.zeros((len(ones), len(others)), dtype=bool)
+    rows, columns = ({id: at for at, id in enumerate(ids)} for ids in (ones, others))
+    for one, other in known:
+        if one in rows and other in columns:
+            table[rows[one], columns[other]] = True
+    return table
 
 
 Ranges = list[tuple[Numbers, Numbers]]  # найменше й найбільше по кожній осі

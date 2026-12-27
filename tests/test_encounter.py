@@ -80,10 +80,10 @@ def test_overtaking():
 
 def test_height_counts_too():
     """Квадрокоптер піднімається на літак, що летить поруч тим самим курсом."""
-    climbing = drone("a", 0, 0, 0, 20, 20, route=(Waypoint(0, 4000, 220),))
+    climbing = drone("a", 0, 0, 0, 27, 20, route=(Waypoint(0, 2700, 220),), kind=Kind.FPV)
     [found] = meet(climbing, plane(0, 0, 0, 27, 220))
     assert found.now.vertical == 200
-    assert found.violation_in is None or found.violation_in > 0
+    assert found.violation_in == pytest.approx((200 - 76) / 2, abs=0.5)  # піднімається на 200 м за 100 секунд
     assert not meet(drone("a", 0, 0, 0), drone("b", 0, 1000, 180, altitude=120))  # за 60 м по висоті розминуться
 
 

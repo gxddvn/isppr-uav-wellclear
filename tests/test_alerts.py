@@ -1,4 +1,5 @@
 import dataclasses
+import math
 
 import pytest
 from scenarios import CROSSING, DEMOS, DENSE, HEAD_ON
@@ -6,7 +7,7 @@ from scenarios import CROSSING, DEMOS, DENSE, HEAD_ON
 from omyn.core import config
 from omyn.core.alerts import Level, level_of, watch
 from omyn.core.encounter import Apart, Encounter, Meeting
-from omyn.core.world import Kind, ObstacleKind
+from omyn.core.world import Aircraft, Kind, ObstacleKind, Place, Scenario
 from omyn.session import Events, Session, Threats
 from omyn.session import commands as do
 
@@ -190,12 +191,16 @@ def test_rewound_flight_has_the_same_alerts():
         assert (last(session, Threats), last(session, Events)) == seen[second]
 
 
-def test_slower_playback_does_not_change_alerts():
-    """Тривоги рахуються за часом польоту, а не за годинником."""
-    session = Session(HEAD_ON)
-    session.execute(do.SetRate(8))
-    fly(session, 70)
-    assert last(session, Events).events[0].time == 11.75
+def test_alert_is_held_even_when_they_fly_apart_fast():
+    """Лоб у лоб розлітаються так, що за дві секунди вже далеко. Тривога однаково тримається, скільки обіцяно."""
+    one = Aircraft("a", Kind.QUADCOPTER, 1, Place(0, 0, 60, 0), 20)
+    other = Aircraft("b", Kind.QUADCOPTER, 2, Place(20, 1200, 60, 180), 20)
+    session = Session(Scenario((one, other)))
+    fly(session, 45)
+    [*_, clear] = last(session, Events).events
+    out = (1200 + math.sqrt(config.WELL_CLEAR_DRONES.radius**2 - 20**2)) / 40  # тоді виходять із зони
+    assert clear.code == "clear"
+    assert clear.time == pytest.approx(out + config.HOLD_S, abs=2 * config.ALERT_EVERY_S)
 
 
 def test_crowd_flies_faster_than_real_time():

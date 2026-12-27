@@ -47,12 +47,13 @@ class Situation:
 
     def look(self, scenario: Scenario) -> "Situation":
         """Перевірити загрози."""
-        return self._with(alerts.watch(self.alerts, encounters(self.flight, scenario.obstacles), self.flight.time))
+        met = encounters(self.flight, scenario.obstacles, self.alerts.keys())
+        return self._with(alerts.watch(self.alerts, met, self.flight.time))
 
     def look_anew(self, scenario: Scenario, id: str | None = None) -> "Situation":
         """Те саме, коли план змінився: старі рівні цього апарата, а без id — усіх, уже ні про що не кажуть."""
         held = {pair: alert for pair, alert in self.alerts.items() if id is not None and id not in pair}
-        after = alerts.watch(held, encounters(self.flight, scenario.obstacles), self.flight.time)
+        after = alerts.watch(held, encounters(self.flight, scenario.obstacles, held.keys()), self.flight.time)
         return self._with(after)
 
     def _with(self, after: Mapping[Pair, Alert]) -> "Situation":
