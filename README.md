@@ -8,7 +8,7 @@
 
 Симулятор, який допомагає оператору безпілотника уникати зіткнень: показує політ у 3D, рахує, з ким і коли він зблизиться, і радить маневр.
 
-> **Програму перебудовуємо.** Тут поки що каркас нової версії: вікно, сцена з двома апаратами й політ. Поради, карта міста й редактор ще попереду.
+> **Програму перебудовуємо.** Python уже рахує політ, загрози, поради й карту будь-якого міста, але вікно показує поки що лише два апарати. Карта, панелі й редактор ще попереду.
 >
 > Попередня версія працює, вона лежить за тегом [`v0.9.0`](https://github.com/gxddvn/isppr-uav-wellclear/tree/v0.9.0), там і її опис.
 
@@ -46,7 +46,7 @@ uv run omyn
 
 A simulator that helps a drone operator avoid collisions. It shows a flight in 3D, works out whom the drone will come close to and when, and advises a maneuver.
 
-> **The program is being rebuilt.** For now this is the frame of the new version: a window, a scene with two aircraft and a flight. Advice, the city map and the editor are still to come.
+> **The program is being rebuilt.** Python already works out flights, threats, advice and the map of any city, but the window shows only two aircraft for now. The map, the panels and the editor are still to come.
 >
 > The previous version works. It is kept under the tag [`v0.9.0`](https://github.com/gxddvn/isppr-uav-wellclear/tree/v0.9.0), together with its description.
 

@@ -8,15 +8,19 @@ from datetime import date
 import pytest
 from openstreetmap import CENTER, TOWN, box, district, packed_map, relation, service, way
 
-from omyn.core.world import City, Districts
+from omyn.core.world import Aircraft, City, Districts, Kind, Scenario
+from omyn.core.world import Place as WorldPlace
 from omyn.data.cities import Cancelled, Cities, CityError, CityProblem, Place, Progress, Services, Stage, search
 from omyn.data.cities.city_map import drawn
 from omyn.data.cities.overpass import elements, query
 from omyn.data.cities.service import PIECE, Answer
 from omyn.data.cities.shapes import Boundary, Shape, closed, parts_of
 from omyn.data.geography import Projection
+from omyn.data.project import Project, moved_to, read_project, write_project
 from omyn.data.settings import Settings, read_settings
 from omyn.desktop.city_thread import CityThread, Failed, Found, Loaded, Loading
+from omyn.session import Session
+from omyn.session.commands import Start
 
 TODAY = date(2026, 12, 27)
 PLACE = Place(City("relation/7", "Town", CENTER), region="Область, Країна", kind="town")
@@ -470,3 +474,20 @@ def test_sample_town_is_the_right_size():
     assert Projection(*CENTER).metres == pytest.approx((71_695.7, 111_229.1), abs=0.1)
     assert way(1, (0, 0))["geometry"] == [{"lat": 50.0, "lon": 30.0}]
     assert district(1, "Р", 0, 0, 1, 1)["tags"]["admin_level"] == "9"
+
+
+def test_project_in_another_city_opens_without_internet(server, cities, tmp_path):
+    """Місто колись завантажили. Тепер інтернету немає, а проєкт із ним відкривається разом із районами."""
+    info = cities.download(PLACE, services(server), silent, TODAY).info
+    drone = Aircraft("a1", Kind.QUADCOPTER, 1, WorldPlace(-500, 500, 60, 90), speed=10)
+    path = tmp_path / "Містечко.json"
+    write_project(path, Project("Містечко", Scenario((drone,), city=info.city, districts={"relation/31": 70})))
+
+    scenario = read_project(path).scenario
+    saved = cities.find(scenario.city.id)
+    session = Session(moved_to(saved.info.city, scenario), Districts(saved.info.districts))
+    session.execute(Start())
+    for _ in range(200):
+        session.advance()
+    assert session.frame().aircraft[0].altitude == pytest.approx(75, abs=0.5)  # район «Лівий» вимагає 70 і 5 запасу
+    assert len(server.asked) == 1
