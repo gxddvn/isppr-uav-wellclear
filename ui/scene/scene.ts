@@ -57,11 +57,11 @@ export class SceneView {
   constructor(container: HTMLElement, store: Store) {
     this.#container = container;
     this.#store = store;
-    this.#scene.background = new Color(colors.land);
-    this.#scene.add(new GridHelper(FIELD, FIELD / CELL, colors.gridMain, colors.grid));
-    const sun = new DirectionalLight("#ffffff", 2);
+    this.#scene.background = new Color(colors().land);
+    this.#scene.add(new GridHelper(FIELD, FIELD / CELL, colors().grid, colors().grid));
+    const sun = new DirectionalLight("white", 2);
     sun.position.set(200, 500, 300);
-    this.#scene.add(new AmbientLight("#ffffff", 1.5), sun);
+    this.#scene.add(new AmbientLight("white", 1.5), sun);
     this.#camera.position.set(0, 420, 620);
     this.#camera.lookAt(0, 40, 0);
 
@@ -90,7 +90,7 @@ export class SceneView {
     const aircraft = scene?.scenario.aircraft ?? [];
     if (aircraft !== this.#aircraft) this.#replace(aircraft);
     for (const [id, { body, label }] of this.#shown) {
-      body.material.color.set(id === selected ? colors.main : colors.text);
+      body.material.color.set(id === selected ? colors().main : colors().text);
       label.classList.toggle("selected", id === selected);
     }
   }
@@ -112,10 +112,10 @@ export class SceneView {
   #create(aircraft: Aircraft): Shown {
     const group = new Group();
     const shape = new ConeGeometry(SIZE / 3, SIZE, 4).rotateX(-Math.PI / 2).scale(1, 0.4, 1); // носом на північ
-    const body = new Mesh(shape, new MeshLambertMaterial({ color: colors.text }));
+    const body = new Mesh(shape, new MeshLambertMaterial({ color: colors().text }));
     const pole = new Line(
       new BufferGeometry().setFromPoints([new Vector3(), new Vector3(0, -1, 0)]),
-      new LineBasicMaterial({ color: colors.gridMain }),
+      new LineBasicMaterial({ color: colors().grid }),
     );
     const target = new Mesh(new SphereGeometry(CLICK_RADIUS, 8, 6), new MeshBasicMaterial({ visible: false }));
     target.userData = { id: aircraft.id };

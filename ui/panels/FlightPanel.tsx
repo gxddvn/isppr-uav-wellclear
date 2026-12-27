@@ -2,6 +2,8 @@
 
 import { type PageState, usePageState, useStore } from "../state";
 import { decimal, text } from "../texts";
+import { Button } from "../theme";
+import "./panels.css";
 
 export function FlightPanel() {
   const store = useStore();
@@ -10,22 +12,22 @@ export function FlightPanel() {
   if (!frame) return null;
   const flying = frame.state === "flying";
   return (
-    <section className="panel">
-      <div className="time">{text("seconds", { value: decimal(frame.time) })}</div>
+    <section className="panel card">
+      <div className="time number">{text("seconds", { value: decimal(frame.time) })}</div>
       <div>{text(frame.state)}</div>
       <div className="buttons">
         {flying ? (
-          <button type="button" className="main" onClick={() => store.send({ type: "pause" })}>
+          <Button look="main" icon="pause" onClick={() => store.send({ type: "pause" })}>
             {text("pause")}
-          </button>
+          </Button>
         ) : (
-          <button type="button" className="main" onClick={() => store.send({ type: "start" })}>
+          <Button look="main" icon="play" onClick={() => store.send({ type: "start" })}>
             {text(frame.state === "paused" ? "continue" : "start")}
-          </button>
+          </Button>
         )}
-        <button type="button" disabled={frame.state === "stopped"} onClick={() => store.send({ type: "stop" })}>
+        <Button icon="stop" disabled={frame.state === "stopped"} onClick={() => store.send({ type: "stop" })}>
           {text("stop")}
-        </button>
+        </Button>
       </div>
       <p>{chosen(state)}</p>
       {refused && <p className="problem">{text(refused)}</p>}

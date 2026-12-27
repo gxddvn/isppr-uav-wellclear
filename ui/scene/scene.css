@@ -1,0 +1,23 @@
+.scene {
+  position: fixed;
+  inset: 0;
+}
+
+/* Підпис над предметом сцени: місце йому щокадру ставить сцена */
+.label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 4px 9px;
+  border-radius: var(--round-small);
+  background: var(--card);
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+  pointer-events: none;
+}
+
+.label.selected {
+  background: var(--main);
+  color: var(--on-main);
+}

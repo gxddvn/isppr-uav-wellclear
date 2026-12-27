@@ -1,0 +1,22 @@
+.theme {
+  display: flex;
+  gap: 16px;
+  padding: 24px;
+  background: var(--land);
+  color: var(--text);
+}
+
+.theme > .card {
+  display: grid;
+  flex: 1;
+  gap: 14px;
+  align-content: start;
+  padding: 16px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}

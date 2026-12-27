@@ -1,17 +1,26 @@
-// Кольори одні для панелей і для сцени: панелі беруть їх зі змінних CSS, сцена — звідси.
-// Світла тема з design/ui-concept. Синя тема й шрифти — UW-UI-002, UW-SCN-006.
+import { type Colors, type ThemeName, themes } from "./colors";
+import "./base.css";
+import "./controls.css";
 
-export const colors = {
-  card: "#ffffff",
-  text: "#16283a",
-  main: "#1746c0",
-  advice: "#0b7f58",
-  danger: "#c22525",
-  land: "#f2f5f6",
-  grid: "#d5dde1",
-  gridMain: "#b4c1c8",
-} as const;
+let now: Colors = themes.light;
 
-export function applyColors(root: HTMLElement): void {
-  for (const [name, value] of Object.entries(colors)) root.style.setProperty(`--${name}`, value);
+/** Кольори теперішньої теми, для сцени. Панелі беруть ті самі зі змінних CSS. */
+export function colors(): Colors {
+  return now;
 }
+
+/** Уся різниця між темами — цей набір. Сцену після зміни треба створити заново. */
+export function applyTheme(root: HTMLElement, name: ThemeName): void {
+  now = themes[name];
+  for (const [color, value] of Object.entries(now)) root.style.setProperty(`--${dashed(color)}`, value);
+  root.style.colorScheme = name === "blue" ? "dark" : "light"; // яких кольорів прокрутка й стрілки списків
+}
+
+function dashed(name: string): string {
+  return name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+}
+
+export type { Colors, ThemeName } from "./colors";
+export { themes } from "./colors";
+export { Button, LevelMark, Segments } from "./controls";
+export { Icon, type IconName } from "./icons";

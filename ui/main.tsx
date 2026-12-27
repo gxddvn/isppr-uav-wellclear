@@ -4,11 +4,11 @@ import { connect } from "./link";
 import { FlightPanel } from "./panels/FlightPanel";
 import { Scene } from "./scene";
 import { Store, StoreContext } from "./state";
-import { applyColors } from "./theme";
-import "./theme/page.css";
+import { applyTheme } from "./theme";
 
 const store = new Store();
-applyColors(document.documentElement);
+// Кнопку для теми додасть UW-SCN-006, доти її видно за адресою з ?theme=blue
+applyTheme(document.documentElement, location.search.includes("theme=blue") ? "blue" : "light");
 createRoot(document.getElementById("page") as HTMLElement).render(
   <StrictMode>
     <StoreContext value={store}>

@@ -1,0 +1,21 @@
+.panel {
+  position: fixed;
+  top: var(--gap);
+  right: var(--gap);
+  width: 300px;
+  padding: 16px;
+}
+
+.time {
+  font-size: 28px;
+}
+
+.buttons {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.buttons button {
+  flex: 1;
+}

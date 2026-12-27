@@ -1,0 +1,92 @@
+/* Шрифти, відступи й звичайний вигляд сторінки. Кольори ставить applyTheme з colors.ts. */
+
+:root {
+  --font: "Onest Variable", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --round: 12px;
+  --round-small: 9px;
+  --gap: 20px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--land);
+  color: var(--text);
+  font: 400 14px / 1.45 var(--font);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+h1,
+h2,
+p,
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+h1,
+h2 {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* Числа й розміри: рівним шрифтом, щоб не стрибали, коли міняються */
+.number {
+  font-family: var(--mono);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.advice {
+  color: var(--advice);
+}
+
+.problem {
+  color: var(--danger);
+}
+
+.card {
+  border: 1px solid var(--card-edge);
+  border-radius: var(--round);
+  background: var(--card);
+  box-shadow: 0 4px 24px var(--shadow);
+}
+
+/* Рівні тривоги. Однаково для напису, значка й лінії */
+.warning {
+  --level: var(--warning);
+  --level-fill: var(--warning-fill);
+  --on-level: var(--on-warning);
+}
+
+.danger,
+.violation {
+  --level: var(--danger);
+  --level-fill: var(--danger-fill);
+  --on-level: var(--on-danger);
+}
+
+.critical {
+  --level: var(--critical);
+  --level-fill: var(--critical-fill);
+  --on-level: var(--on-critical);
+}
+
+.calm {
+  --level: var(--muted);
+  --level-fill: var(--soft);
+  --on-level: var(--text);
+}
