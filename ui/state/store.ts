@@ -110,6 +110,7 @@ export class Store {
   #rewindTo: number | null = null;
   #awaited: string | null = null; // карту якого міста чекають, щоб одразу його відкрити
   #fresh = false; // зараз прийде інша сцена
+  #answered: Promise<unknown> = Promise.resolve(); // програма відповіла на все, що ми просили
   #helm: Helm | null = null;
   readonly #smooth = new Smooth();
   readonly #listeners = new Set<() => void>();
@@ -148,7 +149,22 @@ export class Store {
 
   /** Те саме, але про відмову каже той, хто питав: поле з числом пояснює її просто під собою. */
   async ask(command: Command): Promise<Reply | null> {
-    return (await this.#link?.send(command)) ?? null;
+    const reply = this.#link?.send(command);
+    this.#answered = Promise.allSettled([this.#answered, reply]);
+    return (await reply) ?? null;
+  }
+
+  /**
+   * Маршрут надсилаємо цілим, тож рахувати його можна лише з того, що вийшло після попередніх правок. Інакше з двох
+   * швидких кліків перша точка зникла б.
+   */
+  #inTurn<Result>(id: string, change: (aircraft: Aircraft) => Promise<Result>): Promise<Result | null> {
+    const done = this.#answered.then(() => {
+      const aircraft = this.#aircraftBy(id);
+      return aircraft && change(aircraft);
+    });
+    this.#answered = Promise.allSettled([done]);
+    return done;
   }
 
   /** Забути теперішню сцену. Якщо в ній є незбережене, спершу питаємо. */
@@ -237,35 +253,47 @@ export class Store {
 
   /** Нова точка маршруту. Без номера вона остання. Висота без вказаної — як у попередньої. */
   async addPoint(at: Omit<Stop, "altitude"> & Partial<Stop>, number?: number): Promise<void> {
-    const aircraft = this.#selectedAircraft();
-    if (!aircraft) return;
-    const stops = stopsOf(aircraft);
-    const point = number ?? stops.length;
-    const altitude = at.altitude ?? stops[point - 1]?.altitude ?? aircraft.start.altitude;
-    const place = { x: Math.round(at.x), y: Math.round(at.y), altitude };
-    const reply = await this.send({
-      type: "set_route",
-      id: aircraft.id,
-      route: inserted(aircraft, point, place),
+    const { selected } = this.#state;
+    if (!selected) return;
+    await this.#inTurn(selected, async (aircraft) => {
+      const stops = stopsOf(aircraft);
+      const point = number ?? stops.length;
+      const altitude = at.altitude ?? stops[point - 1]?.altitude ?? aircraft.start.altitude;
+      const place = { x: Math.round(at.x), y: Math.round(at.y), altitude };
+      const reply = await this.send({ type: "set_route", id: selected, route: inserted(aircraft, point, place) });
+      if (reply && !reply.refused && this.#state.selected === selected) this.#change({ point });
     });
-    if (reply && !reply.refused) this.#change({ point });
   }
 
   async addPointInMiddle(): Promise<void> {
     await this.addPoint(this.#helm?.middle() ?? { x: 0, y: 0 });
   }
 
+  /** Маршрут, який тягнули мишею. Якщо сцену тим часом змінили, скажімо скасували правку, старий маршрут її стер би. */
+  async replaceRoute(
+    id: string,
+    before: Aircraft["route"] | undefined,
+    route: Aircraft["route"],
+  ): Promise<Reply | null> {
+    return this.#inTurn(id, async (now) => (now.route === before ? this.send({ type: "set_route", id, route }) : null));
+  }
+
   /** Змінити точку вибраного апарата. Про відмову каже той, хто питав. */
   async changePoint(point: number, change: PointChange): Promise<Reply | null> {
-    const aircraft = this.#selectedAircraft();
-    return aircraft ? this.ask(changing(aircraft, point, change)) : null;
+    const { selected } = this.#state;
+    return selected ? this.#inTurn(selected, (aircraft) => this.ask(changing(aircraft, point, change))) : null;
   }
 
   async removePoint(point: number): Promise<void> {
-    const aircraft = this.#selectedAircraft();
-    if (!aircraft || !point) return;
-    await this.send({ type: "set_route", id: aircraft.id, route: without(aircraft, point) });
-    this.#change({ point: point - 1 });
+    const { selected } = this.#state;
+    const unwanted = selected && this.#aircraftBy(selected)?.route[point - 1];
+    if (!unwanted) return;
+    await this.#inTurn(selected, async (aircraft) => {
+      const { x, y } = aircraft.route[point - 1] ?? {};
+      if (x !== unwanted.x || y !== unwanted.y) return; // Delete натиснули двічі поспіль: цієї точки вже немає
+      await this.send({ type: "set_route", id: selected, route: without(aircraft, point) });
+      if (this.#state.selected === selected) this.#change({ point: point - 1 });
+    });
   }
 
   paint(pictures: PageState["pictures"]): void {
@@ -388,9 +416,8 @@ export class Store {
     return { selected: scenario.obstacles.some(({ id }) => id === selected) ? selected : null, point: 0 };
   }
 
-  #selectedAircraft(): Aircraft | null {
-    const { scene, selected } = this.#state;
-    return scene?.scenario.aircraft.find(({ id }) => id === selected) ?? null;
+  #aircraftBy(id: string): Aircraft | null {
+    return this.#state.scene?.scenario.aircraft.find((one) => one.id === id) ?? null;
   }
 
   #change(part: Partial<PageState>): void {

@@ -269,8 +269,7 @@ export class Editing {
         route = changed(aircraft, point, now);
         return { id, point, change: {}, route };
       },
-      // Доки тягнули, сцену змінили клавішами, наприклад скасували правку: старий маршрут її стер би
-      async () => (this.#aircraftBy(id)?.route === before ? this.#store.send({ type: "set_route", id, route }) : null),
+      () => this.#store.replaceRoute(id, before, route),
     );
   }
 

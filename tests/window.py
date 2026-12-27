@@ -436,9 +436,9 @@ def lay(cities: Cities, folder: Path) -> None:
     check.drag(".model[data-kind=wing]", width * 0.35, height * 0.6)
     check.wait("дрон-крило", lambda: check.box(".add-point"), seconds=5)
     check.press(".add-point")
-    for count, (x, y) in enumerate(((0.45, 0.4), (0.55, 0.6), (0.6, 0.3), (0.45, 0.25), (0.35, 0.35)), start=1):
-        check.click(width * x, height * y)
-        check.wait(f"точку {count}", lambda count=count: len(route()) == count, seconds=5)
+    for x, y in ((0.45, 0.4), (0.55, 0.6), (0.6, 0.3), (0.45, 0.25), (0.35, 0.35)):
+        check.click(width * x, height * y)  # швидко, не чекаючи, доки програма відповість на попередній клік
+    check.wait("п'ять точок", lambda: len(route()) == 5, seconds=5)
     check.type(Qt.Key.Key_Escape)
     check.wait("довжину маршруту", lambda: check.told("routes", '"length":'), seconds=5)
     print("✓ маршрут із п'яти точок клацають на карті")

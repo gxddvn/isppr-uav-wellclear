@@ -192,6 +192,36 @@ test("точки маршруту додають, міняють і прибир
   expect(store.state().adding).toBe(false);
 });
 
+test("швидкі правки маршруту не стирають одна одну", async () => {
+  const scene = messages.find((message) => message.type === "scene");
+  const one = scene?.scenario.aircraft.find(({ route }) => route.length > 1);
+  if (!scene || !one) throw new Error("у зразках немає маршруту");
+  const store = new Store();
+  let { route } = one;
+  const nothing = { refused: null, least: null, most: null, created: null };
+  await store.open({
+    async send(command) {
+      await new Promise((answer) => setTimeout(answer, 5)); // програма відповідає не одразу
+      if (command.type === "set_route") {
+        route = command.route;
+        const aircraft = scene.scenario.aircraft.map((other) => (other.id === one.id ? { ...other, route } : other));
+        store.receive({ ...scene, scenario: { ...scene.scenario, aircraft } });
+      }
+      return { type: "reply", number: 1, ...nothing };
+    },
+  });
+  store.receive(scene);
+  const before = route;
+  store.select(one.id);
+  await Promise.all([10, 20, 30].map((x) => store.addPoint({ x, y: 0 })));
+  expect(route.map(({ x }) => x)).toEqual([...before.map(({ x }) => x), 10, 20, 30]);
+  await Promise.all([store.changePoint(1, { altitude: 95 }), store.addPoint({ x: 40, y: 0 })]);
+  expect([route[0]?.altitude, route.at(-1)?.x]).toEqual([95, 40]);
+  const { length } = route;
+  await Promise.all([store.removePoint(1), store.removePoint(1)]); // Delete двічі: друга точка лишається
+  expect(route).toHaveLength(length - 1);
+});
+
 test("завантажене місто відкривається само, лише поки людина його вибирає", async () => {
   const { store, after } = await answering();
   const scene = messages.find((message) => message.type === "scene");

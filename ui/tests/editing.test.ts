@@ -1,5 +1,5 @@
 import { Group } from "three";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { Command, Frame, Scene } from "../link";
 import { flight, messages } from "../link/samples";
 import { Editing } from "../scene/editing";
@@ -224,6 +224,7 @@ test("доки ставлять точки, клік додає їх у кіне
   expect(editing.click(free)).toBe(false); // точок ще не ставлять: клік знімає вибір
   store.addPoints(true);
   expect(editing.click(free)).toBe(true);
+  await vi.waitFor(() => expect(sent).toHaveLength(1));
   const route = routeIn(sent);
   expect(route).toMatchObject([...POINTS, { x: -200, y: -200, altitude: 80, speed: null }]);
   expect(editing.click(onScreen(POINTS[0]))).toBe(true);
