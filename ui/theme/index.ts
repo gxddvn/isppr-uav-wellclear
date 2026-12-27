@@ -1,8 +1,21 @@
+import "@fontsource-variable/onest";
+import "@fontsource/ibm-plex-mono/600.css";
 import { type Colors, type ThemeName, themes } from "./colors";
 import "./base.css";
 import "./controls.css";
 
 let now: Colors = themes.light;
+
+const LETTERS = "AĄЖҒ"; // по букві з кожного файлу шрифту, потрібного назвам на карті
+
+/**
+ * Сторінка малюється після цього: назви на карті й розміри підписів рахуються один раз, і звичайний шрифт замість
+ * нашого лишився б там назавжди. Файли лежать у програмі, тож чекати кілька мілісекунд.
+ */
+export async function fontsLoaded(): Promise<void> {
+  const fonts = ['500 14px "Onest Variable"', '600 14px "IBM Plex Mono"'];
+  await Promise.allSettled(fonts.map((font) => document.fonts.load(font, LETTERS)));
+}
 
 /** Кольори теперішньої теми, для сцени. Панелі беруть ті самі зі змінних CSS. */
 export function colors(): Colors {

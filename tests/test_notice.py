@@ -4,7 +4,12 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
-NAMES = {"react-dom": "react", "pyside6-webengine": "pyside6"}  # частини того, що вже названо
+NAMES = {  # у NOTICE названо інакше
+    "react-dom": "react",
+    "pyside6-webengine": "pyside6",
+    "@fontsource-variable/onest": "onest",
+    "@fontsource/ibm-plex-mono": "ibm plex mono",
+}
 
 
 def test_everything_borrowed_is_in_notice():
