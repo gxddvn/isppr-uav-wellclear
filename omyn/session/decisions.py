@@ -125,7 +125,7 @@ def _propose(
         act_at = time + (config.SILENCE_DANGER_S if danger else config.SILENCE_WARNING_S)
         if before and before.act_at is not None:
             act_at = min(act_at, before.act_at)
-    return Proposal(advice, now.flight.step, act_at)
+    return Proposal(advice, futures.path(id, advice.best), now.flight.step, act_at)
 
 
 def _threats(now: Situation) -> dict[str, list[Encounter]]:

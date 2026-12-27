@@ -99,6 +99,8 @@ class Suggestion:
     criterion: Criterion
     risk: float
     options: tuple[Option, ...]  # найкращий варіант кожної дії; перший радимо
+    # Шлях, якщо послухати, щосекунди: x, y, висота. Без повернення: коли вертатися, буде видно під час маневру
+    path: tuple[tuple[float, float, float], ...]
     act_at: float | None  # у цю мить польоту програма зробить це сама; None — лише радить
 
 

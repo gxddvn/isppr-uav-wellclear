@@ -180,6 +180,17 @@ def test_distances_in_the_advice_are_what_really_happens():
     assert closest[2] == pytest.approx(promised.vertical, abs=1)
 
 
+@pytest.mark.parametrize("name", DEMOS)
+def test_drone_flies_the_path_it_was_shown(name):
+    session, suggestions = until_advised(DEMOS[name])
+    shown = suggestions[0]
+    follow(session, shown)
+    for x, y, altitude in shown.path[:30]:
+        now = next(one for one in session.frame().aircraft if one.id == shown.id)
+        assert (now.x, now.y, now.altitude) == pytest.approx((x, y, altitude), abs=0.1)
+        fly(session, 1)
+
+
 def test_known_ways_out_of_demo_scenarios():
     """Що розводить за таблицею UW-DOC-005."""
 

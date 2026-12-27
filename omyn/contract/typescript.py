@@ -67,7 +67,7 @@ def _type(schema: Schema) -> str:
             return f"readonly [{', '.join(map(_type, schema['prefixItems']))}]"
         case "array":
             item = _type(schema["items"])
-            return f"readonly ({item})[]" if "|" in item else f"readonly {item}[]"
+            return f"readonly ({item})[]" if "|" in item or item.startswith("readonly") else f"readonly {item}[]"
         case "object":
             return f"Readonly<Record<string, {_type(schema['additionalProperties'])}>>"
         case "integer" | "number":

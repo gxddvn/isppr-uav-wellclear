@@ -126,8 +126,9 @@ def _suggestion(proposal: Proposal) -> Suggestion:
     options = tuple(
         replace(one, score=round(one.score, 2), closest=one.closest and _rounded(one.closest)) for one in advice.options
     )
+    path = tuple((round(x, 1), round(y, 1), round(altitude, 1)) for x, y, altitude in proposal.path)
     act_at = None if proposal.act_at is None else round(proposal.act_at, 2)
-    return Suggestion(advice.id, advice.criterion, round(advice.risk, 2), options, act_at)
+    return Suggestion(advice.id, advice.criterion, round(advice.risk, 2), options, path, act_at)
 
 
 def _rounded(apart: Apart) -> Apart:

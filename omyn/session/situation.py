@@ -24,6 +24,7 @@ class Proposal:
     """Порада, яка чекає на відповідь оператора."""
 
     advice: Advice
+    path: tuple[tuple[float, float, float], ...]  # де дрон буде щосекунди, якщо послухає: x, y, висота
     step: int  # коли її пораховано
     act_at: float | None  # коли програма зробить це сама; None — вона лише радить
 

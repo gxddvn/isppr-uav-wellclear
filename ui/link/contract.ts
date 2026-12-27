@@ -328,6 +328,7 @@ export interface Suggestion {
   readonly criterion: Criterion;
   readonly risk: number;
   readonly options: readonly Option[];
+  readonly path: readonly (readonly [number, number, number])[];
   readonly act_at: number | null;
 }
 

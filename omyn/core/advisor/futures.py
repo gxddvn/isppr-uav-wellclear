@@ -92,6 +92,11 @@ class Futures:
         """Цьому дронові вже порадили: наступні мають розійтися з ним і тоді, коли він послухає."""
         self._advised[self._rows[id]] = self._own(self._rows[id], [maneuver])[0]
 
+    def path(self, id: str, maneuver: Maneuver) -> tuple[tuple[float, float, float], ...]:
+        """Де він буде щосекунди, якщо зробить цей маневр: x, y, висота."""
+        [own] = self._own(self._rows[id], [maneuver])
+        return tuple((float(x), float(y), float(z)) for x, y, z in own.T[:: round(1 / config.FORECAST_STEP_S)])
+
     def try_out(self, id: str, maneuvers: Sequence[Maneuver]) -> Outcome:
         row = self._rows[id]
         own = self._own(row, maneuvers)
