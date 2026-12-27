@@ -2,6 +2,7 @@
 
 import dataclasses
 import re
+import tomllib
 from pathlib import Path
 
 import numpy as np
@@ -115,3 +116,20 @@ def test_example_is_what_the_program_does(page, decision):
     facts = [flight.time, met.violation_in, met.closest.horizontal, met.closest.vertical]
     told = [round(fact, 1) for fact in facts] + [round(met.zones, 2), round(risk, 2)]
     assert set(told) <= set(numbers(example, page))
+
+
+@pytest.mark.parametrize("name", ["README.md", "README.en.md"])
+def test_links_and_pictures_lead_to_real_files(name):
+    text = (ROOT / name).read_text(encoding="utf-8")
+    links = re.findall(r"\]\(([^)#]+)[^)]*\)", text) + re.findall(r'src="([^"]+)"', text)
+    local = [link for link in links if not link.startswith("http")]
+    assert local
+    assert [link for link in local if not (ROOT / link).exists()] == []
+
+
+def test_release_of_this_version_has_notes():
+    """Без них тег не створить чернетку релізу."""
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    notes = (ROOT / "docs" / "releases" / f"{version}.md").read_text(encoding="utf-8")
+    assert {"Omyn-Mac.zip", "Omyn-Windows.zip"} <= set(re.findall(r"Omyn-\w+\.zip", notes))
+    assert set(re.findall(r"wellclear/(?:blob/)?(v[\d.]+\d)/", notes)) == {f"v{version}"}

@@ -1,6 +1,6 @@
 [project]
 name = "omyn"
-version = "1.0.0.dev0"
+version = "1.0.0"
 description = "Omyn (ISPPR-UAV-WellClear): a simulator that helps a drone operator stay well clear of other aircraft"
 readme = "README.md"
 license = "Apache-2.0"
@@ -13,6 +13,9 @@ dependencies = [
     "pyside6-webengine==6.12.1.140",
 ]
 
+[project.urls]
+Homepage = "https://github.com/gxddvn/isppr-uav-wellclear"
+
 [project.scripts]
 omyn = "omyn.desktop.main:main"
 
@@ -22,6 +25,7 @@ dev = [
     "pytest==9.2.0",
     "ruff==0.17.8",
 ]
+build = ["pyinstaller==6.22.3"] # packaging/build.py збирає ним готову програму
 
 [build-system]
 requires = ["uv_build>=0.12.7,<0.13"]
@@ -44,7 +48,7 @@ output-format = "concise"
 select = ["E", "W", "F", "I", "B", "UP", "C4", "T20"]
 
 [tool.ruff.lint.per-file-ignores]
-"{check.py,tests/window.py,omyn/contract/__main__.py,omyn/data/cities/__main__.py}" = ["T20"] # команди для термінала
+"{check.py,packaging/build.py,tests/window.py,tests/built.py,omyn/contract/__main__.py,omyn/data/cities/__main__.py}" = ["T20"] # команди для термінала
 
 [tool.mypy]
 python_version = "3.12"

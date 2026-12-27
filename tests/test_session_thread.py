@@ -7,6 +7,7 @@ import pytest
 from openstreetmap import CENTER, TOWN, found_text, map_text, service
 from speed import SLOWER
 
+from omyn.contract import Outside
 from omyn.contract.samples import two_drones
 from omyn.core.world import Aircraft, City, Kind, Place, Scenario
 from omyn.data.cities import Cities
@@ -22,12 +23,13 @@ class Page:
     def __init__(self, session: Session, folder: Path) -> None:
         self.choices = []  # що людина вибере в системному вікні
         self.closed = threading.Event()
+        self.shown = []  # що програма попросила відкрити поза вікном
         self.heard = []
         self.threads = set()
         self._news = threading.Condition()
         self._number = 0
         desk = Desk(session, Cities(folder), folder)
-        self.thread = SessionThread(desk, self._hear, self._choose, self.closed.set)
+        self.thread = SessionThread(desk, self._hear, self._choose, self.closed.set, self.shown.append)
         self.thread.start()
 
     def _choose(self, need: NeedFile, chosen: Chosen) -> None:
@@ -183,6 +185,16 @@ def test_program_closes_only_when_nothing_is_lost(open_page):
     assert page.send(type="leave")["refused"] == "unsaved" and not page.closed.is_set()
     page.send(type="leave", lose=True)
     assert page.closed.wait(1)
+
+
+def test_licenses_and_code_are_shown_outside(open_page):
+    page = open_page(Session(Scenario()))
+    assert page.send(type="open_outside", what="licenses")["refused"] is None
+    assert page.send(type="open_outside", what="code")["refused"] is None
+    assert page.shown == [Outside.LICENSES, Outside.CODE]
+    page.thread.ask('{"number": 9, "command": {"type": "open_outside", "what": "file:///etc"}}')
+    page.wait(lambda message: message.get("code") == "bad_message")
+    assert len(page.shown) == 2, "сторінка просить лише за назвою, а не за адресою"
 
 
 def test_new_object_comes_with_its_id(open_page):

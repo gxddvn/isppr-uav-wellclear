@@ -64,6 +64,7 @@
 
 .options ul {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* довгий рядок не розпирає список */
   gap: 5px;
   min-height: 0;
   overflow-y: auto;
@@ -75,7 +76,6 @@
   padding-block: 6px;
   justify-content: flex-start;
   width: 100%;
-  gap: 12px;
 }
 
 .stay {

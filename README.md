@@ -1,20 +1,102 @@
-# ISPPR-UAV-WellClear
+<img src="omyn/assets/icon.png" width="72" alt="">
 
-[![CI](https://github.com/gxddvn/isppr-uav-wellclear/actions/workflows/ci.yml/badge.svg)](https://github.com/gxddvn/isppr-uav-wellclear/actions/workflows/ci.yml)
+# Omyn
 
-**Українська** · [English](#in-english)
+**Українська** · [English](README.en.md)
 
-**Omyn** (Омин) — коротка назва програми, від слова «оминути».
+[![CI](https://github.com/gxddvn/isppr-uav-wellclear/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/gxddvn/isppr-uav-wellclear/actions/workflows/ci.yml) [![Ліцензія Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-1746c0)](LICENSE)
 
-Симулятор, який допомагає оператору безпілотника уникати зіткнень: показує політ у 3D, рахує, з ким і коли він зблизиться, і радить маневр.
+**Симулятор, який заздалегідь бачить небезпечне зближення дрона з літаком і радить, куди відвернути.**
 
-> **Програму перебудовуємо.** Уже є карта міста, редактор сцени, маршрути, загрози, поради, готові сценарії та пошук інших міст. Попереду остання перевірка й збірка, яку можна завантажити й відкрити без терміналу.
->
-> Попередня версія працює, вона лежить за тегом [`v0.9.0`](https://github.com/gxddvn/isppr-uav-wellclear/tree/v0.9.0), там і її опис.
+![Дрон і літак летять назустріч. Програма попереджає за 63 секунди, оператор приймає пораду «вправо 90°», і вони розходяться](docs/pictures/demo.uk.gif)
 
-## Як запустити
+## Завантажити
 
-Потрібні [uv](https://docs.astral.sh/uv/) і [Node.js](https://nodejs.org) 22.12 або новіший. Python 3.12 uv поставить сам. На диску програма займе близько 1,5 ГБ, найбільше важить вікно Qt.
+| [**Windows**](https://github.com/gxddvn/isppr-uav-wellclear/releases/latest/download/Omyn-Windows.zip) | [**Mac**](https://github.com/gxddvn/isppr-uav-wellclear/releases/latest/download/Omyn-Mac.zip) |
+|---|---|
+| Windows 10 або 11, 64 біти | процесор Apple (M1 і новіші), macOS 15 або новіша |
+
+Близько 150 МБ, встановлювати нічого не треба: розпакуй і відкрий. Програма безкоштовна й не має платного підпису, тому під час першого запуску система перепитає.
+
+<details>
+<summary><b>Windows</b> показує синє вікно з попередженням</summary>
+
+1. Розпакуй увесь архів. Прямо з нього програма не працює.
+2. Відкрий `Omyn.exe`. У синьому вікні (Windows protected your PC) натисни «Докладніше» (More info), потім «Усе одно запустити» (Run anyway).
+
+Якщо увімкнено Smart App Control, Windows не пустить жодної програми без підпису. Вимикати його заради Omyn не варто: [запусти програму з коду](#запустити-з-коду).
+
+</details>
+
+<details>
+<summary><b>Mac</b> каже, що не може перевірити програму</summary>
+
+1. Перетягни `Omyn.app` у «Програми», відкрий і натисни «Готово».
+2. Відкрий «Системні параметри» → «Приватність і безпека», прогорни до «Безпека» й натисни «Все одно відкрити». Кнопка є приблизно годину після першої спроби.
+3. Підтвердь паролем або відбитком. Далі програма відкривається звичайно.
+
+</details>
+
+Відкриється сцена «Лоб у лоб». Натисни «Старт»: секунд за дванадцять з'являться загроза й порада. Інші готові сценарії лежать у меню зліва вгорі.
+
+## Що вміє
+
+- **Попереджає наперед.** Рахує політ усіх на 90 секунд уперед і каже, хто з ким, де й коли зблизиться.
+- **Радить маневр.** Пробує понад двадцять варіантів: убік, вище, нижче, швидше, повільніше. Біля кожного видно, на скільки розійдуться. Вирішує людина або сама програма.
+- **Літає над справжнім містом.** Київ уже всередині, решту завантажує з OpenStreetMap. Далі інтернет не потрібен.
+- **Дає скласти свою сцену.** Дрони, літаки, гелікоптери, вежі, крани, заборонені зони, маршрути з висотами. Політ можна перемотати, а сцену зберегти у файл.
+
+![Редактор: маршрут із шести точок навколо забороненої зони, нижче профіль висоти](docs/pictures/editor.uk.png)
+
+Сім апаратів одразу, тема «Креслення»:
+
+![Кілька загроз одночасно, до кожної своя порада](docs/pictures/advice.uk.png)
+
+## Як вирішує
+
+1. **Прогноз.** Шлях кожного апарата на 90 секунд уперед, з поворотами, розгоном і набором висоти.
+2. **Зближення.** Найближча точка кожної пари. Небезпечно, коли хтось заходить у зону Well Clear: для літака це 610 м убік і 76 м по висоті.
+3. **Порада.** Кожен маневр летить уперед тим самим кодом, що й справжній політ. Порада — той, що лишається безпечним, навіть коли інші трохи відхиляться, і менше за інших збиває з маршруту.
+
+Формули, джерела чисел і приклад на реальних цифрах: [docs/logic.md](docs/logic.md).
+
+> [!WARNING]
+> Це навчальний симулятор без сертифікації, керувати справжнім польотом за ним не можна. Він знає плани всіх апаратів, а вітру, похибок GPS і висоти будинків не враховує. [Повний перелік обмежень](docs/logic.md#чого-програма-не-вміє).
+
+## Як влаштовано
+
+```mermaid
+flowchart LR
+  subgraph python ["Python"]
+    core["core<br>рух, зближення, поради"]
+    data["data<br>міста й проєкти"]
+    session["session<br>політ і команди"]
+    core --> session
+    data --> session
+  end
+  subgraph page ["Сторінка у вікні Qt, TypeScript"]
+    state["state<br>останній знімок"]
+    scene["scene<br>3D, three.js"]
+    panels["panels<br>панелі, React"]
+    state --> scene
+    state --> panels
+  end
+  session <-->|повідомлення| state
+```
+
+Ядро не знає ні про вікно, ні про сцену: лише Python і NumPy. Повідомлення описано один раз, у Python, а типи для сторінки створюються з них. Кожну зміну GitHub перевіряє в Linux і Windows, збирає програму й сам її відкриває. Докладніше: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Було і стало
+
+Перша версія, тег [`v0.9.0`](https://github.com/gxddvn/isppr-uav-wellclear/tree/v0.9.0): кола на карті, число ризику в консолі, порада окремим вікном. Літак усередині червоного кола знайти непросто.
+
+![Перша версія: темне вікно з картою доріг, колами й консоллю](docs/pictures/before.png)
+
+Від неї лишилася ідея. Логіку, сцену й вікно написано наново, гіфка вгорі показує той самий випадок.
+
+## Запустити з коду
+
+Потрібні [uv](https://docs.astral.sh/uv/) і [Node.js](https://nodejs.org) 22.12 або новіший. Python 3.12 uv поставить сам. На диску це близько 1,5 ГБ, найбільше важить вікно Qt.
 
 ```bash
 git clone https://github.com/gxddvn/isppr-uav-wellclear.git
@@ -22,64 +104,12 @@ cd isppr-uav-wellclear
 uv run omyn
 ```
 
-Перший запуск довший: завантажуються бібліотеки й збирається сторінка. Далі програма відкривається за кілька секунд.
-
-З іншої теки: `uv run --project <шлях до isppr-uav-wellclear> omyn`.
-
-Відкриється сцена «Лоб у лоб»: натисни «Старт», і секунд за дванадцять з'являться загроза й порада. Інші готові сценарії лежать у меню зліва вгорі.
-
-Вікно перевірено на macOS.
-
-## Як програма вирішує
-
-Формули, джерела чисел і чесні обмеження: [docs/logic.md](docs/logic.md).
-
-## Для розробки
-
-Як влаштовано код і як перевірити зміни: [CONTRIBUTING.md](CONTRIBUTING.md).
+Перший запуск довший: завантажуються бібліотеки й збирається сторінка. З іншої теки: `uv run --project <шлях до isppr-uav-wellclear> omyn`.
 
 ## Ліцензія
 
-Автор: [gxddvn](https://github.com/gxddvn). Код під ліцензією Apache License 2.0, див. [LICENSE](LICENSE). Чужі бібліотеки мають свої ліцензії, їх перелічено в [NOTICE](NOTICE).
+Автор: [gxddvn](https://github.com/gxddvn). Код під [Apache License 2.0](LICENSE). Чужі бібліотеки мають свої ліцензії, їх перелічено в [NOTICE](NOTICE). Вікно зроблено на Qt і PySide6 під LGPL 3.0, тексти й адреси вихідного коду [тут](omyn/assets/licenses/README.txt).
 
 Карти: © учасники [OpenStreetMap](https://www.openstreetmap.org/copyright), ліцензія ODbL 1.0.
 
----
-
-# In English
-
-**Omyn** is the short name of the program. It comes from the Ukrainian word for "to go around".
-
-A simulator that helps a drone operator avoid collisions. It shows a flight in 3D, works out whom the drone will come close to and when, and advises a maneuver.
-
-> **The program is being rebuilt.** The city map, the scene editor, routes, threats, advice, ready-made scenarios and the search for other cities are ready. The final check and a build that opens without a terminal are still to come.
->
-> The previous version works. It is kept under the tag [`v0.9.0`](https://github.com/gxddvn/isppr-uav-wellclear/tree/v0.9.0), together with its description.
-
-## Run it
-
-You need [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org) 22.12 or newer. uv installs Python 3.12 by itself. The program takes about 1.5 GB of disk space, most of it for the Qt window.
-
-```bash
-git clone https://github.com/gxddvn/isppr-uav-wellclear.git
-cd isppr-uav-wellclear
-uv run omyn
-```
-
-The first start takes longer: libraries are downloaded and the page is built. After that the program opens in a few seconds.
-
-From another folder: `uv run --project <path to isppr-uav-wellclear> omyn`.
-
-The "Head-on" scene opens: press Start, and in about twelve seconds a threat and advice appear. The other ready-made scenarios are in the menu at the top left.
-
-The window has been checked on macOS.
-
-## How it decides
-
-The formulas, the sources of the numbers and the honest limits: [docs/logic.en.md](docs/logic.en.md).
-
-## License
-
-Author: [gxddvn](https://github.com/gxddvn). The code is under the Apache License 2.0, see [LICENSE](LICENSE). Other people's libraries keep their own licenses, listed in [NOTICE](NOTICE).
-
-Maps: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, under the ODbL 1.0.
+<sub>ISPPR-UAV-WellClear — повна назва проєкту. Omyn — від слова «оминути».</sub>

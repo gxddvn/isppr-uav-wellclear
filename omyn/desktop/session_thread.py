@@ -17,6 +17,7 @@ from omyn.contract import (
     DeskRefusal,
     Hello,
     Open,
+    Outside,
     PageMessage,
     Problem,
     ProblemCode,
@@ -26,8 +27,9 @@ from omyn.contract import (
 )
 from omyn.contract import write_program as write
 from omyn.core.config import STEP_S
+from omyn.desktop.about import VERSION
 from omyn.desktop.city_thread import CityNews
-from omyn.desktop.desk import CloseWindow, Desk, DeskRefused, Done, NeedFile
+from omyn.desktop.desk import CloseWindow, Desk, DeskRefused, Done, NeedFile, ShowOutside
 from omyn.session import Refused
 
 logger = logging.getLogger(__name__)
@@ -43,14 +45,17 @@ class SessionThread(threading.Thread):
         deliver: Callable[[str], None],
         choose_file: Callable[[NeedFile, Chosen], None] = lambda need, chosen: chosen(None),
         close_window: Callable[[], None] = lambda: None,
+        show_outside: Callable[[Outside], None] = lambda what: None,
     ) -> None:
         """
         deliver отримує готові повідомлення для сторінки, choose_file показує системне вікно, close_window закриває
-        програму. Викликаємо їх із цього потоку, і чекати вони не мають. Відповідь chosen може прийти з будь-якого.
+        програму, show_outside відкриває теку чи сайт. Викликаємо їх із цього потоку, і чекати вони не мають. Відповідь
+        chosen може прийти з будь-якого.
         """
         super().__init__(name="session", daemon=True)
         self._choose_file = choose_file
         self._close_window = close_window
+        self._show_outside = show_outside
         self._desk = desk
         self._session = desk.session
         self._deliver = deliver
@@ -117,7 +122,7 @@ class SessionThread(threading.Thread):
         with self._answering(message.number):
             command = message.command
             if isinstance(command, Open):
-                self._send(Hello(), *self._desk.everything(), Reply(message.number))
+                self._send(Hello(VERSION), *self._desk.everything(), Reply(message.number))
             elif isinstance(command, DeskCommand):
                 self._finish(message.number, self._desk.execute(command))
             else:
@@ -132,6 +137,9 @@ class SessionThread(threading.Thread):
             case CloseWindow():
                 self._send(Reply(number))
                 self._close_window()
+            case ShowOutside(what=what):
+                self._show_outside(what)
+                self._send(Reply(number))
             case _:
                 self._send(*done, Reply(number))
 

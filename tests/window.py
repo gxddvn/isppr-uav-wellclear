@@ -25,9 +25,10 @@ from pathlib import Path
 from typing import ClassVar
 
 from openstreetmap import TOWN, found_text, map_text, service
-from PySide6.QtCore import QEventLoop, QPoint, QPointF, Qt, QTimer
-from PySide6.QtGui import QWheelEvent
+from PySide6.QtCore import QEventLoop, QObject, QPoint, QPointF, Qt, QTimer, QUrl, Slot
+from PySide6.QtGui import QDesktopServices, QWheelEvent
 from PySide6.QtTest import QTest
+from PySide6.QtWebEngineCore import QWebEngineScript
 from PySide6.QtWidgets import QApplication
 
 from omyn.contract.samples import two_drones
@@ -39,6 +40,7 @@ from omyn.data.project import read_project
 from omyn.desktop import log
 from omyn.desktop.desk import Desk
 from omyn.desktop.main import create_application
+from omyn.desktop.page import HOME
 from omyn.desktop.page_build import build_if_needed
 from omyn.desktop.window import Window
 from omyn.session import Session, Suggestions, Update, commands
@@ -47,6 +49,10 @@ SIZE = (1024, 740)  # як на GitHub у Windows. Таке вікно майж�
 BUSY_S = 0.3  # стільки програма рахує без перерви раз на секунду
 MEASURE_S = 4
 PLAY, BEST = ".profile button.main", ".choice.best"
+# Рядки поради, які не вмістилися. Українською вони найдовші
+CUT = """[...document.querySelectorAll(".options ul, .options ul *")]
+    .filter((one) => one.scrollWidth > one.clientWidth + 1 && getComputedStyle(one).overflowX !== "visible")
+    .map((one) => one.textContent).join("; ")"""
 SMOOTH_FPS = 50
 LONGEST_MS = 100  # довша пауза між кадрами — вже ривок
 
@@ -62,6 +68,7 @@ window.gaps = []; (function count(last) {
 })(0)
 """
 
+NO_GRAPHICS = "HTMLCanvasElement.prototype.getContext = () => null"
 
 ASK_SERVER = """
 fetch("http://HOST/fetch", { mode: "no-cors" }).catch(() => 0);
@@ -302,6 +309,7 @@ def run(photo: str | None, smooth: bool, folder: Path) -> None:
     print("✓ камера слухається колеса й кнопки")
 
     restyle(check)
+    refer(check)
 
     reached = check.reached_from_page()
     assert not reached, f"сторінка дісталася до {reached}"
@@ -334,6 +342,7 @@ def run(photo: str | None, smooth: bool, folder: Path) -> None:
     travel(cities, folder)
     show(cities, folder)
     decide(cities, folder)
+    explain(cities, folder)
 
 
 def restyle(check: Check) -> None:
@@ -353,6 +362,39 @@ def restyle(check: Check) -> None:
     check.wait("апарати після зміни", lambda: check.box(".mark[data-id=a1]"), seconds=5)
     assert check.frames()[-1]["state"] == "flying" and check.frames()[-1]["time"] > before, "політ не пережив зміни"
     print("✓ тему й мову міняють посеред польоту")
+
+
+class Outside(QObject):
+    """Замість системи отримує адреси, які програма хоче відкрити: ні Finder, ні браузер не з'являться."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.opened: list[QUrl] = []
+        for scheme in ("file", "https"):
+            QDesktopServices.setUrlHandler(scheme, self, "hear")
+
+    @Slot(QUrl)
+    def hear(self, address: QUrl) -> None:
+        self.opened.append(address)
+
+    def close(self) -> None:
+        for scheme in ("file", "https"):
+            QDesktopServices.unsetUrlHandler(scheme)
+
+
+def refer(check: Check) -> None:
+    """Код і тексти ліцензій відкриваються поза вікном програми."""
+    outside = Outside()
+    check.press(".tools button[aria-expanded]")
+    check.press(".about button:first-of-type")
+    check.press(".about button:last-of-type")
+    check.wait("дві адреси", lambda: len(outside.opened) == 2, seconds=5)
+    check.press(".tools button[aria-expanded]")
+    outside.close()
+    code, licenses = outside.opened
+    assert code.host() == "github.com", code
+    assert Path(licenses.toLocalFile(), "LGPL-3.0.txt").is_file(), licenses
+    print("✓ код і тексти ліцензій відкриваються поза вікном")
 
 
 def build(cities: Cities, folder: Path) -> None:
@@ -529,6 +571,7 @@ def decide(cities: Cities, folder: Path) -> None:
     session.execute(commands.Pause())
     check = Check(session, cities, folder)
     check.wait("пораду", lambda: check.box(BEST))
+    assert not (cut := check.js(CUT)), f"у списку маневрів обрізано: {cut}"
     check.press(PLAY)
     check.wait("політ", lambda: check.frames()[-1]["state"] == "flying", seconds=5)
     check.press(".decision .segments label:last-child")
@@ -543,6 +586,23 @@ def decide(cities: Cities, folder: Path) -> None:
     assert all(frame["state"] == "flying" for frame in check.frames()[-10:]), "політ зупинився сам"
     print("✓ пораду приймають одним кліком, політ не зупиняється")
     check.close()
+
+
+def explain(cities: Cities, folder: Path) -> None:
+    """Комп'ютер без 3D-графіки: сцени немає, але програма каже чому, а не мовчить порожнім вікном."""
+    check = Check(BusySession(replace(two_drones(), city=KYIV)), cities, folder)
+    script = QWebEngineScript()
+    script.setSourceCode(NO_GRAPHICS)
+    script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+    script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
+    check.window.page.scripts().insert(script)
+    check.window.view.load(HOME)
+    check.wait("пояснення, чому немає сцени", lambda: check.box(".message.problem"))
+    check.press(PLAY)
+    check.wait("політ без сцени", lambda: check.frames()[-1]["time"] > 0, seconds=5)
+    assert check.box(".message.problem"), "пояснення зникло, а сцени так і немає"
+    check.close()
+    print("✓ без 3D-графіки програма пояснює, чого бракує")
 
 
 def main() -> int:

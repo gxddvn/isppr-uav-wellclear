@@ -1,0 +1,53 @@
+OMYN ДЛЯ WINDOWS
+================
+
+Потрібна 64-розрядна Windows 10 або 11.
+
+Як відкрити:
+
+1. Розпакуй увесь архів у будь-яку теку. Прямо з архіву програма не працює: їй потрібна тека _internal поруч.
+2. Відкрий Omyn.exe.
+3. Програма безкоштовна й не має платного підпису, тому Windows може показати синє вікно з попередженням
+   (Windows protected your PC). Натисни «Докладніше» (More info), потім «Усе одно запустити» (Run anyway).
+
+Якщо Windows узагалі не дає запустити, увімкнено Smart App Control. Він не пускає жодних програм без підпису, і
+винятку для однієї програми не має. Вимикати його заради Omyn не радимо: запусти програму з коду, як описано на сайті.
+
+Налаштування, завантажені міста й журнал лежать у теці %APPDATA%\Omyn
+Щоб прибрати програму, видали її теку й цю.
+
+Програма навчальна. Керувати справжнім польотом за нею не можна.
+
+Ліцензії. Код Omyn: Apache 2.0. Вікно зроблено на Qt і PySide6 під LGPL 3.0. Усі тексти ліцензій, адреси вихідного коду
+й спосіб замінити Qt на свою збірку: у програмі «Налаштування» → «Тексти ліцензій», або тека
+_internal\omyn\assets\licenses, почни з README.txt.
+
+Код і нові версії: https://github.com/gxddvn/isppr-uav-wellclear
+
+
+OMYN FOR WINDOWS
+================
+
+You need 64-bit Windows 10 or 11.
+
+How to open it:
+
+1. Extract the whole archive to any folder. The program does not run from inside the archive: it needs the _internal
+   folder next to it.
+2. Open Omyn.exe.
+3. The program is free and has no paid signature, so Windows may show a blue window, "Windows protected your PC".
+   Click More info, then Run anyway.
+
+If Windows does not let it start at all, Smart App Control is on. It blocks every unsigned program and has no exception
+for a single one. Do not turn it off for the sake of Omyn: run the program from its code instead, as the site describes.
+
+Settings, downloaded cities and the log are kept in %APPDATA%\Omyn
+To remove the program, delete its folder and that one.
+
+This is a study project. Do not fly a real aircraft by it.
+
+Licenses. The code of Omyn: Apache 2.0. The window is made with Qt and PySide6 under the LGPL 3.0. All license texts,
+where to get the source code and how to replace Qt with your own build: in the program, "Settings" →
+"License texts", or the folder _internal\omyn\assets\licenses, start with README.txt.
+
+Code and new versions: https://github.com/gxddvn/isppr-uav-wellclear

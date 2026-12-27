@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
-import { type CameraMode, type CameraWish, type Covered, type PageMode, type PageState, Store } from "./store";
+import { type CameraMode, type CameraWish, type Covered, type PageMode, type PageState, Store, trouble } from "./store";
 
 export const StoreContext = createContext(new Store());
 
@@ -38,4 +38,4 @@ export { concernOf, declinedOf, focusOf, maneuverOf, objectOf } from "./focus";
 export { changed, changing, inserted, type PointChange, type Stop, stopsOf } from "./route";
 export { snapped } from "./snap";
 export { isAircraft, LISTED, type Thing } from "./things";
-export { type CameraMode, type CameraWish, type Covered, type PageMode, type PageState, Store };
+export { type CameraMode, type CameraWish, type Covered, type PageMode, type PageState, Store, trouble };

@@ -32,7 +32,27 @@ uv run python tests/window.py --photo window.png
 uv run python tests/demo.py crossing
 ```
 
-На кожен пуш GitHub (`.github/workflows/ci.yml`) запускає перевірку в Linux і Windows, а у Windows ще й відкриває вікно. Його знімок лежить у результатах запуску, `window-windows`.
+На кожен пуш GitHub (`.github/workflows/ci.yml`) запускає перевірку в Linux і Windows, а у Windows ще й відкриває вікно. Його знімок лежить у результатах запуску, `window-windows`. Там само збираються програми для Mac і Windows.
+
+## Зібрати програму
+
+```bash
+uv run --group build python packaging/build.py
+```
+
+У теці `dist` з'являться програма й архів: `Omyn-Mac.zip` або `Omyn-Windows.zip`. Кожна система збирає лише для себе. Python для збірки має бути від uv: інші шукають сертифікати у своїй теці, і на чужому комп'ютері міста не завантажилися б.
+
+Що входить у збірку, описує `packaging/omyn.spec`. Зайві частини Qt він викидає, а `packaging/build.py` перевіряє, чи не лишилося тих, які можна брати лише під GPL. Тексти ліцензій Qt і Chromium лежать у `omyn/assets/licenses`, решту збірка бере зі встановлених бібліотек. Змінилася версія Qt — онови тексти з [doc.qt.io](https://doc.qt.io/qt-6/licenses-used-in-qt.html) і адреси коду в `README.txt` поруч із ними. Тексти бібліотек усередині Python беремо з [python-build-standalone](https://github.com/astral-sh/python-build-standalone).
+
+Перевірити архів ззовні: розпакувати, відкрити у фоні, прийняти пораду, змінити тему, закрити й відкрити знову. У Windows це робить лише GitHub: там перевірка змінила б твої власні налаштування Omyn.
+
+```bash
+uv run python tests/built.py dist/Omyn-Mac.zip --background
+```
+
+Готові файли GitHub віддає внизу сторінки запуску, у розділі Artifacts. Тег `v1.0.0` створює чернетку релізу з ними й нотатками з `docs/releases/1.0.0.md`, публікує її людина. Перед новим тегом зміни версію в `pyproject.toml` і напиши нотатки.
+
+Значок малює `packaging/icon.svg`. Після зміни онови картинку для вікна: `uv run python packaging/icons.py`.
 
 ## Як усе влаштовано
 
@@ -53,8 +73,10 @@ omyn/              програма, Python
   contract/        повідомлення між програмою і сторінкою
   desktop/         вікно, потоки
   assets/cities/   Київ, з яким відкривається програма
+  assets/licenses/ тексти ліцензій Qt, Chromium і бібліотек Python
   assets/page/     зібрана сторінка, у git її немає
-docs/              як програма вирішує: формули, джерела, обмеження
+docs/              як програма вирішує: формули, джерела, обмеження; картинки й нотатки релізів
+packaging/         збірка програми для Mac і Windows, значок, пояснення, як відкрити
 ui/                сторінка, TypeScript
   link/            зв'язок із програмою
   state/           останній знімок, вибране, плавний рух

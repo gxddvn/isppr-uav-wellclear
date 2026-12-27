@@ -1,7 +1,7 @@
 // Де що стоїть: рядок угорі, порада праворуч, профіль висоти внизу. Решту вікна лишаємо сцені.
 
 import { type ReactNode, useLayoutEffect, useRef } from "react";
-import { usePageState, useStore } from "../state";
+import { trouble, usePageState, useStore } from "../state";
 import { text } from "../texts";
 import { CameraButtons } from "./CameraButtons";
 import { CityNotice } from "./cities/CityNotice";
@@ -17,9 +17,10 @@ import { TopBar } from "./TopBar";
 export function Panels({ children }: { children?: ReactNode }) {
   const box = useCovering();
   useKeys();
-  const { scene, frame, refused, problem, mode } = usePageState();
+  const state = usePageState();
+  const { scene, frame, mode } = state;
   if (!scene || !frame) return null;
-  const wrong = problem ?? refused;
+  const wrong = trouble(state);
   const editing = mode === "edit";
   return (
     <div className="panels" ref={box}>
@@ -61,7 +62,8 @@ function useCovering() {
   useLayoutEffect(() => {
     const parts = shown ? [...(box.current?.querySelectorAll("[data-covers]") ?? [])] : [];
     const measure = () => {
-      const covered = { left: 0, top: 0, right: 0, bottom: 0 };
+      const island = box.current?.querySelector(".camera")?.getBoundingClientRect() ?? null;
+      const covered = { left: 0, top: 0, right: 0, bottom: 0, island };
       for (const part of parts) {
         const { top, bottom, left, right, width } = part.getBoundingClientRect();
         if (!width) continue;

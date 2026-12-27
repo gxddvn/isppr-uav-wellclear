@@ -7,6 +7,7 @@ The program is built with other people's work. It keeps its own licenses:
 
 Qt, Qt WebEngine and PySide6   LGPL 3.0, https://doc.qt.io/qt-6/licensing.html
   Qt WebEngine includes Chromium, https://doc.qt.io/qt-6/qtwebengine-licensing.html
+  The license texts, the source code and how to replace Qt: omyn/assets/licenses/README.txt
 three.js                       MIT, https://github.com/mrdoob/three.js
 React                          MIT, https://github.com/facebook/react
 Onest                          SIL OFL 1.1, https://github.com/googlefonts/onest

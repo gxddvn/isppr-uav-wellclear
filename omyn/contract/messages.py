@@ -110,6 +110,19 @@ class SaveFile:
     type: Literal["save_file"] = "save_file"
 
 
+class Outside(StrEnum):
+    """Що програма вміє відкрити поза своїм вікном."""
+
+    LICENSES = "licenses"  # тека з текстами ліцензій
+    CODE = "code"  # сторінка проєкту в браузері
+
+
+@dataclass(frozen=True, slots=True)
+class OpenOutside:
+    what: Outside
+    type: Literal["open_outside"] = "open_outside"
+
+
 DeskCommand = (
     ChangeSettings
     | FindCity
@@ -120,6 +133,7 @@ DeskCommand = (
     | OpenDemo
     | OpenFile
     | SaveFile
+    | OpenOutside
     | Leave
 )
 
@@ -134,6 +148,7 @@ class PageMessage:
 class Hello:
     """Перше, що чує сторінка."""
 
+    version: str  # версія програми, для людини
     contract: int = CONTRACT_VERSION
     type: Literal["hello"] = "hello"
 

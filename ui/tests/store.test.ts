@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Command, News, Reply } from "../link";
 import { flight, messages } from "../link/samples";
-import { Store } from "../state/store";
+import { Store, trouble } from "../state/store";
 
 function opened() {
   const store = new Store();
@@ -76,7 +76,7 @@ test("доки тягнуть повзунок, наступна перемот�
 
 test("програма іншої версії — це проблема, а не мовчання", () => {
   const store = new Store();
-  store.receive({ type: "hello", contract: 999 });
+  store.receive({ type: "hello", version: "9.0.0", contract: 999 });
   expect(store.state().problem).toBe("other_version");
 });
 
@@ -94,6 +94,27 @@ async function answering(...answers: { refused?: Reply["refused"]; created?: str
   });
   return { store, sent, after: () => sent.slice(1) };
 }
+
+test("3D-графіки немає — людина знає чому, хоч би що натискала", async () => {
+  const { store, ready } = opened();
+  await ready;
+  store.cannotDraw();
+  await store.send({ type: "start" });
+  expect(store.state().problem).toBe("no_graphics");
+});
+
+test("без 3D-графіки видно й чому не вдалася команда", async () => {
+  const { store, refused, ready } = opened();
+  await ready;
+  store.cannotDraw();
+  expect(trouble(store.state())).toBe("no_graphics");
+  refused.value = "not_flying";
+  await store.send({ type: "pause" });
+  expect(trouble(store.state())).toBe("not_flying");
+  refused.value = null;
+  await store.send({ type: "start" });
+  expect(trouble(store.state())).toBe("no_graphics");
+});
 
 test("незбережене: зберегти й піти далі", async () => {
   const { store, after } = await answering({ refused: "unsaved" });

@@ -213,3 +213,6 @@ ml/datasets/*.csv
 # Сторінка: бібліотеки й зібрані файли, їх створює npm
 ui/node_modules/
 omyn/assets/page/
+
+# Збірка програми: опис для PyInstaller наш, а не створений
+!packaging/omyn.spec

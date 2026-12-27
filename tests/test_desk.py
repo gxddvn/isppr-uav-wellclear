@@ -1,6 +1,7 @@
 """Налаштування й карти міст, як їх просить сторінка."""
 
 import json
+import tomllib
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
@@ -17,6 +18,8 @@ from omyn.contract import (
     NewScene,
     OpenDemo,
     OpenFile,
+    OpenOutside,
+    Outside,
     RemoveCity,
     SaveFile,
 )
@@ -28,12 +31,14 @@ from omyn.data.cities.city_map import drawn
 from omyn.data.demos import DEMOS, Demo
 from omyn.data.project import ProjectProblem, read_project
 from omyn.data.settings import Language, Theme, language_of
+from omyn.desktop.about import LICENSES, VERSION, address
 from omyn.desktop.city_thread import CityThread, Failed, Found, Loaded, Loading
-from omyn.desktop.desk import CloseWindow, Desk, DeskRefused, NeedFile
+from omyn.desktop.desk import CloseWindow, Desk, DeskRefused, NeedFile, ShowOutside
 from omyn.session import Session
 from omyn.session.commands import AddAircraft, Start
 
 OLD = Path(__file__).parent / "projects" / "old_uav_scenario_1.json"
+PROJECT = Path(__file__).parents[1] / "pyproject.toml"
 SMALL = City("relation/7", "Містечко", CENTER)
 
 
@@ -309,3 +314,14 @@ def test_map_of_the_open_scene_keeps_its_centre(cities, tmp_path, monkeypatch):
     desk.hear(Found("Село", (FOUND,)))
     desk.execute(DownloadCity("relation/8"))
     assert asked == [Place(here), Place(here, "Область")]
+
+
+# --- про програму ---
+def test_licenses_and_code_open_outside_the_window(cities, tmp_path):
+    assert open_desk(cities, tmp_path).execute(OpenOutside(Outside.LICENSES)) == ShowOutside(Outside.LICENSES)
+    assert address(Outside.LICENSES).startswith("file:///") and LICENSES.is_dir()
+    assert address(Outside.CODE) == tomllib.loads(PROJECT.read_text(encoding="utf-8"))["project"]["urls"]["Homepage"]
+
+
+def test_version_is_the_one_of_the_project():
+    assert tomllib.loads(PROJECT.read_text(encoding="utf-8"))["project"]["version"] == VERSION
