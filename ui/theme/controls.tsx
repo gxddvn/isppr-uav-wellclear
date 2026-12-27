@@ -4,14 +4,15 @@ import { Icon, type IconName } from "./icons";
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   readonly icon?: IconName;
   readonly look?: "main" | "quiet";
+  readonly turn?: number; // поворот значка, градуси за годинниковою стрілкою
   readonly hint?: string; // що робить кнопка, на якій лише значок
 }
 
-export function Button({ icon, look, hint, children, className = "", ...rest }: ButtonProps) {
+export function Button({ icon, turn, look, hint, children, className = "", ...rest }: ButtonProps) {
   const classes = [look, children ? null : "only-icon", className].filter(Boolean).join(" ");
   return (
     <button type="button" className={classes || undefined} title={hint} aria-label={hint} {...rest}>
-      {icon && <Icon name={icon} />}
+      {icon && <Icon name={icon} turn={turn} />}
       {children}
     </button>
   );

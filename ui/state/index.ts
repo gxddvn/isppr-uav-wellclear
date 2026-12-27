@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
-import { type PageState, Store } from "./store";
+import { type CameraMode, type CameraWish, type PageState, Store } from "./store";
 
 export const StoreContext = createContext(new Store());
 
@@ -13,4 +13,4 @@ export function usePageState(): PageState {
 }
 
 export type { Aircraft, AircraftNow, Kind, Obstacle, Scene, State } from "../link";
-export { type PageState, Store };
+export { type CameraMode, type CameraWish, type PageState, Store };

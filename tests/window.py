@@ -20,8 +20,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import ClassVar
 
-from PySide6.QtCore import QEventLoop, QPoint, Qt, QTimer
+from PySide6.QtCore import QEventLoop, QPoint, QPointF, Qt, QTimer
+from PySide6.QtGui import QWheelEvent
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
 
 from omyn.data.cities import Cities
 from omyn.desktop import log
@@ -111,6 +113,13 @@ class Check:
     def click(self, x: float, y: float) -> None:
         QTest.mouseClick(self.window.view.focusProxy(), Qt.MouseButton.LeftButton, pos=QPoint(round(x), round(y)))
 
+    def turn_wheel(self, x: float, y: float, steps: int) -> None:
+        target = self.window.view.focusProxy()
+        at, buttons, keys = QPointF(x, y), Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier
+        phase, delta = Qt.ScrollPhase.NoScrollPhase, QPoint(0, 120 * steps)
+        event = QWheelEvent(at, QPointF(target.mapToGlobal(at)), QPoint(), delta, buttons, keys, phase, False)
+        QApplication.sendEvent(target, event)
+
     def box(self, selector: str) -> dict[str, float] | None:
         found = self.js(
             f"(() => {{ const e = document.querySelector('{selector}'); if (!e) return ''; "
@@ -186,6 +195,16 @@ def run(photo: str | None, smooth: bool) -> None:
         chosen = f".mark[data-id={aircraft}] .selected"
         check.wait(f"вибраний {aircraft}", lambda selector=chosen: check.box(selector), seconds=5)
     print("✓ клік по апарату вибирає його")
+
+    whole = ".camera button:first-child[aria-pressed=true]"
+    assert check.box(whole), "камера спочатку показує всю сцену"
+    check.turn_wheel(SIZE[0] / 2, SIZE[1] / 2, steps=2)
+    check.wait("наближення колесом", lambda: not check.box(whole), seconds=5)
+    camera = check.box(".camera button:first-child")
+    assert camera
+    check.click(camera["left"] + camera["width"] / 2, camera["top"] + camera["height"] / 2)
+    check.wait("знову всю сцену", lambda: check.box(whole), seconds=5)
+    print("✓ камера слухається колеса й кнопки")
 
     reached = check.reached_from_page()
     assert not reached, f"сторінка дісталася до {reached}"

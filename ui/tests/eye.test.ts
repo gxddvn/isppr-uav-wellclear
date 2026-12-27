@@ -3,6 +3,9 @@ import {
   allowed,
   axes,
   between,
+  centered,
+  DISTANCE,
+  dragged,
   type Eye,
   fitAll,
   fitBest,
@@ -12,7 +15,10 @@ import {
   PITCH,
   type Point,
   type Screen,
+  seesAll,
   standsAt,
+  turned,
+  zoomed,
 } from "../scene/eye";
 
 const SCREENS: Screen[] = [
@@ -100,4 +106,75 @@ test("на крайніх кутах немає ділення на нуль, а
 test("камера повертається найкоротшим боком", () => {
   const eye = { x: 0, y: 0, distance: 100, course: 350, pitch: 40 };
   expect(between(eye, { ...eye, course: 10 }, 0.5).course).toBeCloseTo(0);
+});
+
+const EYES: Eye[] = [PITCH.least, 38, PITCH.most].flatMap((pitch) =>
+  [0, 130, 270].map((course) => ({ x: 300, y: -200, distance: 1500, course, pitch })),
+);
+
+test("карта їде за курсором, як би не була повернута камера", () => {
+  for (const screen of SCREENS)
+    for (const eye of EYES) {
+      const [from, to] = [middle(screen), { x: middle(screen).x + 90, y: middle(screen).y + 40 }];
+      const taken = groundUnder(from, eye, screen) as Point;
+      const { x, y } = pixel(taken, dragged(eye, from, to, screen), screen);
+      expect(x).toBeCloseTo(to.x, 3);
+      expect(y).toBeCloseTo(to.y, 3);
+    }
+});
+
+test("наближення йде до курсора, і точка під ним не зрушує навіть посеред руху", () => {
+  for (const screen of SCREENS)
+    for (const eye of EYES) {
+      const cursor = { x: screen.free.left + 200, y: middle(screen).y + 60 };
+      const under = groundUnder(cursor, eye, screen) as Point;
+      const next = zoomed(eye, 0.4, screen, cursor);
+      expect(next.distance).toBeCloseTo(600);
+      for (const part of [0.3, 0.8, 1]) {
+        const { x, y } = pixel(under, between(eye, next, part), screen);
+        expect(x).toBeCloseTo(cursor.x, 3);
+        expect(y).toBeCloseTo(cursor.y, 3);
+      }
+    }
+});
+
+test("апарат, за яким стежимо, посередині вільного місця", () => {
+  for (const screen of SCREENS)
+    for (const eye of EYES) {
+      const drone = { x: 2000, y: 900, altitude: 120 };
+      const { x, y } = pixel(drone, centered(eye, drone), screen);
+      expect(x).toBeCloseTo(middle(screen).x, 3);
+      expect(y).toBeCloseTo(middle(screen).y, 3);
+    }
+});
+
+test("видно, коли апарат вилетів за край або сховався за панель", () => {
+  const [, screen] = SCREENS as [Screen, Screen];
+  const eye = fitAll(SCENE, { course: 0, pitch: 38 }, screen, { x: 40, y: 40 });
+  expect(seesAll(eye, SCENE, screen, { x: 20, y: 20 })).toBe(true);
+  expect(seesAll(eye, [...SCENE, { x: 9000, y: 0, altitude: 100 }], screen)).toBe(false);
+  expect(seesAll(eye, [{ x: 0, y: -90_000, altitude: 100 }], screen)).toBe(false);
+});
+
+test("жодних нескінченностей, хоч би куди відвели камеру й курсор", () => {
+  const extremes = [-1e6, -1, 0, 1, 1e6];
+  for (const screen of SCREENS)
+    for (const distance of [DISTANCE.least, DISTANCE.most])
+      for (const one of EYES) {
+        const eye = { ...one, distance };
+        for (const x of [0, screen.width])
+          for (const y of [0, screen.height]) {
+            const moved = [
+              dragged(eye, { x, y }, middle(screen), screen),
+              dragged(eye, middle(screen), { x, y }, screen),
+            ];
+            const closer = [0, 1e-9, 1, 1e9].map((times) => zoomed(eye, times, screen, { x, y }));
+            const around = extremes.map((by) => turned(eye, by, by));
+            for (const next of [...moved, ...closer, ...around]) {
+              expect(Object.values(next).every(Number.isFinite)).toBe(true);
+              expect(next.pitch).toBeGreaterThanOrEqual(PITCH.least);
+              expect(next.pitch).toBeLessThanOrEqual(PITCH.most);
+            }
+          }
+      }
 });

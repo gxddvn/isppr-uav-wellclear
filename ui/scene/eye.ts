@@ -22,9 +22,16 @@ export interface Screen {
   readonly free: { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number };
 }
 
+export interface Pixel {
+  readonly x: number;
+  readonly y: number;
+}
+
 export const FIELD_OF_VIEW = 35; // градуси по вертикалі всього вікна
 export const PITCH = { least: 12, usual: 38, most: 89.5 };
 export const DISTANCE = { least: 60, most: 150_000 };
+const FARTHEST = 4; // за точку землі, далі ніж стільки відстаней камери, не беремося: біля обрію карта стрибала б
+const TURN = 0.3; // градусів на одну точку екрана
 const NO_MARGIN = { x: 0, y: 0 }; // точок екрана від краю до крайньої точки
 const LOWEST = 5; // камера не опускається нижче, метри
 
@@ -61,7 +68,7 @@ export function focal(screen: Screen): number {
 }
 
 /** Середина вільної частини вікна: туди дивиться камера. */
-export function middle({ free }: Screen): { x: number; y: number } {
+export function middle({ free }: Screen): Pixel {
   return { x: (free.left + free.right) / 2, y: (free.top + free.bottom) / 2 };
 }
 
@@ -137,19 +144,23 @@ export function fitBest(points: readonly Point[], pitch: number, screen: Screen,
 
 /** Частина шляху від одного погляду до іншого, part від 0 до 1. */
 export function between(from: Eye, to: Eye, part: number): Eye {
-  const mix = (a: number, b: number) => a + (b - a) * part;
+  const mix = (a: number, b: number, share = part) => a + (b - a) * share;
   const turn = ((to.course - from.course + 540) % 360) - 180;
+  const distance = Math.exp(mix(Math.log(from.distance), Math.log(to.distance))); // рівно на око
+  // Коли наближаємось, зсув іде разом із відстанню: тоді точка під курсором стоїть на місці
+  const closer = to.distance - from.distance;
+  const share = Math.abs(closer) > from.distance * 0.001 ? (distance - from.distance) / closer : part;
   return {
-    x: mix(from.x, to.x),
-    y: mix(from.y, to.y),
-    distance: Math.exp(mix(Math.log(from.distance), Math.log(to.distance))), // рівно на око
+    x: mix(from.x, to.x, share),
+    y: mix(from.y, to.y, share),
+    distance,
     course: (from.course + turn * part + 360) % 360,
     pitch: mix(from.pitch, to.pitch),
   };
 }
 
 /** Точка землі під точкою екрана. null — там небо або земля надто далеко. */
-export function groundUnder(pixel: { x: number; y: number }, eye: Eye, screen: Screen, altitude = 0): Point | null {
+export function groundUnder(pixel: Pixel, eye: Eye, screen: Screen, altitude = 0): Point | null {
   const { ahead, right, up } = axes(eye);
   const center = middle(screen);
   const [across, along] = [(pixel.x - center.x) / focal(screen), (center.y - pixel.y) / focal(screen)];
@@ -159,4 +170,55 @@ export function groundUnder(pixel: { x: number; y: number }, eye: Eye, screen: S
   const times = (altitude - from.altitude) / down;
   if (!(down < 0) || times < 0 || times * Math.hypot(x, y) > 2 * DISTANCE.most) return null;
   return { x: from.x + x * times, y: from.y + y * times, altitude };
+}
+
+/** Карту взяли в одній точці екрана й потягли в іншу: земля лишається під курсором. */
+export function dragged(eye: Eye, from: Pixel, to: Pixel, screen: Screen): Eye {
+  const [taken, now] = [near(from, eye, screen), near(to, eye, screen)];
+  if (!taken || !now) return eye;
+  return allowed({ ...eye, x: eye.x + taken.x - now.x, y: eye.y + taken.y - now.y });
+}
+
+/** Стати в times разів далі, але точку землі під курсором лишити на місці. Без курсора наближаємось до середини. */
+export function zoomed(eye: Eye, times: number, screen: Screen, cursor?: Pixel): Eye {
+  const next = allowed({ ...eye, distance: eye.distance * times });
+  const under = cursor && near(cursor, eye, screen);
+  if (!under) return next;
+  const share = 1 - next.distance / eye.distance;
+  return { ...next, x: eye.x + (under.x - eye.x) * share, y: eye.y + (under.y - eye.y) * share };
+}
+
+/** Обійти навколо середини екрана: праворуч-ліворуч і вище-нижче. */
+export function turned(eye: Eye, dx: number, dy: number): Eye {
+  return allowed({ ...eye, course: eye.course + dx * TURN, pitch: eye.pitch + dy * TURN });
+}
+
+/** Той самий погляд, але посередині — ця точка неба, а не землі. */
+export function centered(eye: Eye, { x, y, altitude }: Point): Eye {
+  const { ahead } = axes(eye);
+  return { ...eye, x: x - (ahead[0] / ahead[2]) * altitude, y: y - (ahead[1] / ahead[2]) * altitude };
+}
+
+/** Чи видно всі точки: кожна у вільній частині вікна, не ближче до краю, ніж margin. */
+export function seesAll(eye: Eye, points: readonly Point[], screen: Screen, margin = NO_MARGIN): boolean {
+  const { ahead, right, up } = axes(eye);
+  const from = standsAt(eye);
+  const center = middle(screen);
+  const { left, top, right: end, bottom } = screen.free;
+  return points.every(({ x, y, altitude }) => {
+    const way: Vector = [x - from.x, y - from.y, altitude - from.altitude];
+    const depth = dot(way, ahead);
+    if (depth <= 0) return false;
+    const pixel = {
+      x: center.x + (dot(way, right) / depth) * focal(screen),
+      y: center.y - (dot(way, up) / depth) * focal(screen),
+    };
+    const across = pixel.x >= left + margin.x && pixel.x <= end - margin.x;
+    return across && pixel.y >= top + margin.y && pixel.y <= bottom - margin.y;
+  });
+}
+
+function near(pixel: Pixel, eye: Eye, screen: Screen): Point | null {
+  const found = groundUnder(pixel, eye, screen);
+  return found && Math.hypot(found.x - eye.x, found.y - eye.y) < eye.distance * FARTHEST ? found : null;
 }

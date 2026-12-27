@@ -19,3 +19,11 @@
 .buttons button {
   flex: 1;
 }
+
+.camera {
+  position: fixed;
+  bottom: var(--gap);
+  left: var(--gap);
+  display: flex;
+  padding: 5px;
+}

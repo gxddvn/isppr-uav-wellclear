@@ -17,6 +17,10 @@ import {
 } from "../link";
 import { Smooth } from "./smooth";
 
+/** whole — уся сцена, follow — вибраний апарат, free — людина рухає камеру сама. */
+export type CameraMode = "whole" | "follow" | "free";
+export type CameraWish = "whole" | "follow" | "north";
+
 export interface PageState {
   readonly scene: Scene | null;
   readonly routes: Routes["routes"];
@@ -25,6 +29,7 @@ export interface PageState {
   readonly events: Events["events"];
   readonly frame: Frame | null;
   readonly selected: string | null;
+  readonly camera: { readonly mode: CameraMode; readonly course: number };
   readonly refused: Reply["refused"];
   readonly problem: ProblemCode | "other_version" | null;
 }
@@ -38,10 +43,12 @@ export class Store {
     events: [],
     frame: null,
     selected: null,
+    camera: { mode: "whole", course: 0 },
     refused: null,
     problem: null,
   };
   #link: Link | null = null;
+  #steer: ((wish: CameraWish) => void) | null = null;
   readonly #smooth = new Smooth();
   readonly #listeners = new Set<() => void>();
 
@@ -72,6 +79,26 @@ export class Store {
 
   select(id: string | null): void {
     this.#change({ selected: id });
+  }
+
+  /** Панелі просять камеру, а рухає її сцена. */
+  look(wish: CameraWish): void {
+    this.#steer?.(wish);
+  }
+
+  /** Сцена бере камеру на себе. Повертає, як її віддати. */
+  steers(steer: (wish: CameraWish) => void): () => void {
+    this.#steer = steer;
+    return () => {
+      this.#steer = null;
+    };
+  }
+
+  /** Сцена каже, куди зараз дивиться камера. */
+  cameraIs(mode: CameraMode, course: number): void {
+    const { camera } = this.#state;
+    const rounded = Math.round(course) % 360;
+    if (camera.mode !== mode || camera.course !== rounded) this.#change({ camera: { mode, course: rounded } });
   }
 
   readonly receive = (news: News): void => {
