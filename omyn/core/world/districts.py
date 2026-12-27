@@ -81,6 +81,7 @@ class Ground:
         heights = [scenario.districts.get(district.id, scenario.min_altitude) for district in districts.all]
         self._heights = np.array([*heights, scenario.min_altitude], dtype=float)  # останнє — для NOWHERE, бо це -1
         self._flat = len(set(self._heights.tolist())) == 1
+        self.highest_step = float(np.ptp(self._heights))  # на скільки найвищий район вищий за найнижчий
 
     @staticmethod
     def same(one: Scenario, other: Scenario) -> bool:

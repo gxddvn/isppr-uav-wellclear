@@ -147,6 +147,8 @@ class Pilot:
     def _join(self) -> None:
         pen = self.pen
         drawn, before = len(pen.legs), (pen.time, pen.x, pen.y, pen.course, pen.speed)
+        target = self._target(pen.aim.goal)
+        pen.speed_up((target and target.speed) or self._speed)  # хто завис, той сам на пряму не потрапить
         pen.join(pen.aim)
         if pen.along(pen.aim) > self._length():  # до точки ближче, ніж до прямої: летимо одразу до неї
             del pen.legs[drawn:]

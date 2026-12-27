@@ -80,6 +80,11 @@ class Pen:
         if stop:
             self.brake()
 
+    def speed_up(self, speed: float) -> None:
+        """Розігнатися, летячи прямо. Хто вже летить швидше, той не гальмує."""
+        if self.speed < speed:
+            self.straight((speed**2 - self.speed**2) / (2 * self._limits.push), speed)
+
     def brake(self) -> None:
         self._draw(self.speed / self._limits.push, push=-self._limits.push)
         self.speed = 0.0

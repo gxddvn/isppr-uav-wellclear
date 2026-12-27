@@ -16,7 +16,7 @@ from omyn.core.world import Aircraft, Ground
 
 TINY = 1e-6  # секунди
 REMEMBER_S = 240.0  # план висот пам'ятаємо не весь: horizon лишає від польоту до кінця шляху щонайбільше 210 секунд
-LOOK_BEYOND_S = 60.0  # на стільки далі дивимось на райони: підйом перед вищим починається заздалегідь, секунди
+LOOK_BEYOND_S = 60.0  # щонайменше на стільки далі дивимось на райони, секунди
 
 
 @dataclass(frozen=True, eq=False, slots=True)
@@ -60,7 +60,7 @@ def draw(
     if order is None or order.altitude is None:
         pilot.resume()
     if order is not None:
-        pilot.carry_out(order, until + LOOK_BEYOND_S)
+        pilot.carry_out(order, until + _beyond(aircraft, ground))
     return _finish(aircraft, pilot, order, until, (np.array([time]), np.array([now.altitude])), (), ground)
 
 
@@ -106,9 +106,9 @@ def _finish(
     """Докреслює шлях до until і рахує висоту на новій частині."""
     pen = pilot.pen
     if order is not None and order.until is None and order.maneuver.action is not Action.KEEP:
-        pilot.follow(until + LOOK_BEYOND_S, order.speed, order.altitude)
+        pilot.follow(until + _beyond(aircraft, ground), order.speed, order.altitude)
     else:
-        pilot.follow(until + LOOK_BEYOND_S)
+        pilot.follow(until + _beyond(aircraft, ground))
     legs = (*legs, *pen.legs)
 
     planned = (tuple(pilot.heights.times), tuple(pilot.heights.metres))
@@ -129,7 +129,7 @@ def _climb(
 ) -> tuple[Numbers, Numbers]:
     """Висота вздовж шляху: те, що вже є, і далі до until."""
     began, altitude = float(before[0][-1]), float(before[1][-1])
-    times = grid(began, until + LOOK_BEYOND_S, [*planned[0], until])
+    times = grid(began, until + _beyond(aircraft, ground), [*planned[0], until])
     floor = np.zeros(len(times))
     if aircraft.is_drone:
         floor = ground.min_altitude(*_places(legs, times)) + config.MIN_ALTITUDE_MARGIN
@@ -137,6 +137,11 @@ def _climb(
     ready = times <= until
     new = corners(times[ready], metres[ready])
     return np.concatenate((before[0], new[0][1:])), np.concatenate((before[1], new[1][1:]))
+
+
+def _beyond(aircraft: Aircraft, ground: Ground) -> float:
+    """На скільки секунд далі дивимось на райони: до вищого апарат піднімається заздалегідь."""
+    return max(LOOK_BEYOND_S, ground.highest_step / aircraft.limits.climb) if aircraft.is_drone else LOOK_BEYOND_S
 
 
 def horizon(time: float) -> float:

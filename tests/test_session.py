@@ -418,6 +418,19 @@ def test_route_knows_its_length_and_time():
     assert routes(session)[0].length == pytest.approx(2000, abs=120)
 
 
+@pytest.mark.parametrize("at_end", AtEnd)
+@pytest.mark.parametrize("kind", Kind)
+def test_route_may_go_nowhere(kind, at_end):
+    """Єдина точка там, де апарат і стоїть, лише вище: летіти нікуди, але сцена має лишитися живою."""
+    one = Aircraft("a1", kind, 1, Place(0, 0, 60, 90), 30, (Waypoint(0, 0, 90),), at_end)
+    session = Session(Scenario((one,)))
+    [route] = next(update for update in session.everything() if isinstance(update, Routes)).routes
+    assert route.points
+    session.execute(do.Start())
+    for _ in range(100):
+        session.advance()
+
+
 def test_long_route_is_shown_to_its_end():
     session = Session(Scenario())
     id = session.execute(do.AddAircraft(Kind.WING, 0, 0, altitude=60, speed=20)).created

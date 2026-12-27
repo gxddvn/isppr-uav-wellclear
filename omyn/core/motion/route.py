@@ -73,7 +73,8 @@ def lay_out(one: Flying, time: float, ground: Ground, obstacles: tuple[Obstacle,
     until = horizon(time)
     if ends is not None:
         until = ends if one.aircraft.at_end in (AtEnd.HOVER, AtEnd.BACK) else max(ends, until)
-    legs = [leg for leg in track.legs if leg.begin < until]
+    # Усі точки там, де апарат уже є: маршрут закінчився, не почавшись
+    legs = [leg for leg in track.legs if leg.begin < until] or [track.legs[0]]
     times = _moments(track, legs, until)
     x, y, altitude = track.places(times)
     distance = _distance(legs, times)
@@ -142,7 +143,7 @@ def _distance(legs: list[Leg], times: Numbers) -> Numbers:
 
 
 def _floor(track: Track, begin: float, until: float, ground: Ground) -> tuple[Floor, ...]:
-    times = np.arange(begin, until, config.FORECAST_STEP_S)
+    times = np.arange(begin, max(until, begin + config.FORECAST_STEP_S), config.FORECAST_STEP_S)
     altitudes = ground.min_altitude(*track.places(times)[:2])
     changed = np.concatenate(([True], np.diff(altitudes) != 0))
     return tuple(

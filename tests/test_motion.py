@@ -228,6 +228,16 @@ def test_point_passed_during_the_maneuver_is_not_visited_again():
     assert all(after.y >= before.y - 1e-6 for before, after in zip(path, path[1:], strict=False))
 
 
+@pytest.mark.parametrize("until", [31, 33, 60])
+def test_drone_that_hovered_off_its_line_still_returns(until):
+    """Відлетів убік і там завис, а то й не встиг загальмувати: на пряму треба ще розігнатися."""
+    away = order(take_off(aircraft()), 10, Action.RIGHT, 60)
+    one = order(away, 30, Action.HOVER, until=until)
+    now = one.track.state(until + 60)
+    assert away.track.state(30).x > 100
+    assert (now.x, now.speed) == pytest.approx((0, 15), abs=0.01)
+
+
 def test_hovering_drone_comes_back_to_its_place():
     one = order(take_off(aircraft(speed=0)), 5, Action.LEFT, 90, until=20)
     now = one.track.state(100)
@@ -274,6 +284,16 @@ def test_drone_climbs_before_a_higher_district_and_descends_after(kind, route):
         assert now.altitude >= floor - 1e-6
     assert max(now.altitude for now in path) == pytest.approx(95)
     assert path[0].altitude == path[-1].altitude == pytest.approx(60)
+
+
+def test_climb_to_a_very_high_district_begins_in_time():
+    """Крилу до 505 м підніматися майже дві хвилини."""
+    far = Districts((District("high", "Високий", (square(0, 7000, 500),)),))
+    over = ground(Scenario(min_altitude=30, districts={"high": 500}), far)
+    flight = motion.begin(Scenario((aircraft(Kind.WING),)), over)
+    for _ in range(round(320 / config.STEP_S)):
+        flight = motion.advance(flight, over)
+        assert flight.states()[0].altitude >= flight.floors(over)[0] + config.MIN_ALTITUDE_MARGIN - 1e-6
 
 
 def test_drone_that_starts_too_low_climbs_at_once():
