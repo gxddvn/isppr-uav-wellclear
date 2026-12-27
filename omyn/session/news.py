@@ -6,6 +6,7 @@ from omyn.core import motion
 from omyn.core.alerts import Alert, Pair
 from omyn.core.encounter import Apart
 from omyn.core.motion import Route
+from omyn.core.risk import Reason, assess
 from omyn.core.world import Ground, Obstacle
 from omyn.session.situation import Situation
 from omyn.session.updates import AircraftNow, Event, Events, Frame, Routes, Scene, State, Threat, Threats, Update
@@ -33,7 +34,7 @@ class News:
             threats = tuple(map(_threat, sorted(now.alerts.values(), key=_urgency)))
             if threats != self._threats:
                 self._threats = threats
-                news.append(Threats(threats))
+                news.append(Threats(threats, max((threat.risk for threat in threats), default=0.0)))
         if now.events != self._events:
             self._events = now.events
             news.append(Events(now.events))
@@ -79,7 +80,7 @@ def frame(now: Situation, ground: Ground, state: State, rate: float, since: floa
 
 
 def _threat(alert: Alert) -> Threat:
-    met = alert.encounter
+    met, risk = alert.encounter, assess(alert.encounter)
     return Threat(
         one=met.one,
         other=met.other,
@@ -93,6 +94,8 @@ def _threat(alert: Alert) -> Threat:
         altitude=round(met.altitude, 1),
         violation_in=None if met.violation_in is None else round(met.violation_in, 1),
         nmac_in=None if met.nmac_in is None else round(met.nmac_in, 1),
+        risk=round(risk.value, 2),
+        reasons=tuple(Reason(one.code, round(one.value, 1), round(one.weight, 2)) for one in risk.reasons),
     )
 
 

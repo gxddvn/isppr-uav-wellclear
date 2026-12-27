@@ -13,7 +13,23 @@ from omyn.session import commands as do
 
 def encounter(violation_in, nmac_in=None):
     apart = Apart(100, 0)
-    return Encounter("a", "b", Meeting.HEAD_ON, apart, apart, 10, 0, 0, 60, 0.5, 20, violation_in, nmac_in)
+    return Encounter(
+        one="a",
+        other="b",
+        meeting=Meeting.HEAD_ON,
+        size=config.WELL_CLEAR_DRONES,
+        now=apart,
+        closest=apart,
+        closest_in=10,
+        x=0,
+        y=0,
+        altitude=60,
+        zones=0.5,
+        exposure=0.5,
+        closing=20,
+        violation_in=violation_in,
+        nmac_in=nmac_in,
+    )
 
 
 @pytest.mark.parametrize(

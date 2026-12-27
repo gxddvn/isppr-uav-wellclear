@@ -189,6 +189,14 @@ export interface Problem {
 
 export type ProblemCode = "bad_message" | "internal";
 
+export interface Reason {
+  readonly code: ReasonCode;
+  readonly value: number;
+  readonly weight: number;
+}
+
+export type ReasonCode = "time" | "horizontal" | "vertical" | "closing";
+
 export interface Redo {
   readonly type: "redo";
 }
@@ -295,10 +303,13 @@ export interface Threat {
   readonly altitude: number;
   readonly violation_in: number | null;
   readonly nmac_in: number | null;
+  readonly risk: number;
+  readonly reasons: readonly Reason[];
 }
 
 export interface Threats {
   readonly threats: readonly Threat[];
+  readonly risk: number;
   readonly type: "threats";
 }
 

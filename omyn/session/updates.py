@@ -7,6 +7,7 @@ from typing import Literal
 from omyn.core.alerts import Level
 from omyn.core.encounter import Apart, Meeting
 from omyn.core.motion import Route
+from omyn.core.risk import Reason
 from omyn.core.world import Scenario
 
 
@@ -76,6 +77,8 @@ class Threat:
     altitude: float
     violation_in: float | None  # 0 — уже порушено
     nmac_in: float | None
+    risk: float  # від 0 до 1
+    reasons: tuple[Reason, ...]  # три найважливіші складові ризику
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +86,7 @@ class Threats:
     """Усі загрози просто зараз, найнебезпечніша перша."""
 
     threats: tuple[Threat, ...]
+    risk: float  # загальний: найбільший з усіх
     type: Literal["threats"] = "threats"
 
 

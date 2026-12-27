@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from omyn.core import config, motion
-from omyn.core.encounter import Meeting, Relative, closest, encounters, entry
+from omyn.core.encounter import Meeting, Relative, approach, encounters, entry
 from omyn.core.world import (
     LIMITS,
     NO_DISTRICTS,
@@ -200,8 +200,18 @@ def test_formulas_on_many_pairs_at_once():
     )
     radius, height = np.ones(3), np.ones(3)
     assert entry(where, radius, height).tolist() == pytest.approx([0.5, math.inf, 1 + 1 / 3])
-    found = closest(where, radius, height)
+    found = approach(where, radius, height)
+    assert found.enters.tolist() == entry(where, radius, height).tolist()
     assert (found.time.tolist(), found.zones.tolist()) == ([1, 0, 2], [0, 5, 0])
+
+
+def test_of_two_meetings_the_first_violation_counts():
+    """Через 10 с розійдуться на 20 м, а через 60 с на 5: показати треба ту, що скоріше."""
+    around = (Waypoint(20, 500, 60), Waypoint(1500, 500, 60), Waypoint(1500, -500, 60), Waypoint(5, -500, 60))
+    looping = drone("b", 20, 200, 0, 20, route=(*around, Waypoint(5, 1000, 60)), at_end=AtEnd.AHEAD)
+    [found] = meet(drone("a", 0, 400, 0, 0), looping)
+    assert found.closest_in == pytest.approx(10, abs=0.1)
+    assert found.closest.horizontal == pytest.approx(20, abs=0.1)
 
 
 def test_fifty_aircraft_and_a_hundred_obstacles_are_quick():

@@ -10,7 +10,7 @@ from numpy.typing import NDArray
 
 from omyn.core import config
 from omyn.core.config import Zone
-from omyn.core.encounter.geometry import Numbers, Relative, closest, entry
+from omyn.core.encounter.geometry import Numbers, Relative, approach, entry, exposure
 from omyn.core.motion import Flight, State
 from omyn.core.world import Obstacle, ObstacleKind
 
@@ -38,6 +38,7 @@ class Encounter:
     one: str
     other: str
     meeting: Meeting
+    size: Zone  # Well Clear для цієї пари
     now: Apart
     closest: Apart
     closest_in: float
@@ -45,6 +46,7 @@ class Encounter:
     y: float
     altitude: float
     zones: float  # на скільки Well Clear розійдуться: менше 1 — порушення, 0 — удар
+    exposure: float  # наскільки це близько й скоро, від 0 до 1: основа ризику, geometry.exposure()
     closing: float  # швидкість зближення до найближчої точки, м/с; якщо вже розлітаються — 0
     violation_in: float | None  # через скільки порушать Well Clear, 0 — уже
     nmac_in: float | None  # і критичне зближення
@@ -92,8 +94,7 @@ def _with_aircraft(flight: Flight, ahead: Ahead) -> Iterator[Encounter]:
     first, second, small, radius, height = first[near], second[near], small[near], radius[near], height[near]
     x, y, z = (a[second] - a[first] for a in (ahead.x, ahead.y, ahead.z))
     where = Relative(ahead.times, x, y, z)
-    found = closest(where, radius, height)
-    violation = entry(where, radius, height)
+    found = approach(where, radius, height)
     nmac = entry(where, *_sizes(small, config.NMAC_DRONES, config.NMAC_MANNED))
     for pair in np.flatnonzero(found.zones <= config.FAR_AWAY):
         one, other = flight.flying[first[pair]], flight.flying[second[pair]]
@@ -103,12 +104,14 @@ def _with_aircraft(flight: Flight, ahead: Ahead) -> Iterator[Encounter]:
             one=one.aircraft.id,
             other=other.aircraft.id,
             meeting=_meeting(then, other.track.state(flight.time + moment)),
+            size=config.WELL_CLEAR_DRONES if small[pair] else config.WELL_CLEAR_MANNED,
             now=Apart(float(np.hypot(x[pair, 0], y[pair, 0])), float(z[pair, 0])),
             closest=Apart(float(found.horizontal[pair]), float(found.vertical[pair])),
             closest_in=moment,
             then=then,
             zones=float(found.zones[pair]),
-            violation=violation[pair],
+            exposure=float(found.exposure[pair]),
+            violation=found.enters[pair],
             nmac=nmac[pair],
         )
 
@@ -132,8 +135,14 @@ def _with_obstacles(flight: Flight, obstacles: tuple[Obstacle, ...], ahead: Ahea
     x, y, z = (center[second, axis, None] - a[first] for axis, a in enumerate((ahead.x, ahead.y, ahead.z)))
     where = Relative(ahead.times, x, y, z)
     radius, height = size[second, 0], size[second, 2]
-    found = closest(where, radius + safe.radius, height + safe.height)
-    violation = entry(where, radius + safe.radius, height + safe.height)
+    found = approach(where, radius + safe.radius, height + safe.height)
+    exposed = exposure(
+        ahead.times,
+        np.hypot(
+            np.maximum(np.hypot(x, y) - radius[:, None], 0) / safe.radius,
+            np.maximum(np.abs(z) - height[:, None], 0) / safe.height,
+        ),
+    )
     nmac = entry(where, radius + config.NMAC_OBSTACLE.radius, height + config.NMAC_OBSTACLE.height)
     for pair in range(len(first)):
         one, obstacle = flight.flying[first[pair]], obstacles[second[pair]]
@@ -146,12 +155,14 @@ def _with_obstacles(flight: Flight, obstacles: tuple[Obstacle, ...], ahead: Ahea
                 one=one.aircraft.id,
                 other=obstacle.id,
                 meeting=Meeting.ZONE if obstacle.kind is ObstacleKind.ZONE else Meeting.OBSTACLE,
+                size=safe,
                 now=_to_edge(obstacle, one.track.state(flight.time)),
                 closest=nearest,
                 closest_in=moment,
                 then=then,
                 zones=zones,
-                violation=violation[pair],
+                exposure=float(exposed[pair]),
+                violation=found.enters[pair],
                 nmac=nmac[pair],
             )
 
@@ -161,11 +172,13 @@ def _encounter(
     one: str,
     other: str,
     meeting: Meeting,
+    size: Zone,
     now: Apart,
     closest: Apart,
     closest_in: float,
     then: State,
     zones: float,
+    exposure: float,
     violation: float,
     nmac: float,
 ) -> Encounter:
@@ -174,6 +187,7 @@ def _encounter(
         one=one,
         other=other,
         meeting=meeting,
+        size=size,
         now=now,
         closest=closest,
         closest_in=closest_in,
@@ -181,6 +195,7 @@ def _encounter(
         y=then.y,
         altitude=then.altitude,
         zones=zones,
+        exposure=exposure,
         closing=max(nearer / closest_in, 0.0) if closest_in > 0 else 0.0,
         violation_in=float(violation) if math.isfinite(violation) else None,
         nmac_in=float(nmac) if math.isfinite(nmac) else None,

@@ -18,6 +18,8 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
+from omyn.core import config
+
 Numbers = NDArray[np.float64]
 
 
@@ -32,45 +34,76 @@ class Relative:
 
 
 @dataclass(frozen=True, eq=False, slots=True)
-class Closest:
-    """Найближче зближення кожної пари."""
+class Approach:
+    """
+    Найближче зближення кожної пари. Якщо зона порушиться, то під час першого порушення: пізніше маршрути можуть
+    звести тих самих двох ще раз.
+    """
 
-    time: Numbers
+    enters: Numbers  # коли інший опиниться в зоні; якщо ніколи — нескінченність
+    time: Numbers  # коли буде найближче
     horizontal: Numbers  # метри по карті
     vertical: Numbers  # метри по висоті, плюс — інший вище
     zones: Numbers  # відстань у зонах, те саме q
+    exposure: Numbers  # наскільки це близько й скоро, див. exposure()
 
 
-def closest(where: Relative, radius: Numbers, height: Numbers) -> Closest:
-    x, y, z = where.x, where.y, where.z
-    ax, ay, az = _scaled(where, radius, height)
-    bx, by, bz = (np.diff(a, axis=-1) for a in (ax, ay, az))
-    ax, ay, az = ax[..., :-1], ay[..., :-1], az[..., :-1]
+def approach(where: Relative, radius: Numbers, height: Numbers) -> Approach:
+    start, change = _scaled(where, radius, height)
+    lengths = np.diff(where.times)
+    # найближча точка кожного проміжку
+    (ax, ay, az), (bx, by, bz) = start, change
     speed = bx * bx + by * by + bz * bz
     with np.errstate(divide="ignore", invalid="ignore"):  # летять поруч, відстань не міняється
         s = np.where(speed > 0, np.clip(-(ax * bx + ay * by + az * bz) / speed, 0, 1), 0)
     squared = (ax + s * bx) ** 2 + (ay + s * by) ** 2 + (az + s * bz) ** 2
-    nearest = np.argmin(squared, axis=-1, keepdims=True)
-    s = np.take_along_axis(s, nearest, -1)
+    moments = where.times[:-1] + s * lengths
+
+    begin, inside = _inside(start, change)
+    first, met = np.argmax(inside, axis=-1), inside.any(axis=-1)
+    number = np.arange(inside.shape[-1])
+    after = number >= first[..., None]
+    this_time = after & (np.cumsum(~inside & after, axis=-1) == 0)
+    nearest = np.argmin(np.where(this_time | ~met[..., None], squared, np.inf), axis=-1)
 
     def at(values: Numbers) -> Numbers:
-        before = np.take_along_axis(values, nearest, -1)
-        between: Numbers = (before + s * (np.take_along_axis(values, nearest + 1, -1) - before))[..., 0]
-        return between
+        taken: Numbers = np.take_along_axis(values, nearest[..., None], -1)[..., 0]
+        return taken
 
-    return Closest(
-        time=at(np.broadcast_to(where.times, x.shape)),
-        horizontal=np.hypot(at(x), at(y)),
-        vertical=at(z),
-        zones=np.sqrt(np.take_along_axis(squared, nearest, -1)[..., 0]),
+    def between(values: Numbers) -> Numbers:
+        return at(values[..., :-1] + s * np.diff(values))
+
+    return Approach(
+        enters=_first(where.times, begin, first, met),
+        time=at(moments),
+        horizontal=np.hypot(between(where.x), between(where.y)),
+        vertical=between(where.z),
+        zones=np.sqrt(at(squared)),
+        exposure=exposure(moments, np.sqrt(squared)),
     )
 
 
 def entry(where: Relative, radius: Numbers, height: Numbers) -> Numbers:
     """Коли інший уперше опиниться в зоні. Якщо вже там — перша мить прогнозу, якщо ніколи — нескінченність."""
-    ax, ay, az = _scaled(where, radius, height)
-    bx, by, bz = (np.diff(a, axis=-1) for a in (ax, ay, az))
-    ax, ay, az = ax[..., :-1], ay[..., :-1], az[..., :-1]
+    begin, inside = _inside(*_scaled(where, radius, height))
+    return _first(where.times, begin, np.argmax(inside, axis=-1), inside.any(axis=-1))
+
+
+def exposure(moments: Numbers, zones: Numbers) -> Numbers:
+    """
+    Найбільше за весь прогноз (1 − t/T) / (1 + q²): t — коли це буде, T — довжина прогнозу, q — відстань у зонах.
+    Удар зараз — 1, на межі Well Clear зараз — 0,5, а те, що аж у кінці прогнозу, важить нуль.
+    """
+    worst: Numbers = (np.clip(1 - moments / config.FORECAST_S, 0, 1) / (1 + zones**2)).max(axis=-1)
+    return worst
+
+
+Axes = tuple[Numbers, Numbers, Numbers]
+
+
+def _inside(start: Axes, change: Axes) -> tuple[Numbers, NDArray[np.bool_]]:
+    """Для кожного проміжку: з якої його частки інший у зоні й чи він там узагалі буває."""
+    (ax, ay, az), (bx, by, bz) = start, change
     a, b, c = bx * bx + by * by, ax * bx + ay * by, ax * ax + ay * ay - 1
     with np.errstate(divide="ignore", invalid="ignore"):
         root = np.sqrt(b * b - a * c)  # NaN: пряма повз круг
@@ -82,13 +115,17 @@ def entry(where: Relative, radius: Numbers, height: Numbers) -> Numbers:
         out_layer = np.where(level, np.inf, np.maximum(first, second))
         begin = np.maximum(np.maximum(in_circle, in_layer), 0)
         inside = begin < np.minimum(np.minimum(out_circle, out_layer), 1)  # з NaN порівняння завжди хибне
-    interval = np.argmax(inside, axis=-1)
+    return begin, inside
+
+
+def _first(times: Numbers, begin: Numbers, interval: NDArray[np.int64], met: NDArray[np.bool_]) -> Numbers:
     s = np.take_along_axis(begin, interval[..., None], -1)[..., 0]
-    time = where.times[interval] + s * np.diff(where.times)[interval]
-    entered: Numbers = np.where(inside.any(axis=-1), time, np.inf)
+    entered: Numbers = np.where(met, times[interval] + s * np.diff(times)[interval], np.inf)
     return entered
 
 
-def _scaled(where: Relative, radius: Numbers, height: Numbers) -> tuple[Numbers, Numbers, Numbers]:
+def _scaled(where: Relative, radius: Numbers, height: Numbers) -> tuple[Axes, Axes]:
+    """Відносне місце в зонах: на початку кожного проміжку й на скільки воно за проміжок зміниться."""
     radius, height = np.asarray(radius)[..., None], np.asarray(height)[..., None]
-    return where.x / radius, where.y / radius, where.z / height
+    x, y, z = where.x / radius, where.y / radius, where.z / height
+    return (x[..., :-1], y[..., :-1], z[..., :-1]), (np.diff(x), np.diff(y), np.diff(z))
