@@ -13,6 +13,7 @@
 
 import gzip
 import json
+import zlib
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
@@ -82,8 +83,8 @@ def read_info(path: Path) -> CityInfo:
     try:
         with gzip.open(path, "rb") as file:
             about = ABOUT.validate_json(file.readline())
-    except EOFError as error:
-        raise ValueError("файл обірвано") from error
+    except (EOFError, zlib.error) as error:
+        raise ValueError("файл обірвано або зіпсовано") from error
     districts = tuple(
         District(one.id, one.name, tuple(_metres(ring, about.step) for ring in one.contours), one.name_en)
         for one in about.districts

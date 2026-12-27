@@ -374,6 +374,14 @@ def test_newer_copy_of_a_shipped_city(cities, tmp_path):
     assert (city.path, city.shipped) == (newer, True)
 
 
+def test_spoiled_city_file_never_breaks_the_program(cities, tmp_path):
+    path = put(tmp_path / "cities", "relation/3", "Київ")
+    whole = path.read_bytes()
+    for at in range(len(whole)):
+        path.write_bytes(whole[:at] + bytes([whole[at] ^ 0x55]) + whole[at + 1 :])
+        assert len(cities.all()) <= 1  # або прочитали, або пропустили
+
+
 @pytest.mark.parametrize("content", [b"", b"abc", gzip.compress(b"{}"), "half"])
 def test_broken_city_file_is_skipped(cities, tmp_path, content):
     path = put(tmp_path / "cities", "relation/3", "Київ")
@@ -483,7 +491,7 @@ def test_project_in_another_city_opens_without_internet(server, cities, tmp_path
     path = tmp_path / "Містечко.json"
     write_project(path, Project("Містечко", Scenario((drone,), city=info.city, districts={"relation/31": 70})))
 
-    scenario = read_project(path).scenario
+    scenario = read_project(path, ()).scenario
     saved = cities.find(scenario.city.id)
     session = Session(moved_to(saved.info.city, scenario), Districts(saved.info.districts))
     session.execute(Start())

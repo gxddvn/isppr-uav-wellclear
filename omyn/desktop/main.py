@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication
 from omyn.core.world import Districts
 from omyn.data import KYIV, first_scenario
 from omyn.data.cities import Cities
+from omyn.data.project import moved_to
 from omyn.desktop import log
 from omyn.desktop.page import register_scheme
 from omyn.desktop.page_build import PageNotBuilt, build_if_needed
@@ -39,7 +40,8 @@ def first_session(cities: Cities) -> Session:
     kyiv = cities.find(KYIV.id)
     if kyiv is None:
         logger.warning("Карти Києва немає, летимо без районів")
-    return Session(first_scenario(), Districts(kyiv.info.districts if kyiv else ()))
+        return Session(first_scenario())
+    return Session(moved_to(kyiv.info.city, first_scenario()), Districts(kyiv.info.districts))
 
 
 def main() -> int:
