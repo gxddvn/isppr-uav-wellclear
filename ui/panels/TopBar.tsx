@@ -1,6 +1,6 @@
-import { type Scene, usePageState } from "../state";
+import { type Scene, usePageState, useStore } from "../state";
 import { cityName, text } from "../texts";
-import { LevelMark } from "../theme";
+import { Button, LevelMark } from "../theme";
 import { CameraButtons } from "./CameraButtons";
 import { Settings } from "./settings/Settings";
 
@@ -16,7 +16,23 @@ export function TopBar({ scene: { scenario } }: { scene: Scene }) {
         {text(level)}
       </LevelMark>
       <CameraButtons />
+      <ThemeButton />
       <Settings />
     </header>
+  );
+}
+
+/** Світла карта або синя, як креслення: міняються і карта, і панелі. */
+function ThemeButton() {
+  const store = useStore();
+  const { settings } = usePageState();
+  const blue = settings?.theme === "blue";
+  return (
+    <Button
+      look="quiet"
+      icon="layers"
+      hint={text(blue ? "to_light" : "to_blue")}
+      onClick={() => store.send({ type: "change_settings", theme: blue ? "light" : "blue" })}
+    />
   );
 }

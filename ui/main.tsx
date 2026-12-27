@@ -14,9 +14,10 @@ store.subscribe(() => {
   const { settings } = store.state();
   if (!settings) return;
   speak(settings.language);
+  applyTheme(document.documentElement, settings.theme);
   document.documentElement.lang = settings.language;
 });
-applyTheme(document.documentElement, "light");
+applyTheme(document.documentElement, "light"); // доки програма не сказала, яка тема вибрана
 await fontsLoaded();
 createRoot(document.getElementById("page") as HTMLElement).render(
   <StrictMode>

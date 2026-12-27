@@ -147,5 +147,10 @@
   "megabytes": "{value} MB",
   "city_in_use": "The scene stands on this map, it can't be deleted",
   "cannot_write": "Couldn't write to disk",
-  "language": "Language"
+  "language": "Language",
+  "theme": "Look of the map and panels",
+  "light": "Light",
+  "blue": "Blueprint",
+  "to_blue": "Blueprint map",
+  "to_light": "Light map"
 }

@@ -253,6 +253,8 @@ def run(photo: str | None, smooth: bool, folder: Path) -> None:
     check.wait("знову всю сцену", lambda: check.box(whole), seconds=5)
     print("✓ камера слухається колеса й кнопки")
 
+    restyle(check)
+
     reached = check.reached_from_page()
     assert not reached, f"сторінка дісталася до {reached}"
     print("✓ сторінка не може вийти в інтернет")
@@ -280,6 +282,25 @@ def run(photo: str | None, smooth: bool, folder: Path) -> None:
 
     check.close()
     decide(cities, folder)
+
+
+def restyle(check: Check) -> None:
+    """Інша тема й інша мова посеред польоту: сцена створюється заново, а політ і камера лишаються."""
+    before = check.frames()[-1]["time"]
+    background = "getComputedStyle(document.querySelector('.card')).backgroundColor"
+    light = check.js(background)
+    check.press(".top-bar button[aria-expanded]")
+    check.press(".settings input[name=theme]:not(:checked)")
+    check.wait("синю тему", lambda: check.js(background) != light, seconds=5)
+    check.wait("карту в новій темі", lambda: check.box(".scene[data-city]"), seconds=5)
+    language = check.js("document.documentElement.lang")
+    check.press(".settings input[name=language]:not(:checked)")
+    check.wait("іншу мову", lambda: check.js("document.documentElement.lang") != language, seconds=5)
+    check.wait("карту іншою мовою", lambda: check.box(".scene[data-city]"), seconds=5)
+    check.press(".top-bar button[aria-expanded]")
+    check.wait("апарати після зміни", lambda: check.box(".mark[data-id=a1]"), seconds=5)
+    assert check.frames()[-1]["state"] == "flying" and check.frames()[-1]["time"] > before, "політ не пережив зміни"
+    print("✓ тему й мову міняють посеред польоту")
 
 
 def decide(cities: Cities, folder: Path) -> None:

@@ -31,6 +31,19 @@ export function Settings() {
             />
           </div>
           <div className="setting">
+            <span>{text("theme")}</span>
+            <Segments
+              name="theme"
+              label={text("theme")}
+              value={settings.theme}
+              options={[
+                ["light", text("light")],
+                ["blue", text("blue")],
+              ]}
+              onChange={(theme) => store.send({ type: "change_settings", theme })}
+            />
+          </div>
+          <div className="setting">
             <span>{text("new_scene_control")}</span>
             <Segments
               name="new_control"
