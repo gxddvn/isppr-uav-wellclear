@@ -1,6 +1,7 @@
 """Складає для сторінки повідомлення про те, що змінилося. Числа заокруглює: міліметрів вистачає всім."""
 
 from collections.abc import Mapping
+from dataclasses import replace
 
 from omyn.core import motion
 from omyn.core.alerts import Alert, Pair
@@ -8,8 +9,21 @@ from omyn.core.encounter import Apart
 from omyn.core.motion import Route
 from omyn.core.risk import Reason, assess
 from omyn.core.world import Ground, Obstacle
-from omyn.session.situation import Situation
-from omyn.session.updates import AircraftNow, Event, Events, Frame, Routes, Scene, State, Threat, Threats, Update
+from omyn.session.situation import Proposal, Situation
+from omyn.session.updates import (
+    AircraftNow,
+    Event,
+    Events,
+    Frame,
+    Routes,
+    Scene,
+    State,
+    Suggestion,
+    Suggestions,
+    Threat,
+    Threats,
+    Update,
+)
 
 
 class News:
@@ -20,6 +34,8 @@ class News:
         self._routes: dict[str, tuple[object, Route]] | None = None  # шлях і з чого його складено
         self._alerts: Mapping[Pair, Alert] | None = None
         self._threats: tuple[Threat, ...] | None = None
+        self._proposals: Mapping[str, Proposal] | None = None
+        self._suggestions: tuple[Suggestion, ...] | None = None
         self._events: tuple[Event, ...] | None = None
 
     def since_last(self, scene: Scene, now: Situation, ground: Ground) -> list[Update]:
@@ -35,6 +51,12 @@ class News:
             if threats != self._threats:
                 self._threats = threats
                 news.append(Threats(threats, max((threat.risk for threat in threats), default=0.0)))
+        if now.proposals is not self._proposals:
+            self._proposals = now.proposals
+            suggestions = tuple(map(_suggestion, now.proposals.values()))
+            if suggestions != self._suggestions:
+                self._suggestions = suggestions
+                news.append(Suggestions(suggestions))
         if now.events != self._events:
             self._events = now.events
             news.append(Events(now.events))
@@ -97,6 +119,15 @@ def _threat(alert: Alert) -> Threat:
         risk=round(risk.value, 2),
         reasons=tuple(Reason(one.code, round(one.value, 1), round(one.weight, 2)) for one in risk.reasons),
     )
+
+
+def _suggestion(proposal: Proposal) -> Suggestion:
+    advice = proposal.advice
+    options = tuple(
+        replace(one, score=round(one.score, 2), closest=one.closest and _rounded(one.closest)) for one in advice.options
+    )
+    act_at = None if proposal.act_at is None else round(proposal.act_at, 2)
+    return Suggestion(advice.id, advice.criterion, round(advice.risk, 2), options, act_at)
 
 
 def _rounded(apart: Apart) -> Apart:

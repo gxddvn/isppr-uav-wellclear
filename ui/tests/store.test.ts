@@ -20,9 +20,11 @@ function opened() {
 test("сторінка розуміє кожне повідомлення програми", () => {
   const store = new Store();
   for (const message of [...messages, ...flight]) if (message.type !== "reply") store.receive(message as News);
-  const { scene, routes, threats, events, frame, problem } = store.state();
+  const { scene, routes, threats, suggestions, events, frame, problem } = store.state();
   expect(scene?.scenario.aircraft.map(({ kind }) => kind)).toEqual(["quadcopter", "wing"]);
   expect(threats[0]?.level).toBe("danger");
+  expect(suggestions[0]?.id).toBe("a1");
+  expect(suggestions[0]?.options[0]?.safe).toBe(true);
   expect(events[0]?.code).toBe("threat");
   expect(frame).toEqual(flight.at(-1));
   expect(routes.map(({ aircraft }) => aircraft)).toEqual(["a1", "a2"]);

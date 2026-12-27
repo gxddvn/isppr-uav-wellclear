@@ -51,12 +51,7 @@ class Approach:
 def approach(where: Relative, radius: Numbers, height: Numbers) -> Approach:
     start, change = _scaled(where, radius, height)
     lengths = np.diff(where.times)
-    # найближча точка кожного проміжку
-    (ax, ay, az), (bx, by, bz) = start, change
-    speed = bx * bx + by * by + bz * bz
-    with np.errstate(divide="ignore", invalid="ignore"):  # летять поруч, відстань не міняється
-        s = np.where(speed > 0, np.clip(-(ax * bx + ay * by + az * bz) / speed, 0, 1), 0)
-    squared = (ax + s * bx) ** 2 + (ay + s * by) ** 2 + (az + s * bz) ** 2
+    s, squared = _nearest(start, change)
     moments = where.times[:-1] + s * lengths
 
     begin, inside = _inside(start, change)
@@ -83,6 +78,18 @@ def approach(where: Relative, radius: Numbers, height: Numbers) -> Approach:
     )
 
 
+def nearness(where: Relative, radius: Numbers, height: Numbers) -> Numbers:
+    """Лише найменша відстань у зонах: коли пар тисячі, решта зайва."""
+    zones: Numbers = np.sqrt(_nearest(*_scaled(where, radius, height))[1].min(axis=-1))
+    return zones
+
+
+def violates(where: Relative, radius: Numbers, height: Numbers) -> NDArray[np.bool_]:
+    """Чи опиниться інший у зоні хоч колись за прогноз."""
+    violated: NDArray[np.bool_] = _inside(*_scaled(where, radius, height))[1].any(axis=-1)
+    return violated
+
+
 def entry(where: Relative, radius: Numbers, height: Numbers) -> Numbers:
     """Коли інший уперше опиниться в зоні. Якщо вже там — перша мить прогнозу, якщо ніколи — нескінченність."""
     begin, inside = _inside(*_scaled(where, radius, height))
@@ -99,6 +106,15 @@ def exposure(moments: Numbers, zones: Numbers) -> Numbers:
 
 
 Axes = tuple[Numbers, Numbers, Numbers]
+
+
+def _nearest(start: Axes, change: Axes) -> tuple[Numbers, Numbers]:
+    """Найближча точка кожного проміжку: у якій його частці й квадрат відстані там."""
+    (ax, ay, az), (bx, by, bz) = start, change
+    speed = bx * bx + by * by + bz * bz
+    with np.errstate(divide="ignore", invalid="ignore"):  # летять поруч, відстань не міняється
+        s = np.where(speed > 0, np.clip(-(ax * bx + ay * by + az * bz) / speed, 0, 1), 0)
+    return s, (ax + s * bx) ** 2 + (ay + s * by) ** 2 + (az + s * bz) ** 2
 
 
 def _inside(start: Axes, change: Axes) -> tuple[Numbers, NDArray[np.bool_]]:

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal
 
+from omyn.core.motion import Action
 from omyn.core.world import AtEnd, Control, Fault, FaultCode, Kind, ObstacleKind, Waypoint
 
 
@@ -48,6 +49,25 @@ class Rewind:
 
     time: float
     type: Literal["rewind"] = "rewind"
+
+
+# --- поради ---
+@dataclass(frozen=True, slots=True)
+class Follow:
+    """Виконати маневр: той, що радять, або інший. Числа — з поради, яку людина бачила, коли натискала."""
+
+    id: str
+    action: Action
+    amount: float = 0.0  # метри, градуси або нова швидкість, див. Maneuver
+    type: Literal["follow"] = "follow"
+
+
+@dataclass(frozen=True, slots=True)
+class Decline:
+    """Відхилити пораду. Нова з'явиться, коли загроза зросте або виникне знову."""
+
+    id: str
+    type: Literal["decline"] = "decline"
 
 
 # --- редактор. Поле None — не міняти ---
@@ -151,7 +171,7 @@ class Redo:
     type: Literal["redo"] = "redo"
 
 
-FlightCommand = Start | Pause | Stop | Step | SetRate | Rewind
+FlightCommand = Start | Pause | Stop | Step | SetRate | Rewind | Follow | Decline
 Edit = (
     AddAircraft
     | AddObstacle
@@ -176,6 +196,8 @@ class Refusal(StrEnum):
     NO_SUCH_OBJECT = "no_such_object"
     NO_SUCH_MOMENT = "no_such_moment"  # так далеко політ не пам'ятаємо
     NO_SUCH_RATE = "no_such_rate"
+    NO_ADVICE = "no_advice"  # загроза вже минула або пораду відхилено
+    CANNOT_MANEUVER = "cannot_maneuver"
     NOTHING_TO_UNDO = "nothing_to_undo"
     NOTHING_TO_REDO = "nothing_to_redo"
 

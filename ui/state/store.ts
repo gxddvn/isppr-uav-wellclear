@@ -12,6 +12,7 @@ import {
   type Reply,
   type Routes,
   type Scene,
+  type Suggestions,
   type Threats,
 } from "../link";
 import { Smooth } from "./smooth";
@@ -20,6 +21,7 @@ export interface PageState {
   readonly scene: Scene | null;
   readonly routes: Routes["routes"];
   readonly threats: Threats["threats"];
+  readonly suggestions: Suggestions["suggestions"];
   readonly events: Events["events"];
   readonly frame: Frame | null;
   readonly selected: string | null;
@@ -32,6 +34,7 @@ export class Store {
     scene: null,
     routes: [],
     threats: [],
+    suggestions: [],
     events: [],
     frame: null,
     selected: null,
@@ -82,6 +85,9 @@ export class Store {
         break;
       case "threats":
         this.#change({ threats: news.threats });
+        break;
+      case "suggestions":
+        this.#change({ suggestions: news.suggestions });
         break;
       case "events":
         this.#change({ events: news.events });

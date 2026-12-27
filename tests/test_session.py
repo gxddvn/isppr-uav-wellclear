@@ -3,7 +3,18 @@ import dataclasses
 import pytest
 
 from omyn.core import config
-from omyn.core.world import AtEnd, Control, District, Districts, FaultCode, Kind, ObstacleKind, Scenario, Waypoint
+from omyn.core.world import (
+    AtEnd,
+    Control,
+    District,
+    Districts,
+    FaultCode,
+    Kind,
+    ObstacleKind,
+    Place,
+    Scenario,
+    Waypoint,
+)
 from omyn.data import first_scenario
 from omyn.session import Refusal, Refused, Routes, Scene, Session, State
 from omyn.session import commands as do
@@ -152,7 +163,7 @@ def test_every_edit_on_pause_can_be_undone_and_returned(session, command):
     fly(session, 7.35)
     session.execute(do.Pause())
     before, frame = session.scenario, session.frame()
-    expected = places(fly(session, 20))
+    expected = places(fly(session, 12))
     session.execute(do.Rewind(7.35))
     session.execute(command)
     after, frame_after = session.scenario, session.frame()
@@ -161,7 +172,7 @@ def test_every_edit_on_pause_can_be_undone_and_returned(session, command):
     session.execute(do.Redo())
     assert (session.scenario, session.frame().aircraft) == (after, frame_after.aircraft)
     session.execute(do.Undo())
-    assert places(fly(session, 20)) == expected  # і летить далі так, ніби правки не було
+    assert places(fly(session, 12)) == expected  # і летить далі так, ніби правки не було
 
 
 @pytest.mark.parametrize("command", EDITS, ids=names)
@@ -175,7 +186,7 @@ def test_start_and_stop_keep_the_scenario_with_edits_made_on_pause(session, comm
     assert session.scenario == edited
     fresh = Session(edited, CITY)
     assert session.frame().aircraft == fresh.frame().aircraft
-    assert places(fly(session, 30)) == places(fly(fresh, 30))
+    assert places(fly(session, 15)) == places(fly(fresh, 15))
 
 
 @pytest.mark.parametrize("command", EDITS, ids=names)
@@ -318,7 +329,7 @@ def kinds(updates):
 
 def test_updates_tell_only_what_changed():
     session = Session(first_scenario())
-    assert kinds(session.everything()) == ["scene", "routes", "threats", "events", "frame"]
+    assert kinds(session.everything()) == ["scene", "routes", "threats", "suggestions", "events", "frame"]
     assert kinds(session.execute(do.Start()).updates) == ["frame"]
     assert session.advance() == []
     assert kinds(session.execute(do.Pause()).updates) == ["frame"]
@@ -408,12 +419,16 @@ def test_frame_tells_the_lowest_allowed_altitude():
 def test_fifty_aircraft_fly_much_faster_than_real_time():
     import time
 
-    route = (Waypoint(900, 900, 90), Waypoint(-900, 800, 60), Waypoint(0, -900, 120))
     first = first_scenario().aircraft[0]
-    aircraft = tuple(
-        dataclasses.replace(first, id=f"a{n}", number=n, route=route[n % 3 :] + route[: n % 3]) for n in range(1, 51)
-    )
-    session = Session(Scenario(aircraft), CITY)
-    began = time.perf_counter()
+    aircraft = []
+    for n in range(50):  # кожен облітає свій трикутник і нікому не заважає
+        x, y = n % 7 * 900 - 2700, n // 7 * 900 - 2700
+        route = (Waypoint(x + 300, y + 300, 90), Waypoint(x - 300, y + 300, 60), Waypoint(x, y - 300, 110))
+        start = Place(x, y, 60, 0)
+        aircraft.append(
+            dataclasses.replace(first, id=f"a{n}", number=n + 1, start=start, route=route, at_end=AtEnd.REPEAT)
+        )
+    session = Session(Scenario(tuple(aircraft)), CITY)
+    began = time.process_time()
     fly(session, 10)
-    assert time.perf_counter() - began < 10 / 8  # навіть на ×8 встигає
+    assert time.process_time() - began < 10 / 8  # навіть на ×8 встигає

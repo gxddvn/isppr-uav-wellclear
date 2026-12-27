@@ -65,6 +65,7 @@ def test_opened_page_gets_everything_and_then_the_answer(open_page):
         "scene",
         "routes",
         "threats",
+        "suggestions",
         "events",
         "frame",
         "reply",

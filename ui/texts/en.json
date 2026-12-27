@@ -20,6 +20,8 @@
   "pause_first": "Pause the flight first",
   "no_such_moment": "The flight is not recorded that far",
   "no_such_rate": "There is no such playback speed",
+  "no_advice": "There is no advice for this aircraft any more",
+  "cannot_maneuver": "This aircraft cannot maneuver like this",
   "nothing_to_undo": "Nothing left to undo",
   "nothing_to_redo": "Nothing left to redo",
   "bad_place": "This place is too far from the city",

@@ -8,6 +8,7 @@
 from omyn.contract.messages import PAGE, Hello, Open, PageMessage, Problem, ProblemCode, ProgramMessage, Reply
 from omyn.contract.messages import write_program as write
 from omyn.contract.typescript import HEADER
+from omyn.core.motion import Action
 from omyn.core.world import AtEnd, Control, FaultCode, Kind, ObstacleKind, Waypoint
 from omyn.data import first_scenario
 from omyn.session import Command, Frame, Refusal, Session
@@ -25,6 +26,8 @@ def commands() -> list[PageMessage]:
         do.SetRate(rate=2),
         do.Rewind(time=1),
         do.Stop(),
+        do.Follow(id="a1", action=Action.RIGHT, amount=30),
+        do.Decline(id="a1"),
         do.AddAircraft(kind=Kind.PLANE, x=900, y=-400, course=270),
         do.AddObstacle(kind=ObstacleKind.TOWER, x=-120, y=130),
         do.MoveAircraft(id="a1", x=-260, y=10, altitude=70),

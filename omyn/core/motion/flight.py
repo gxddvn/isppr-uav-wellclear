@@ -39,6 +39,12 @@ class Flight:
     def states(self) -> tuple[State, ...]:
         return tuple(one.track.state(self.time) for one in self.flying)
 
+    def with_other(self, flying: Flying) -> "Flight":
+        """Той самий політ, але цей апарат летить інакше."""
+        return replace(
+            self, flying=tuple(flying if one.aircraft.id == flying.aircraft.id else one for one in self.flying)
+        )
+
     def floors(self, ground: Ground) -> list[float]:
         """Мінімальна висота району під кожним апаратом."""
         states = self.states()

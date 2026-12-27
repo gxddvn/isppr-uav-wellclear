@@ -3,7 +3,20 @@
 from omyn.session import commands
 from omyn.session.commands import Command, Refusal, Refused
 from omyn.session.session import Done, Session
-from omyn.session.updates import AircraftNow, Event, Events, Frame, Routes, Scene, State, Threat, Threats, Update
+from omyn.session.updates import (
+    AircraftNow,
+    Event,
+    Events,
+    Frame,
+    Routes,
+    Scene,
+    State,
+    Suggestion,
+    Suggestions,
+    Threat,
+    Threats,
+    Update,
+)
 
 __all__ = [
     "AircraftNow",
@@ -18,6 +31,8 @@ __all__ = [
     "Scene",
     "Session",
     "State",
+    "Suggestion",
+    "Suggestions",
     "Threat",
     "Threats",
     "Update",

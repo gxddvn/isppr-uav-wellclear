@@ -4,9 +4,10 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal
 
+from omyn.core.advisor import Criterion, Option
 from omyn.core.alerts import Level
 from omyn.core.encounter import Apart, Meeting
-from omyn.core.motion import Route
+from omyn.core.motion import Maneuver, Route
 from omyn.core.risk import Reason
 from omyn.core.world import Scenario
 
@@ -90,9 +91,38 @@ class Threats:
     type: Literal["threats"] = "threats"
 
 
+@dataclass(frozen=True, slots=True)
+class Suggestion:
+    """Порада одному дронові. Щоб прийняти, надішли Follow з маневром першого варіанта."""
+
+    id: str
+    criterion: Criterion
+    risk: float
+    options: tuple[Option, ...]  # найкращий варіант кожної дії; перший радимо
+    act_at: float | None  # у цю мить польоту програма зробить це сама; None — лише радить
+
+
+@dataclass(frozen=True, slots=True)
+class Suggestions:
+    """Усі поради, які чекають на відповідь."""
+
+    suggestions: tuple[Suggestion, ...]
+    type: Literal["suggestions"] = "suggestions"
+
+
 class EventCode(StrEnum):
     THREAT = "threat"  # загроза з'явилася або стала небезпечнішою
     CLEAR = "clear"  # загроза минула
+    MANEUVER = "maneuver"  # дрон почав маневр
+    RETURN = "return"  # і повертається на маршрут
+    DECLINE = "decline"  # оператор відхилив пораду
+
+
+class By(StrEnum):
+    """Хто вирішив."""
+
+    OPERATOR = "operator"
+    PROGRAM = "program"
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,6 +134,8 @@ class Event:
     one: str
     other: str | None = None
     level: Level | None = None
+    maneuver: Maneuver | None = None
+    by: By | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,4 +146,4 @@ class Events:
     type: Literal["events"] = "events"
 
 
-Update = Scene | Routes | Threats | Events | Frame
+Update = Scene | Routes | Threats | Suggestions | Events | Frame

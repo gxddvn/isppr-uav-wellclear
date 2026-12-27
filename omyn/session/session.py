@@ -10,12 +10,14 @@ from dataclasses import dataclass, replace
 from itertools import count
 
 from omyn.core import config, motion
-from omyn.core.motion import Flight
+from omyn.core.motion import Flight, Maneuver
 from omyn.core.world import NO_DISTRICTS, Districts, Ground, Place, Scenario, find_fault
 from omyn.session import editor, news
 from omyn.session.commands import (
     Command,
+    Decline,
     Edit,
+    Follow,
     MoveAircraft,
     Pause,
     Redo,
@@ -29,6 +31,7 @@ from omyn.session.commands import (
     Stop,
     Undo,
 )
+from omyn.session.decisions import ADVISE_EVERY, decide, decline, follow
 from omyn.session.history import SECOND, Edits, Moment, Past, Record
 from omyn.session.news import News
 from omyn.session.situation import Situation
@@ -104,6 +107,8 @@ class Session:
                 self._rate = rate
             case Rewind(time=time):
                 self._rewind(time)
+            case Follow() | Decline():
+                self._answer(command)
             case Undo():
                 self._bring_back(self._edits.can_undo, self._edits.back, Refusal.NOTHING_TO_UNDO)
             case Redo():
@@ -130,7 +135,7 @@ class Session:
         if self.flying:
             raise Refused(Refusal.ALREADY_FLYING)
         if self._state is State.STOPPED:
-            self._now = self._now.look(self._scenario)
+            self._now = self._decided(self._now.look(self._scenario))
         self._remember()  # після перемотки назад записане далі вже не станеться
         self._state = State.FLYING
         self._leave_pause()
@@ -143,8 +148,23 @@ class Session:
 
     def _step(self) -> None:
         self._now = self._now.fly_to(motion.advance(self._now.flight, self._ground), self._scenario)
+        if self._now.flight.step % ADVISE_EVERY == 0:
+            self._now = decide(self._now, self._scenario, self._ground)
         if self._now.flight.step % SECOND == 0:
             self._remember()
+
+    def _answer(self, command: Follow | Decline) -> None:
+        """Відповідь на пораду: у польоті або на паузі."""
+        if self._state is State.STOPPED:
+            raise Refused(Refusal.NOT_FLYING)
+        if isinstance(command, Decline):
+            self._now = decline(self._now, command.id)
+        else:
+            maneuver = Maneuver(command.action, command.amount)
+            self._now = follow(self._now, self._scenario, self._ground, command.id, maneuver)
+        if self._state is State.PAUSED:
+            self._remember()  # записане далі вже не станеться
+            self._leave_pause()  # «Скасувати» повертає правки сценарію, а не рішення оператора
 
     def _remember(self) -> None:
         self._record.add(Moment(self._now, self._scenario))
@@ -176,7 +196,7 @@ class Session:
             flight = self._with_moved(command)
             if flight.states() == past.now.flight.states():
                 return None
-            self._now = replace(self._now, flight=flight).look_anew(self._scenario)
+            self._now = self._decided(replace(self._now, flight=flight).look_anew(self._scenario))
             past = replace(past, only_flight=True)
         else:
             scenario, created = editor.edited(self._scenario, command, self._new_id)
@@ -198,7 +218,11 @@ class Session:
 
     def _adapt(self, before: Scenario) -> None:
         flight = motion.adapt(self._now.flight, before, self._scenario, self._ground)
-        self._now = replace(self._now, flight=flight).look_anew(self._scenario)
+        self._now = self._decided(replace(self._now, flight=flight).look_anew(self._scenario))
+
+    def _decided(self, now: Situation) -> Situation:
+        """Поради тому, що щойно змінилося не від польоту."""
+        return decide(now, self._scenario, self._ground, all_at_once=True)
 
     def _stand_on(self, scenario: Scenario) -> bool:
         """Мінімальні висоти нового сценарію. Каже, чи вони ті самі, що були."""

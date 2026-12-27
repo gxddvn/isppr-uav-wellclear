@@ -9,7 +9,7 @@ from omyn.core.motion.flight import Flight, Flying, adapt, advance, begin, repla
 from omyn.core.motion.legs import State
 from omyn.core.motion.maneuver import Action, Maneuver, Order
 from omyn.core.motion.route import Floor, Nearby, Passing, PathPoint, Route, lay_out
-from omyn.core.motion.track import Track
+from omyn.core.motion.track import Track, draw
 
 __all__ = [
     "Action",
@@ -27,6 +27,7 @@ __all__ = [
     "adapt",
     "advance",
     "begin",
+    "draw",
     "lay_out",
     "replan",
 ]
