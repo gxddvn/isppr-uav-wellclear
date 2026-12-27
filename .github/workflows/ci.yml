@@ -89,3 +89,118 @@ jobs:
         with:
           name: window-windows
           path: window.png
+
+  build:
+    # Файли для людей. Лежать унизу сторінки запуску, у розділі Artifacts, а для тегу йдуть у чернетку релізу
+    name: програма для ${{ matrix.system }}
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: Windows, os: windows-latest }
+          - { system: Mac, os: macos-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      UV_PYTHON_PREFERENCE: only-managed # Python від uv працює й на чужому комп'ютері, див. packaging/build.py
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Бібліотеки й PyInstaller
+        run: |
+          pip install uv==${{ env.UV_VERSION }}
+          uv sync --locked --group build
+
+      - name: Зібрати
+        run: uv run --no-sync python packaging/build.py
+
+      # Беремо саме архів: розпаковуємо, відкриваємо, клацаємо, закриваємо й відкриваємо знову
+      - name: Перевірити зібране
+        shell: bash
+        run: |
+          for flags in "" "--use-angle=swiftshader"; do
+            echo "Параметри рушія: ${flags:-звичайні}"
+            QTWEBENGINE_CHROMIUM_FLAGS="$flags" \
+              uv run --no-sync python tests/built.py dist/Omyn-${{ matrix.system }}.zip --photo built.png && exit 0
+          done
+          exit 1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/Omyn-${{ matrix.system }}.zip
+          archive: false # це вже архів, другий поверх лише заважав би
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: built-${{ matrix.system }}
+          path: built.png
+          if-no-files-found: ignore
+
+  older-mac:
+    # Збирає найновіша macOS, а відкривати програму будуть і на старішій
+    name: програма на macOS 15
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 15
+    env:
+      UV_PYTHON_PREFERENCE: only-managed
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+
+      - name: Бібліотеки Python
+        run: |
+          pip install uv==${{ env.UV_VERSION }}
+          uv sync --locked
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: Omyn-Mac.zip
+          path: dist
+          skip-decompress: true
+
+      - name: Перевірити зібране
+        run: uv run --no-sync python tests/built.py dist/Omyn-Mac.zip
+
+  release:
+    # Тег v1.0.0 створює чернетку релізу з готовими файлами. Її ніхто не бачить, доки власник не натисне Publish
+    name: чернетка релізу
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [check, window, build, older-mac]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: Omyn-*
+          path: files
+          merge-multiple: true
+          skip-decompress: true
+
+      - name: Створити чернетку
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Omyn $version" \
+            --notes-file "docs/releases/$version.md" files/Omyn-Mac.zip files/Omyn-Windows.zip
