@@ -20,7 +20,7 @@ import { Path } from "./path";
 import type { Alarm } from "./routes";
 import { SafeZone } from "./safe_zone";
 
-type Scenario = Scene["scenario"];
+type Scenario = Pick<Scene["scenario"], "aircraft" | "obstacles">;
 
 const ADVICE_S = 40; // стільки секунд шляху показуємо: далі апарат ще вирішить, коли повертатися
 const ADVICE_LABEL_S = 14; // підпис стоїть там, де апарат буде через стільки секунд
@@ -34,6 +34,7 @@ interface Zones {
 export class ThreatLayer {
   readonly #world: Object3D;
   readonly #zones = new Map<string, Zones>();
+  readonly #sizes = new Map<string, string>(); // для яких розмірів їх зроблено
   readonly #pairs = new Map<string, Path>();
   readonly #advice = new Map<string, Path>();
   #aircraft: readonly Aircraft[] = [];
@@ -46,9 +47,10 @@ export class ThreatLayer {
 
   replace({ aircraft, obstacles }: Scenario, suggestions: readonly Suggestion[]): void {
     if (aircraft !== this.#aircraft || obstacles !== this.#obstacles) {
-      this.#clear(this.#zones);
       this.#aircraft = aircraft;
       this.#obstacles = obstacles;
+      const there = new Set([...aircraft, ...obstacles].map(({ id }) => id));
+      for (const id of [...this.#zones.keys()]) if (!there.has(id)) this.#open(id);
       for (const { id, kind } of aircraft) this.#surround(id, SAFE[kind]);
       for (const { id, radius, top, bottom } of obstacles) {
         const around = ({ radius: more, height }: { radius: number; height: number }) => ({
@@ -100,7 +102,17 @@ export class ThreatLayer {
     this.#clear(this.#advice);
   }
 
+  #open(id: string): void {
+    for (const zone of Object.values(this.#zones.get(id) ?? {})) zone.dispose();
+    this.#zones.delete(id);
+    this.#sizes.delete(id);
+  }
+
   #surround(id: string, sizes: { well_clear: SizeOf; nmac: SizeOf }): void {
+    const written = JSON.stringify(sizes);
+    if (this.#sizes.get(id) === written) return;
+    this.#open(id);
+    this.#sizes.set(id, written);
     const zones = {
       well_clear: new SafeZone(this.#world, sizes.well_clear),
       nmac: new SafeZone(this.#world, sizes.nmac),

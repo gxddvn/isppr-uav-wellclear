@@ -14,6 +14,7 @@ import zlib
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from enum import StrEnum
+from time import monotonic, sleep
 
 from omyn.data.cities.problems import CityError, CityProblem
 
@@ -22,6 +23,8 @@ ANSWER_S = 200  # Overpass рахує до 170 с, перш ніж щось ві
 PIECE = 1 << 18  # байтів за раз
 MOST_PACKED = 150_000_000  # байтів. Київ — близько 40 мільйонів
 MOST_UNPACKED = 1_500_000_000
+TRIES = 3  # стільки разів просимо стиснуту карту
+REST_S = 3.0  # відпочинок сервера між спробами
 BUSY = {429, 502, 503, 504}
 
 
@@ -71,7 +74,41 @@ class Answer:
             yield piece
 
 
-def ask(address: str, fields: dict[str, str] | list[tuple[str, str]], watch: Watch, *, post: bool = False) -> Answer:
+class _Plain(Exception):
+    """Відповідь не стиснуто."""
+
+
+def ask_packed(address: str, fields: dict[str, str], watch: Watch, *, strict: bool = False) -> Answer:
+    """
+    Велика відповідь. Overpass часом надсилає її звичайним текстом, у кілька разів важчим: той самий Київ важить тоді
+    не 40 МБ, а понад 150. Такої не дочитуємо, а просимо ще раз: на запити відповідають різні сервери, і стискає
+    не кожен. Наостанок беремо, яка є, а strict — краще ніякої.
+    """
+    for left in reversed(range(TRIES)):
+        try:
+            return ask(address, fields, watch, post=True, plain=not (left or strict))
+        except _Plain:
+            if not left:
+                raise CityError(CityProblem.SERVICE_BUSY, "відповідь не стиснуто") from None
+        except CityError as error:  # на другу спробу поспіль сервер може сказати, що запитів забагато
+            if error.problem is not CityProblem.SERVICE_BUSY or left in (0, TRIES - 1):
+                raise
+        until = monotonic() + REST_S
+        while monotonic() < until:
+            watch(Progress(Stage.ASK))  # тут роботу можуть скасувати
+            sleep(min(0.1, REST_S))
+    raise AssertionError("остання спроба або повертає відповідь, або пояснює, чому її немає")
+
+
+def ask(
+    address: str,
+    fields: dict[str, str] | list[tuple[str, str]],
+    watch: Watch,
+    *,
+    post: bool = False,
+    plain: bool = True,
+) -> Answer:
+    """plain — чи брати нестиснуту відповідь. Ні — _Plain, ще до того, як її прочитано."""
     if not address.startswith(("https://", "http://")):  # urllib відкрив би й file://
         raise CityError(CityProblem.SERVICE_FAILED, f"адреса {address}")
     data = urllib.parse.urlencode(fields)
@@ -83,6 +120,8 @@ def ask(address: str, fields: dict[str, str] | list[tuple[str, str]], watch: Wat
     watch(Progress(Stage.ASK))
     try:
         with urllib.request.urlopen(request, timeout=ANSWER_S) as response:
+            if not plain and response.headers.get("Content-Encoding") != "gzip":
+                raise _Plain
             return _received(response, watch)
     except urllib.error.HTTPError as error:
         problem = CityProblem.SERVICE_BUSY if error.code in BUSY else CityProblem.SERVICE_FAILED
@@ -97,8 +136,8 @@ def ask(address: str, fields: dict[str, str] | list[tuple[str, str]], watch: Wat
 
 def _received(response: http.client.HTTPResponse, watch: Watch) -> Answer:
     """
-    Просимо стиснуту відповідь, але Overpass часом надсилає звичайний текст: той самий Київ, лише в кілька разів важчий.
-    Тоді стискаємо самі, щоб не тримати його в пам'яті цілком.
+    Просимо стиснуту відповідь, а прийти може й звичайний текст. Тоді стискаємо самі, щоб не тримати його в пам'яті
+    цілком.
     """
     packer = None if response.headers.get("Content-Encoding") == "gzip" else zlib.compressobj(level=1, wbits=31)
     body, received = bytearray(), 0

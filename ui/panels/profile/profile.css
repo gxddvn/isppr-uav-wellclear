@@ -21,6 +21,16 @@
   gap: 12px;
 }
 
+.history {
+  display: flex;
+  gap: 6px;
+}
+
+.history button {
+  width: 44px;
+  min-height: 30px;
+}
+
 .flight .buttons {
   display: flex;
   gap: 6px;
@@ -43,7 +53,17 @@
   font-size: 15px;
 }
 
-.time select {
+.nobody {
+  align-self: center;
+  justify-self: center;
+}
+
+.rate {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.rate select {
   min-height: 26px;
   margin-left: 6px;
   padding: 1px 4px;
@@ -184,6 +204,7 @@
   stroke-dasharray: 2 4;
 }
 
+.heights text,
 .flight-line > text {
   fill: var(--text);
 }
@@ -225,4 +246,34 @@
   .flight .buttons button {
     min-height: 38px;
   }
+}
+
+/* Висоти точок у редакторі. Лежать поверх повзунка, тому клік повз них дістається йому */
+.chart .heights {
+  pointer-events: none;
+}
+
+.heights .dot {
+  fill: var(--card);
+  stroke: var(--route);
+  stroke-width: 2.5;
+}
+
+.heights .chosen .dot {
+  fill: var(--route);
+}
+
+.heights .reach {
+  fill: transparent;
+  cursor: ns-resize;
+  pointer-events: all;
+}
+
+.heights polyline,
+.heights path {
+  fill: none;
+  stroke: var(--route);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }

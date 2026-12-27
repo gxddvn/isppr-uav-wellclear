@@ -14,6 +14,8 @@ export { setSharpness };
 
 type Scenario = Scene["scenario"];
 
+let last: { readonly city: string; readonly map: CityMap } | null = null; // щоб нова сцена не читала файл знову
+
 export class MapLayer {
   readonly #ground: Object3D;
   readonly #world: Object3D;
@@ -33,10 +35,12 @@ export class MapLayer {
     this.#world = world;
   }
 
-  replace({ city, districts }: Scenario): void {
-    if ((city?.id ?? null) !== this.#city) {
+  /** cities — карти, які вже є на цьому комп'ютері: іншої програма не дасть. */
+  replace({ city, districts }: Scenario, cities: readonly { readonly id: string }[]): void {
+    const wanted = cities.find(({ id }) => id === city?.id)?.id ?? null;
+    if (wanted !== this.#city) {
       this.dispose();
-      this.#city = city?.id ?? null;
+      this.#city = wanted;
       if (this.#city) this.#load(this.#city);
     }
     if (districts === this.#heights) return;
@@ -67,26 +71,31 @@ export class MapLayer {
   }
 
   #load(id: string): void {
+    if (last?.city === id) {
+      this.#show(id, last.map);
+      return;
+    }
     this.#worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
     this.#worker.onmessage = ({ data }: MessageEvent<Answer>) => {
       this.#worker?.terminate();
       this.#worker = null;
       if ("problem" in data) console.error(`Карту ${id} не прочитано: ${data.problem}`);
       else {
-        this.#show(data);
-        this.#ready(id);
+        last = { city: id, map: data };
+        this.#show(id, data);
       }
     };
     const address = new URL(`cities/${id.replace("/", "-")}.city.gz`, document.baseURI).href;
     this.#worker.postMessage({ address } satisfies Asked);
   }
 
-  #show(map: CityMap): void {
+  #show(id: string, map: CityMap): void {
     this.#map = map;
     this.#flat = cityLayer(map);
     this.#names = new Names(map.names);
     this.#ground.add(this.#flat, this.#names.object);
     this.#raise();
+    this.#ready(id);
   }
 
   /** Об'єми районів, у яких є своя мінімальна висота. */

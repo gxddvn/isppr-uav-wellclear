@@ -59,6 +59,7 @@ class Follow:
     id: str
     action: Action
     amount: float = 0.0  # метри, градуси або нова швидкість, див. Maneuver
+    speed: float | None = None  # поворот разом із розгоном
     type: Literal["follow"] = "follow"
 
 

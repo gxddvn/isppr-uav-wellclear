@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 from openstreetmap import CENTER, TOWN, box, district, map_text, relation, service, way
 
+from omyn.contract import OpenDemo
 from omyn.core.world import Aircraft, City, Districts, Kind, Scenario
 from omyn.core.world import Place as WorldPlace
 from omyn.data import KYIV
@@ -17,11 +18,12 @@ from omyn.data.cities.city_map import drawn
 from omyn.data.cities.overpass import elements, query
 from omyn.data.cities.service import PIECE, Answer
 from omyn.data.cities.shapes import Boundary, Shape, closed, parts_of
+from omyn.data.demos import Demo
 from omyn.data.geography import Projection
 from omyn.data.project import Project, moved_to, read_project, read_text, write_project
 from omyn.data.settings import Settings, read_settings
 from omyn.desktop.city_thread import CityThread, Failed, Found, Loaded, Loading
-from omyn.desktop.first_scene import first_scene
+from omyn.desktop.desk import Desk
 from omyn.session import Session
 from omyn.session.commands import Start
 
@@ -35,7 +37,8 @@ def silent(progress):
 
 
 @pytest.fixture
-def server():
+def server(monkeypatch):
+    monkeypatch.setattr("omyn.data.cities.service.REST_S", 0.01)
     with service() as server:
         server.body = map_text(TOWN)
         yield server
@@ -215,6 +218,47 @@ def test_map_is_read_piece_by_piece(size, monkeypatch):
     monkeypatch.setattr("omyn.data.cities.service.PIECE", size)
     town = TOWN[:3] if size == 1 else TOWN
     assert list(elements(Answer(gzip.compress(map_text(town)), 1), silent)) == town
+
+
+def test_plain_answer_is_asked_again(server, cities):
+    """Нестиснута карта в кілька разів важча, а інший сервер за тією самою адресою може її стиснути."""
+    server.plain_first = 1
+    heard = []
+    saved = cities.download(PLACE, services(server), heard.append, TODAY)
+    assert saved.info.city == cities.find("relation/7").info.city
+    assert len(server.asked) == 2
+    loaded = max(progress.megabytes for progress in heard if progress.stage is Stage.LOAD)
+    assert loaded < len(server.body) / 1e6 / 2  # важку відповідь не читали
+
+
+def test_strict_download_never_takes_a_plain_answer(server, cities):
+    server.packed = False
+    heard = []
+    with pytest.raises(CityError) as caught:
+        cities.download(PLACE, services(server), heard.append, TODAY, strict=True)
+    assert caught.value.problem is CityProblem.SERVICE_BUSY
+    assert len(server.asked) == 3
+    assert {progress.stage for progress in heard} == {Stage.ASK}
+
+
+def test_busy_server_after_a_plain_answer_gets_another_try(server, cities):
+    server.plain_first, server.busy_second = 1, True
+    assert cities.download(PLACE, services(server), silent, TODAY)
+    assert len(server.asked) == 3
+
+
+def test_waiting_between_tries_can_be_cancelled(server, cities, monkeypatch):
+    monkeypatch.setattr("omyn.data.cities.service.REST_S", 60)
+    server.packed = False
+    asked = []
+
+    def watch(progress):
+        asked.append(progress)
+        if len(asked) > 3:
+            raise Cancelled
+
+    with pytest.raises(Cancelled):
+        cities.download(PLACE, services(server), watch, TODAY)
 
 
 @pytest.mark.parametrize("size", [100, PIECE])
@@ -445,6 +489,21 @@ def test_loading_in_the_background(server, cities, news):
     assert told[-2].progress.share == 1
 
 
+@pytest.mark.parametrize(("known", "around", "region"), [(8, 10_000, "Область, Україна"), (9, 2_000, "")])
+def test_city_of_a_foreign_project_is_recognised(server, cities, news, known, around, region):
+    """У проєкті є лише номер і назва, а межі в міста немає: скільки брати навколо, підкаже пошук."""
+    found = feature(osm_type="N", osm_id=known, osm_value="city", state="Область", country="Україна")
+    server.found = json.dumps({"features": [found]}).encode()
+    server.body = map_text([{"type": "node", "id": 8, "lat": 50.0, "lon": 30.0, "tags": {"name": "Містечко"}}, TOWN[1]])
+    here = City("node/8", "Містечко", (50.01, 30.01))  # центр міг бути й іншим: від нього пораховано сцену
+    CityThread(cities, services(server), news.put).download(Place(here))
+    told = [news.get(timeout=5)]
+    while isinstance(told[-1], Loading):
+        told.append(news.get(timeout=5))
+    assert f"around:{around},50.01" in server.asked[-1]["data"][0]
+    assert (cities.find("node/8").info.city, cities.find("node/8").info.region) == (here, region)
+
+
 def test_cancelled_loading_is_silent(server, cities, news):
     thread = CityThread(cities, services(server), news.put)
     server.hold.clear()
@@ -535,11 +594,11 @@ def test_program_starts_in_kyiv_without_internet(tmp_path, monkeypatch):
     [kyiv] = cities.all()
     assert (kyiv.info.city, kyiv.shipped, kyiv.info.name_en) == (KYIV, True, "Kyiv")
     assert kyiv.megabytes < 10
-    scenario, districts = first_scene(cities)
-    assert len(districts.all) == 10
-    session = Session(scenario, districts)
-    session.execute(Start())
-    session.advance()
+    desk = Desk(Session(Scenario()), cities, tmp_path)
+    [project, *_] = desk.execute(OpenDemo(Demo.HEAD_ON))
+    assert len(project.districts) == 10
+    desk.session.execute(Start())
+    desk.session.advance()
 
 
 def test_real_places_of_kyiv_are_where_they_should_be(tmp_path):

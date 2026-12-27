@@ -64,6 +64,19 @@ class Session:
         self._numbers = count(_last_number(scenario) + 1)
         self._told = News()
 
+    def learn(self, districts: Districts) -> list[Update]:
+        """Карту міста завантажили, коли сцена вже відкрита. Правки й політ лишаються, а висоти районів тепер діють."""
+        self._districts = districts
+        self._ground = Ground(self._scenario, districts)
+        self._record.districts_were_unknown()
+        self._leave_pause()  # «Скасувати» не має повернути політ, який цих висот не знав
+        if self._state is State.STOPPED:
+            self._now = Situation(motion.begin(self._scenario, self._ground))
+        else:
+            self._adapt(replace(self._scenario, districts={}))
+            self._edited()
+        return [*self._news(), self.frame()]
+
     @property
     def flying(self) -> bool:
         return self._state is State.FLYING
@@ -75,6 +88,11 @@ class Session:
     @property
     def scenario(self) -> Scenario:
         return self._scenario
+
+    @property
+    def unsaved(self) -> bool:
+        """Чи відрізняється сценарій від того, що у файлі."""
+        return self._scenario != self._saved
 
     def saved(self) -> list[Update]:
         """Теперішній сценарій записано у файл."""
@@ -160,7 +178,7 @@ class Session:
         if isinstance(command, Decline):
             self._now = decline(self._now, command.id)
         else:
-            maneuver = Maneuver(command.action, command.amount)
+            maneuver = Maneuver(command.action, command.amount, command.speed)
             self._now = follow(self._now, self._scenario, self._ground, command.id, maneuver)
         if self._state is State.PAUSED:
             self._remember()  # записане далі вже не станеться
@@ -279,7 +297,7 @@ class Session:
 
     def _news(self) -> list[Update]:
         """Те, що змінилося, відколи розповідали востаннє."""
-        scene = Scene(self._scenario, self._edits.can_undo, self._edits.can_redo, self._scenario != self._saved)
+        scene = Scene(self._scenario, self._edits.can_undo, self._edits.can_redo, self.unsaved)
         return self._told.since_last(scene, self._now, self._ground)
 
 

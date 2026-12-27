@@ -140,6 +140,91 @@
   background: var(--card);
 }
 
+.mark.waypoint.chosen::before {
+  width: 19px;
+  height: 19px;
+  background: var(--route);
+  box-shadow: 0 0 0 7px color-mix(in srgb, var(--route) 22%, transparent);
+}
+
+/* Посеред відрізка: потягни або клацни, і тут стане нова точка */
+.mark.between::before,
+.mark.between::after {
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.mark.between::before {
+  border: 1.5px solid var(--route);
+  background: var(--card);
+}
+
+.mark.between::after {
+  width: 7px;
+  height: 7px;
+  border-radius: 0;
+  background: var(--route);
+  clip-path: polygon(
+    40% 0,
+    60% 0,
+    60% 40%,
+    100% 40%,
+    100% 60%,
+    60% 60%,
+    60% 100%,
+    40% 100%,
+    40% 60%,
+    0 60%,
+    0 40%,
+    40% 40%
+  );
+}
+
+/* Ручки вибраного: за них тягнуть мишею. Стрілку вирізано з квадрата */
+.mark.handle::before,
+.mark.handle::after {
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+  transform: translate(-50%, -50%);
+}
+
+.mark.handle::before {
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--main);
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: 0 1px 6px var(--shadow);
+}
+
+.mark.handle::after {
+  width: 16px;
+  height: 16px;
+  background: var(--main);
+  clip-path: polygon(50% 0, 85% 38%, 60% 38%, 60% 62%, 85% 62%, 50% 100%, 15% 62%, 40% 62%, 40% 38%, 15% 38%);
+}
+
+.mark.handle.size::after {
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+
+.mark.handle.course::after {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  clip-path: none;
+}
+
+.label.thing.selected {
+  color: var(--on-main);
+}
+
 .mark.meeting::before {
   width: 18px;
   height: 18px;

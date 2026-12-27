@@ -2,13 +2,13 @@ import dataclasses
 import math
 
 import pytest
-from scenarios import CROSSING, DEMOS, DENSE, HEAD_ON
 from speed import SLOWER
 
 from omyn.core import config
 from omyn.core.alerts import Level, level_of, watch
 from omyn.core.encounter import Apart, Encounter, Meeting
 from omyn.core.world import Aircraft, Kind, ObstacleKind, Place, Scenario
+from omyn.data.demos import CROSSING, DEMOS, DENSE, HEAD_ON
 from omyn.session import Events, Session, Threats
 from omyn.session import commands as do
 

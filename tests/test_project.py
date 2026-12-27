@@ -4,9 +4,9 @@ import time
 from pathlib import Path
 
 import pytest
-from scenarios import DEMOS
 from speed import SLOWER
 
+from omyn.contract.samples import two_drones
 from omyn.core.world import (
     Aircraft,
     AtEnd,
@@ -21,7 +21,8 @@ from omyn.core.world import (
     Scenario,
     Waypoint,
 )
-from omyn.data import KYIV, first_scenario
+from omyn.data import KYIV
+from omyn.data.demos import DEMOS
 from omyn.data.geography import Projection
 from omyn.data.old_project import OLD_CENTER, OLD_METRES
 from omyn.data.project import (
@@ -62,7 +63,7 @@ VERSION_1 = Project(
 
 
 # --- зберегти й відкрити ---
-@pytest.mark.parametrize("scenario", [*DEMOS.values(), first_scenario(), VERSION_1.scenario, Scenario()])
+@pytest.mark.parametrize("scenario", [*DEMOS.values(), two_drones(), VERSION_1.scenario, Scenario()])
 def test_saved_project_opens_the_same(scenario, tmp_path):
     path = tmp_path / "Мій проєкт.json"
     write_project(path, Project("Мій проєкт", scenario))
@@ -78,7 +79,7 @@ def test_version_1_opens_forever():
 
 
 def test_usual_names_are_not_in_the_file():
-    text = write_text(Project("", first_scenario()))
+    text = write_text(Project("", two_drones()))
     assert "name" not in json.loads(text)["aircraft"][0]
     assert "null" not in text
 

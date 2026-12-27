@@ -12,7 +12,7 @@ from typing import Any
 
 from omyn.data.cities.problems import CityError, CityProblem
 from omyn.data.cities.search import ID, Place
-from omyn.data.cities.service import Answer, Services, Watch, ask
+from omyn.data.cities.service import Answer, Services, Watch, ask_packed
 
 # Дороги для машин, від магістралі до проїзду, і дороги для людей
 ROADS = (
@@ -52,8 +52,8 @@ BETWEEN = " \t\r\n,"
 REMARK = re.compile(r'"remark"\s*:\s*"((?:[^"\\]|\\.)*)"')
 
 
-def load(place: Place, services: Services, watch: Watch) -> Answer:
-    return ask(services.map, {"data": query(place)}, watch, post=True)
+def load(place: Place, services: Services, watch: Watch, *, strict: bool = False) -> Answer:
+    return ask_packed(services.map, {"data": query(place)}, watch, strict=strict)
 
 
 def query(place: Place) -> str:

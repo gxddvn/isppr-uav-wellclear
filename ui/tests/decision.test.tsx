@@ -6,7 +6,7 @@ import type { Option, Suggestion, Threat } from "../state";
 import { text } from "../texts";
 
 const option = (action: Option["maneuver"]["action"], safe = true): Option => ({
-  ...{ maneuver: { action, amount: 20 }, score: 1, safe, other: null },
+  ...{ maneuver: { action, amount: 20, speed: null }, score: 1, safe, other: null },
   closest: { distance: 700, horizontal: 700, vertical: 0 },
 });
 const suggestion = (actions: Option["maneuver"]["action"][], act_at: number | null = null) =>
@@ -36,10 +36,18 @@ test("чому небезпечно: порушення попереду, уже
     renderToStaticMarkup(
       <Why
         threat={{ risk: 0.5, violation_in, reasons: [{ code: "time", value, share: 1 }] } as unknown as Threat}
-        criterion={undefined}
+        suggestion={undefined}
       />,
     );
   expect(reason(0, 0)).toContain(text("reason_violated"));
   expect(reason(0.4, 0.4)).toContain(text("reason_violation", { value: "1" }));
   expect(reason(null, 40)).toContain(text("reason_time", { value: "40" }));
+});
+
+test("коли маневр обрано за правилами польотів, про це сказано", () => {
+  const threat = { risk: 0.5, violation_in: 30, reasons: [] } as unknown as Threat;
+  const why = (rule: Suggestion["rule"]) =>
+    renderToStaticMarkup(<Why threat={threat} suggestion={{ criterion: "wald", rule }} />);
+  expect(why("head_on")).toContain(text("rule_head_on"));
+  expect(why(null)).not.toContain(text("rule_head_on"));
 });

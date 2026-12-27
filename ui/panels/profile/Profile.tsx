@@ -19,8 +19,11 @@ export function Profile({ frame }: { frame: Frame }) {
         {!folded && <h2>{text("altitude_and_time")}</h2>}
         <FlightButtons frame={frame} />
         <Time frame={frame} route={route} />
+        {state.mode === "edit" ? <History /> : <Rate rate={frame.rate} />}
       </div>
-      {folded || !focus || !route ? (
+      {!focus && !folded ? (
+        <p className="muted nobody">{text("nobody_yet")}</p>
+      ) : folded || !focus || !route ? (
         <Rewinder frame={frame} span={span} />
       ) : (
         <Chart focus={focus} route={route} span={span}>
@@ -41,6 +44,7 @@ export function Profile({ frame }: { frame: Frame }) {
 
 function FlightButtons({ frame: { state } }: { frame: Frame }) {
   const store = useStore();
+  const { scene } = usePageState();
   const flying = state === "flying";
   return (
     <div className="buttons">
@@ -48,6 +52,7 @@ function FlightButtons({ frame: { state } }: { frame: Frame }) {
         look="main"
         icon={flying ? "pause" : "play"}
         hint={text(flying ? "pause" : state === "paused" ? "continue" : "start")}
+        disabled={!scene?.scenario.aircraft.length}
         onClick={() => store.send({ type: flying ? "pause" : "start" })}
       />
       <Button
@@ -56,13 +61,17 @@ function FlightButtons({ frame: { state } }: { frame: Frame }) {
         disabled={state === "stopped"}
         onClick={() => store.send({ type: "stop" })}
       />
-      <Button icon="step" hint={text("step_hint")} disabled={flying} onClick={() => store.send({ type: "step" })} />
+      <Button
+        icon="step"
+        hint={text("step_hint")}
+        disabled={flying || !scene?.scenario.aircraft.length}
+        onClick={() => store.send({ type: "step" })}
+      />
     </div>
   );
 }
 
-function Time({ frame: { time, state, rate }, route }: { frame: Frame; route: Route | undefined }) {
-  const store = useStore();
+function Time({ frame: { time, state }, route }: { frame: Frame; route: Route | undefined }) {
   const now = clock(time);
   return (
     <div className="time">
@@ -70,21 +79,50 @@ function Time({ frame: { time, state, rate }, route }: { frame: Frame; route: Ro
         {route?.ends && time <= route.ends ? text("of_time", { now, end: clock(route.ends) }) : now}
       </span>
       <span className="muted">{text(state)}</span>
-      <label className="muted">
-        {text("rate")}
-        <select
-          className="number"
-          title={text("rate_hint")}
-          value={rate}
-          onChange={({ target }) => store.send({ type: "set_rate", rate: Number(target.value) })}
-        >
-          {RATES.map((one) => (
-            <option key={one} value={one}>
-              {text("times", { value: `${one}` })}
-            </option>
-          ))}
-        </select>
-      </label>
+    </div>
+  );
+}
+
+function Rate({ rate }: { rate: number }) {
+  const store = useStore();
+  return (
+    <label className="muted rate">
+      {text("rate")}
+      <select
+        className="number"
+        title={text("rate_hint")}
+        value={rate}
+        onChange={({ target }) => store.send({ type: "set_rate", rate: Number(target.value) })}
+      >
+        {RATES.map((one) => (
+          <option key={one} value={one}>
+            {text("times", { value: `${one}` })}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Скасувати й повернути правку. */
+function History() {
+  const store = useStore();
+  const { scene, frame } = usePageState();
+  const flying = frame?.state === "flying";
+  return (
+    <div className="history">
+      <Button
+        icon="undo"
+        hint={text("undo")}
+        disabled={flying || !scene?.can_undo}
+        onClick={() => store.send({ type: "undo" })}
+      />
+      <Button
+        icon="redo"
+        hint={text("redo")}
+        disabled={flying || !scene?.can_redo}
+        onClick={() => store.send({ type: "redo" })}
+      />
     </div>
   );
 }

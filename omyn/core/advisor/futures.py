@@ -23,6 +23,7 @@ GUESSES = (
     Maneuver(Action.CLIMB, config.GUESS_CLIMB),
     Maneuver(Action.DESCEND, config.GUESS_CLIMB),
 )
+TURNED_RIGHT = 1  # стовпчик в Outcome: усі повернули праворуч
 # Швидкий відбір. Наші числа: перевірено, що результат той самий, що й без нього
 ROUGHLY = 4  # бере кожну четверту мить
 ROUGH_ERROR = 0.75  # на стільки зон може помилитися, коли обидва круто повертають

@@ -1,0 +1,47 @@
+.settings {
+  display: grid;
+  gap: 16px;
+  width: 340px;
+  padding: 16px 18px;
+}
+
+.setting {
+  display: grid;
+  gap: 6px;
+}
+
+.setting > span:first-child {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.cities {
+  display: grid;
+  gap: 4px;
+}
+
+.cities li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+
+.cities li > span:first-child {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.cities small {
+  display: block;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cities .number {
+  color: var(--muted);
+  font-size: 13px;
+}

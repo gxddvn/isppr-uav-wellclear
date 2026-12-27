@@ -1,7 +1,7 @@
 // Назви на карті. Стоять рівно до глядача й лежать під апаратами, а вулиця підписана вздовж себе.
 
 import { CanvasTexture, Group, Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3 } from "three";
-import { language } from "../../texts";
+import { cityName } from "../../texts";
 import { colors } from "../../theme";
 import { place } from "../axes";
 import { ORDER } from "../backdrop";
@@ -256,4 +256,4 @@ export class Names {
 
 const rank = ({ kind }: Name) => STYLES[kind].rank;
 const ground = ({ x, y }: Name) => ({ x, y, altitude: 0 });
-const written = ({ text, english }: Name) => (language === "en" && english) || text;
+const written = ({ text, english }: Name) => cityName({ name: text, name_en: english ?? null });

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal
 
-from omyn.core.advisor import Criterion, Option
+from omyn.core.advisor import Criterion, Option, Rule
 from omyn.core.alerts import Level
 from omyn.core.encounter import Apart, Meeting
 from omyn.core.motion import Maneuver, Route
@@ -103,6 +103,7 @@ class Suggestion:
     path: tuple[tuple[float, float, float], ...]
     since: float  # коли починається цей шлях
     act_at: float | None  # у цю мить польоту програма зробить це сама; None — лише радить
+    rule: Rule | None  # правило польотів, за яким обрано перший варіант
 
 
 @dataclass(frozen=True, slots=True)

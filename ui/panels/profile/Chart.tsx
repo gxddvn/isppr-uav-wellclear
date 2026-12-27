@@ -1,6 +1,6 @@
 // Малюнок профілю: маршрут, найнижча дозволена висота, перешкоди поруч, місце зближення й порада. Усе приходить готовим.
 
-import { memo, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import {
   type Aircraft,
   type Obstacle,
@@ -12,26 +12,13 @@ import {
   usePageState,
 } from "../../state";
 import { apart, clock, maneuverName, objectName, text } from "../../texts";
+import { Heights } from "./Heights";
+import { across, EDGE, line, type Plan, up } from "./plan";
 import { altitudeAt, cut, fitting, heightsUpTo, marksOf, type Span, steps } from "./scale";
 
-const EDGE = { top: 10, bottom: 22, left: 42, right: 14 }; // поле навколо малюнка: там підписи, точок екрана
 const LETTER = 7.4; // ширина знака в підписах профілю, точок екрана
 const ADVICE_S = 40; // стільки секунд поради видно й на сцені
 const ASIDE_M = 200; // далі перешкода шляху не стосується
-
-interface Plan {
-  readonly width: number;
-  readonly height: number;
-  readonly span: Span;
-  readonly highest: number;
-}
-
-const across = ({ width, span }: Plan, time: number) =>
-  EDGE.left + ((time - span.from) / (span.to - span.from)) * (width - EDGE.left - EDGE.right);
-const up = ({ height, highest }: Plan, altitude: number) =>
-  height - EDGE.bottom - (Math.max(altitude, 0) / highest) * (height - EDGE.top - EDGE.bottom);
-const line = (plan: Plan, points: readonly { time: number; altitude: number }[]) =>
-  points.map(({ time, altitude }) => `${across(plan, time).toFixed(1)},${up(plan, altitude).toFixed(1)}`).join(" ");
 
 interface ChartProps {
   readonly focus: Aircraft;
@@ -83,6 +70,7 @@ export function Chart({ focus, route, span: wanted, children }: ChartProps) {
         </svg>
       )}
       {children(span)}
+      {size.width > 0 && state.mode === "edit" && <Heights plan={plan} aircraft={focus} route={route} />}
     </div>
   );
 }
@@ -117,10 +105,14 @@ function Scale({ plan, heights, route, now }: { plan: Plan; heights: number[]; r
 }
 
 /** Нижче цієї лінії літати не можна. */
-const Floor = memo(function Floor({ plan, route }: { plan: Plan; route: Route }) {
+function Floor({ plan, route }: { plan: Plan; route: Route }) {
   const lowest = steps(route.floor, plan.span);
   const [last] = lowest.slice(-1);
   if (!last) return null;
+  const floor = up(plan, last.altitude);
+  const above = floor - up(plan, altitudeAt(route.points, plan.span.to)); // точок екрана від лінії до шляху над нею
+  const room = plan.height - EDGE.bottom - floor;
+  const under = above > 0 && above < 24 && room > 10; // тоді підпис краще під лінією
   const shape = `${line(plan, [{ time: plan.span.from, altitude: 0 }, ...lowest, { time: plan.span.to, altitude: 0 }])}`;
   return (
     <g className="floor">
@@ -131,12 +123,12 @@ const Floor = memo(function Floor({ plan, route }: { plan: Plan; route: Route })
       </defs>
       <polygon points={shape} fill="url(#hatch)" />
       <polyline points={line(plan, lowest)} />
-      <text x={plan.width - EDGE.right - 4} y={up(plan, last.altitude) - 5} textAnchor="end">
+      <text x={plan.width - EDGE.right - 4} y={floor + (under ? Math.min(room - 1, 13) : -5)} textAnchor="end">
         {text("lowest", { value: last.altitude.toFixed(0) })}
       </text>
     </g>
   );
-});
+}
 
 interface Seen {
   readonly obstacle: Obstacle;
@@ -183,7 +175,7 @@ interface FlightProps {
 }
 
 /** Пройдене суцільно, попереду штрихами, як і на сцені. */
-function Flight({ plan, focus, route, state: { frame, threats, suggestions } }: FlightProps) {
+function Flight({ plan, focus, route, state: { frame, threats, suggestions, mode } }: FlightProps) {
   const now = frame?.time ?? 0;
   const altitude = frame?.aircraft.find(({ id }) => id === focus.id)?.altitude ?? altitudeAt(route.points, now);
   const threat = threats.find(({ one, other }) => one === focus.id || other === focus.id);
@@ -210,9 +202,11 @@ function Flight({ plan, focus, route, state: { frame, threats, suggestions } }: 
       {threat && <Meeting plan={plan} threat={threat} time={now + threat.closest_in} route={route} />}
       <line className="now" x1={at.x} x2={at.x} y1={EDGE.top} y2={plan.height - EDGE.bottom} />
       <circle className="now" cx={at.x} cy={at.y} r="6" />
-      <text x={at.x + (crowded ? 12 : -12)} y={at.y + (cameDown ? 20 : -11)} textAnchor={crowded ? "start" : "end"}>
-        {name}
-      </text>
+      {mode === "fly" && (
+        <text x={at.x + (crowded ? 12 : -12)} y={at.y + (cameDown ? 20 : -11)} textAnchor={crowded ? "start" : "end"}>
+          {name}
+        </text>
+      )}
     </g>
   );
 }

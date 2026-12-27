@@ -1,0 +1,220 @@
+/* Список моделей ліворуч і картка вибраного праворуч */
+
+.palette {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 268px;
+  max-height: 100%;
+  padding: 16px;
+}
+
+.models {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.model {
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 4px 8px;
+  font-size: 13px;
+  cursor: grab;
+}
+
+.model[aria-pressed="true"] {
+  outline: 2px solid var(--main);
+  outline-offset: -2px;
+}
+
+.model :is(img, .no-picture) {
+  width: 104px;
+  height: 72px;
+  pointer-events: none;
+}
+
+.properties {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 100%;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.properties .name {
+  width: calc(100% + 16px);
+  min-height: 34px;
+  margin: -6px -8px -8px;
+  padding: 4px 8px;
+  border-color: transparent;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.properties .name::placeholder {
+  color: var(--text);
+}
+
+.properties .name:hover {
+  border-color: var(--edge);
+}
+
+.numbers {
+  display: grid;
+  gap: 8px;
+}
+
+.hint {
+  font-size: 13px;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.properties summary {
+  cursor: pointer;
+}
+
+.properties details > .hint {
+  margin: 6px 0 10px;
+}
+
+@media (max-width: 1366px), (max-height: 800px) {
+  .palette {
+    gap: 8px;
+    width: 196px;
+    padding: 12px 10px;
+  }
+
+  .models {
+    gap: 6px;
+  }
+
+  .model {
+    padding: 4px 2px 6px;
+    font-size: 12px;
+  }
+
+  .model :is(img, .no-picture) {
+    width: 78px;
+    height: 54px;
+  }
+
+  .properties {
+    gap: 10px;
+    padding: 12px;
+  }
+}
+
+/* Точки маршруту */
+.route {
+  display: grid;
+  gap: 8px;
+}
+
+.route h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.route ol {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.route li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 0 10px 0 0;
+  border-radius: var(--round-small);
+  background: var(--soft);
+}
+
+.route .stop {
+  justify-content: start;
+  gap: 14px;
+  min-height: 38px;
+  padding: 4px 12px;
+  background: none;
+  color: inherit;
+}
+
+.route .number-field.quiet input {
+  min-height: 30px;
+  padding: 4px 8px;
+  border-color: transparent;
+  background: none;
+}
+
+.route .number-field.quiet input:is(:hover, :focus) {
+  border-color: var(--edge);
+  background: var(--card);
+  color: var(--text);
+}
+
+.route .still {
+  padding: 0 8px;
+  font-size: 14px;
+}
+
+.route li.chosen {
+  background: var(--main);
+  color: var(--on-main);
+}
+
+.route li.chosen .quiet :is(input, .muted) {
+  color: inherit;
+}
+
+.route .more {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 4px;
+  align-items: center;
+  margin: 0 -8px 2px 2px;
+  padding: 4px 4px 4px 10px;
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--text);
+}
+
+.route .more .number-field {
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 68px 50px;
+}
+
+.route .more button {
+  width: 34px;
+  min-height: 34px;
+}
+
+.add-point {
+  border: 1.5px dashed var(--main);
+  background: none;
+  color: var(--main);
+  font-weight: 600;
+}
+
+.add-point[aria-pressed="true"] {
+  border-style: solid;
+  background: var(--main);
+  color: var(--on-main);
+}
+
+.at-end {
+  display: grid;
+  gap: 4px;
+}

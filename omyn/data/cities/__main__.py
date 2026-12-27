@@ -3,7 +3,7 @@
 
     uv run python -m omyn.data.cities
 
-Це один запит до Overpass, близько 40 МБ, а якщо сервер не стисне відповідь, то понад 150.
+Це один запит до Overpass, близько 40 МБ. Нестиснутої відповіді, понад 150 МБ, не беремо: тоді варто спробувати згодом.
 Файл лягає в omyn/assets/cities.
 """
 
@@ -19,5 +19,5 @@ def show(progress: Progress) -> None:
     print(f"\r{progress.stage:8} {progress.megabytes:6.1f} МБ {share:5}", end="", flush=True)
 
 
-saved = Cities(SHIPPED).download(Place(KYIV, "Україна", "city"), Services(), show, date.today())
+saved = Cities(SHIPPED).download(Place(KYIV, "Україна", "city"), Services(), show, date.today(), strict=True)
 print(f"\n{saved.path}: {saved.megabytes:.1f} МБ, районів {len(saved.info.districts)}")

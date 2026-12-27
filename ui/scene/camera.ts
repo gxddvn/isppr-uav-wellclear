@@ -1,6 +1,7 @@
 // Камера: миша, тачпад, три режими й плавний рух. Де саме стати, рахує eye.ts.
 
 import type { CameraMode } from "../state";
+import type { Grip } from "./editing";
 import {
   allowed,
   between,
@@ -38,8 +39,18 @@ export interface Subject {
   readonly followed: readonly Point[]; // за ким стежимо; далі ті, хто йому загрожує
 }
 
+/** Звідки дивилися: щоб нова сцена почала з того самого місця. */
+export interface Memory {
+  readonly mode: CameraMode;
+  readonly eye: Eye | null;
+  readonly target: Eye | null;
+  readonly zoom: number;
+}
+
 export interface Wishes {
   clicked(at: Pixel): void;
+  taken(at: Pixel): Grip | null; // за що взялися мишею. null — за карту
+  dropped(at: Pixel): void; // натиснули деінде, а відпустили над сценою
   changed(mode: CameraMode, course: number): void;
 }
 
@@ -54,15 +65,22 @@ export class Camera {
   #stale = true; // треба знову вмістити всю сцену
   #askedAt: number | null = null; // коли попросили показати все. null — щойно
   #zoom = FOLLOWED; // як далеко людина хоче бути від апарата, за яким стежить
-  #pressed: { at: Pixel; last: Pixel; turning: boolean; moved: boolean } | null = null;
+  #pressed: { at: Pixel; last: Pixel; turning: boolean; moved: boolean; grip: Grip | null } | null = null;
   #drawnAt = 0;
   #checkedAt = 0;
   cursor: Pixel | null = null;
 
-  constructor(element: HTMLElement, screen: Screen, wishes: Wishes) {
+  constructor(element: HTMLElement, screen: Screen, wishes: Wishes, memory: Memory | null = null) {
     this.#element = element;
     this.#screen = screen;
     this.#wishes = wishes;
+    if (memory) {
+      this.#mode = memory.mode;
+      this.#eye = memory.eye;
+      this.#target = memory.target;
+      this.#zoom = memory.zoom;
+      this.#askedAt = Number.NEGATIVE_INFINITY; // про «показати все» просили давно: карту вже не крутимо
+    }
     const { signal } = this.#stop;
     element.addEventListener("pointerdown", this.#press, { signal });
     element.addEventListener("pointermove", this.#move, { signal });
@@ -73,8 +91,9 @@ export class Camera {
     element.addEventListener("contextmenu", (event) => event.preventDefault(), { signal });
   }
 
-  dispose(): void {
+  dispose(): Memory {
     this.#stop.abort();
+    return { mode: this.#mode, eye: this.#eye, target: this.#target, zoom: this.#zoom };
   }
 
   get dragging(): boolean {
@@ -100,6 +119,20 @@ export class Camera {
       this.#zoom = Math.min(this.#target?.distance ?? FOLLOWED, FOLLOWED);
     this.#mode = mode;
     this.#tell();
+  }
+
+  /** Сцену правлять: камера більше не їздить сама. */
+  stay(): void {
+    if (this.#mode === "whole" && this.#askedAt === null) return; // нової сцени ще й не показали
+    if (this.#mode !== "free" && this.#target) this.#put(this.#target, "free", false);
+  }
+
+  /** Відпустити те, що тягнуть, і лишити його, де було. Каже, чи було що. */
+  letGo(): boolean {
+    const grip = this.#pressed?.moved ? this.#pressed.grip : null;
+    grip?.cancel();
+    if (grip) this.#pressed = null;
+    return grip !== null;
   }
 
   /** Північ угору. */
@@ -128,13 +161,14 @@ export class Camera {
     if (this.#mode !== "whole" || (!this.#stale && moment - this.#checkedAt < CHECK_MS)) return;
     this.#checkedAt = moment;
     const points = all();
+    this.#askedAt ??= moment;
     if (!points.length) {
-      this.#target ??= NOTHING;
+      if (this.#stale || !this.#target) this.#target = NOTHING;
+      this.#stale = false;
       return;
     }
     if (!this.#stale && this.#target && seesAll(this.#target, points, this.#screen, LEAST_MARGIN)) return;
     this.#stale = false;
-    this.#askedAt ??= moment;
     const fresh = !this.#target || moment - this.#askedAt < FRESH_MS;
     const kept = fresh ? undefined : { course: this.#target?.course ?? 0, worth: TURN_ANYWAY };
     this.#target = fitBest(points, PITCH.usual, this.#screen, MARGIN, kept);
@@ -165,7 +199,8 @@ export class Camera {
     if (event.button > 2) return;
     this.#element.setPointerCapture(event.pointerId);
     const at = { x: event.offsetX, y: event.offsetY };
-    this.#pressed = { at, last: at, turning: event.button !== 0 || event.ctrlKey || event.shiftKey, moved: false };
+    const turning = event.button !== 0 || event.ctrlKey || event.shiftKey;
+    this.#pressed = { at, last: at, turning, moved: false, grip: turning ? null : this.#wishes.taken(at) };
   };
 
   readonly #move = (event: PointerEvent): void => {
@@ -175,6 +210,11 @@ export class Camera {
     if (!pressed || !this.#eye) return;
     pressed.moved ||= Math.hypot(now.x - pressed.at.x, now.y - pressed.at.y) > CLICK_PIXELS;
     if (!pressed.moved) return;
+    if (pressed.grip) {
+      this.stay();
+      pressed.grip.move(now);
+      return;
+    }
     if (pressed.turning) {
       const eye = turned(this.#eye, now.x - pressed.last.x, now.y - pressed.last.y);
       this.#put(eye, this.#mode === "follow" ? "follow" : "free");
@@ -182,13 +222,16 @@ export class Camera {
     pressed.last = now;
   };
 
-  readonly #release = (): void => {
+  readonly #release = (event: PointerEvent): void => {
     const pressed = this.#pressed;
     this.#pressed = null;
-    if (pressed && !pressed.moved && !pressed.turning) this.#wishes.clicked(pressed.at);
+    if (!pressed) this.#wishes.dropped({ x: event.offsetX, y: event.offsetY });
+    else if (pressed.moved) pressed.grip?.drop();
+    else if (!pressed.turning) this.#wishes.clicked(pressed.at);
   };
 
   readonly #cancel = (): void => {
+    this.#pressed?.grip?.cancel();
     this.#pressed = null;
   };
 

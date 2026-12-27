@@ -13,7 +13,9 @@ import http.server
 import json
 import logging
 import os
+import signal
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -22,16 +24,20 @@ from dataclasses import replace
 from pathlib import Path
 from typing import ClassVar
 
+from openstreetmap import TOWN, found_text, map_text, service
 from PySide6.QtCore import QEventLoop, QPoint, QPointF, Qt, QTimer
 from PySide6.QtGui import QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
-from scenarios import CROSSING
 
+from omyn.contract.samples import two_drones
+from omyn.core.world import Aircraft, Scenario, Waypoint
 from omyn.data import KYIV
 from omyn.data.cities import Cities
+from omyn.data.demos import CROSSING, DEMOS, Demo
+from omyn.data.project import read_project
 from omyn.desktop import log
-from omyn.desktop.first_scene import first_scene
+from omyn.desktop.desk import Desk
 from omyn.desktop.main import create_application
 from omyn.desktop.page_build import build_if_needed
 from omyn.desktop.window import Window
@@ -94,11 +100,11 @@ class Complaints(logging.Handler):
 
 
 class Check:
-    def __init__(self, session: BusySession, cities: Cities) -> None:
+    def __init__(self, session: BusySession, cities: Cities, folder: Path) -> None:
         self.complaints = Complaints()
         logging.getLogger("omyn.page").addHandler(self.complaints)
         self.session = session
-        self.window = Window(self.session, cities)
+        self.window = Window(Desk(self.session, cities, folder))
         self.window.resize(*SIZE)
         self.heard: list[dict] = []
         self.window.program.message.connect(lambda text: self.heard.append(json.loads(text)))
@@ -118,7 +124,7 @@ class Check:
         return bool(said) and part in json.dumps(said[-1], separators=(",", ":"))
 
     def close(self) -> None:
-        self.window.close()
+        self.window.leave()  # перевірку закінчено, про незбережене не питаємо
         self.pause(0.2)  # вікно прибирає сторінку вже після закриття
         problems = [message for message in self.heard if message["type"] == "problem"]
         assert not problems, problems
@@ -141,14 +147,58 @@ class Check:
         self.wait(f"відповідь сторінки на {code[:40]}", lambda: answers, seconds=10)
         return answers[0]
 
+    def settle(self) -> None:
+        """
+        Дочекатися, доки сторінка намалює все, що вже почула. Без відеокарти це 10 кадрів за секунду: програма давно
+        знає про новий апарат, а на екрані ще попередній. Людина такого не натисне, тож і перевірка не має.
+        """
+        self.js("window.drawn = 0; requestAnimationFrame(() => requestAnimationFrame(() => { drawn = 1 })); 0")
+        self.wait("наступний кадр", lambda: self.js("drawn"), seconds=10)
+
     def click(self, x: float, y: float) -> None:
         QTest.mouseClick(self.window.view.focusProxy(), Qt.MouseButton.LeftButton, pos=QPoint(round(x), round(y)))
 
     def press(self, selector: str) -> None:
         """Натиснути мишею посередині кнопки."""
-        box = self.box(selector)
-        assert box, f"немає {selector}"
-        self.click(box["left"] + box["width"] / 2, box["top"] + box["height"] / 2)
+        self.click(*self.middle(selector))
+
+    def middle(self, selector: str) -> tuple[float, float]:
+        """Де воно, коли вже намалювалося й стало на місце. Апарат у польоті не спиняється: беремо, де він зараз."""
+        box = self.wait(f"на екрані {selector}", lambda: self.box(selector), seconds=5)
+        for _ in range(5):
+            before = box
+            self.settle()
+            box = self.box(selector)
+            if box == before:
+                break
+        assert box, f"зникло {selector}"
+        return box["left"] + box["width"] / 2, box["top"] + box["height"] / 2
+
+    def drag(self, selector: str, x: float, y: float) -> None:
+        """Узяти мишею й перетягнути до точки вікна."""
+        target, button = self.window.view.focusProxy(), Qt.MouseButton.LeftButton
+        begin, steps = self.middle(selector), 5
+        QTest.mousePress(target, button, pos=QPoint(*map(round, begin)))
+        for step in range(1, steps + 1):
+            at = [a + (b - a) * step / steps for a, b in zip(begin, (x, y), strict=True)]
+            QTest.mouseMove(target, QPoint(*map(round, at)))
+            self.pause(0.03)
+        QTest.mouseRelease(target, button, pos=QPoint(round(x), round(y)))
+
+    def type(self, *keys: Qt.Key | str, control: bool = False) -> None:
+        """Натиснути клавіші. control — разом із Ctrl, на Mac це Cmd."""
+        target = self.window.view.focusProxy()
+        self.settle()
+        for key in keys:
+            if isinstance(key, str):
+                QTest.keyClicks(target, key)
+            else:
+                held = Qt.KeyboardModifier.ControlModifier if control else Qt.KeyboardModifier.NoModifier
+                QTest.keyClick(target, key, held)
+        self.pause(0.05)
+
+    def marks(self) -> int:
+        return int(self.js("document.querySelectorAll('.mark').length"))
 
     def turn_wheel(self, x: float, y: float, steps: int) -> None:
         target = self.window.view.focusProxy()
@@ -159,7 +209,7 @@ class Check:
 
     def box(self, selector: str) -> dict[str, float] | None:
         found = self.js(
-            f"(() => {{ const e = document.querySelector('{selector}'); if (!e) return ''; "
+            f"(() => {{ const e = document.querySelector({json.dumps(selector)}); if (!e) return ''; "
             "const { left, top, width, height } = e.getBoundingClientRect(); "
             "return JSON.stringify({ left, top, width, height }) })()"
         )
@@ -210,9 +260,9 @@ def fps(gaps: list[float]) -> float:
     return 1000 * len(gaps) / sum(gaps)
 
 
-def run(photo: str | None, smooth: bool) -> None:
+def run(photo: str | None, smooth: bool, folder: Path) -> None:
     cities = Cities(Path("немає"))  # лише те, що йде разом із програмою
-    check = Check(BusySession(*first_scene(cities)), cities)
+    check = Check(BusySession(replace(two_drones(), city=KYIV)), cities, folder)
     check.wait("сцену з апаратами", lambda: check.box(".mark[data-id=a1]") and check.box(".profile"))
     print("✓ сцену показано")
     check.wait("карту міста", lambda: check.box(".scene[data-city]"))
@@ -251,6 +301,8 @@ def run(photo: str | None, smooth: bool) -> None:
     check.wait("знову всю сцену", lambda: check.box(whole), seconds=5)
     print("✓ камера слухається колеса й кнопки")
 
+    restyle(check)
+
     reached = check.reached_from_page()
     assert not reached, f"сторінка дісталася до {reached}"
     print("✓ сторінка не може вийти в інтернет")
@@ -277,17 +329,205 @@ def run(photo: str | None, smooth: bool) -> None:
     print("✓ сцену видно на знімку")
 
     check.close()
-    decide(cities)
+    build(cities, folder)
+    lay(cities, folder)
+    travel(cities, folder)
+    show(cities, folder)
+    decide(cities, folder)
 
 
-def decide(cities: Cities) -> None:
+def restyle(check: Check) -> None:
+    """Інша тема й інша мова посеред польоту: сцена створюється заново, а політ і камера лишаються."""
+    before = check.frames()[-1]["time"]
+    background = "getComputedStyle(document.querySelector('.card')).backgroundColor"
+    light = check.js(background)
+    check.press(".tools button[aria-expanded]")
+    check.press(".settings input[name=theme]:not(:checked)")
+    check.wait("синю тему", lambda: check.js(background) != light, seconds=5)
+    check.wait("карту в новій темі", lambda: check.box(".scene[data-city]"), seconds=5)
+    language = check.js("document.documentElement.lang")
+    check.press(".settings input[name=language]:not(:checked)")
+    check.wait("іншу мову", lambda: check.js("document.documentElement.lang") != language, seconds=5)
+    check.wait("карту іншою мовою", lambda: check.box(".scene[data-city]"), seconds=5)
+    check.press(".tools button[aria-expanded]")
+    check.wait("апарати після зміни", lambda: check.box(".mark[data-id=a1]"), seconds=5)
+    assert check.frames()[-1]["state"] == "flying" and check.frames()[-1]["time"] > before, "політ не пережив зміни"
+    print("✓ тему й мову міняють посеред польоту")
+
+
+def build(cities: Cities, folder: Path) -> None:
+    """Редактор: сцена з нуля мишею, точне число, клавіші, збереження й закриття."""
+    session = BusySession(Scenario(city=KYIV))
+    check = Check(session, cities, folder)
+    check.wait("список моделей", lambda: check.box(".model img"))
+    left, top = SIZE[0] * 0.4, SIZE[1] * 0.45
+
+    def aircraft() -> tuple[Aircraft, ...]:
+        return session.scenario.aircraft
+
+    check.drag(".model[data-kind=quadcopter]", left, top)
+    check.wait("квадрокоптер на сцені", lambda: len(aircraft()) == 1, seconds=5)
+    check.drag(".model[data-kind=plane]", left + 150, top - 60)
+    check.wait("літак на сцені", lambda: len(aircraft()) == 2, seconds=5)
+    speed = "document.querySelector('input[name=speed]')?.value"
+    check.wait("поля літака", lambda: check.js(speed) == f"{aircraft()[1].speed * 3.6:.0f}", seconds=5)
+    check.drag(".mark.course", left, top)
+    check.wait("новий курс", lambda: 180 < aircraft()[1].start.course < 360, seconds=5)
+    place = aircraft()[1].start
+    check.drag(".mark[data-id=a2]", left + 180, top - 20)
+    check.wait("нове місце", lambda: aircraft()[1].start.x > place.x, seconds=5)
+    assert aircraft()[1].start.altitude == place.altitude, "апарат пересунули, а змінилася висота"
+    print("✓ моделі тягнуть зі списку на карту, повертають і пересувають")
+
+    check.press("input[name=speed]")
+    check.type("180", Qt.Key.Key_Return)
+    check.wait("швидкість 180 км/год", lambda: aircraft()[1].speed == 50, seconds=5)
+    check.type(Qt.Key.Key_Space, Qt.Key.Key_Delete)  # фокус іще в полі: це не старт і не видалення
+    check.type("1900", Qt.Key.Key_Return)
+    check.wait("пояснення біля поля", lambda: check.box(".number-field [role=alert]"), seconds=5)
+    assert len(aircraft()) == 2 and aircraft()[1].speed == 50 and check.frames()[-1]["state"] == "stopped"
+    check.press(".mark[data-id=a1]")  # недописане лишається з літаком, а не переходить до сусіда
+    check.wait("поля квадрокоптера", lambda: check.js(speed) == "54")
+    assert not check.box(".number-field [role=alert]") and aircraft()[1].speed == 50
+    print("✓ точне число вписують, а неможливе пояснюють")
+
+    check.type(Qt.Key.Key_Delete)
+    check.wait("видалений апарат", lambda: len(aircraft()) == 1, seconds=5)
+    check.type(Qt.Key.Key_Z, control=True)
+    check.wait("повернений апарат", lambda: len(aircraft()) == 2, seconds=5)
+    check.press(".mark[data-id=a1]")
+    check.press(".actions button")
+    check.wait("копію", lambda: len(aircraft()) == 3, seconds=5)
+    check.type(Qt.Key.Key_Space)  # це «Старт», хоч востаннє й натиснули кнопку «Копіювати»
+    check.wait("політ", lambda: check.frames()[-1]["state"] == "flying", seconds=5)
+    check.type(Qt.Key.Key_Space)
+    check.wait("паузу", lambda: check.frames()[-1]["state"] == "paused", seconds=5)
+    assert len(aircraft()) == 3, "пробіл натиснув кнопку"
+    print("✓ клавіші видаляють, скасовують, починають і спиняють політ")
+
+    heard = len(check.heard)
+    os.kill(check.window.page.renderProcessPid(), signal.SIGTERM)
+    check.wait("сторінку після падіння", lambda: any(one["type"] == "hello" for one in check.heard[heard:]))
+    check.wait("сцену після падіння", lambda: check.box(".mark[data-id=a1]"))
+    assert len(aircraft()) == 3 and check.frames()[-1]["state"] == "paused"
+    print("✓ сторінка, яка впала, відкривається знову, а сцена лишається")
+
+    file = folder / "Перша сцена.omyn"
+    choices: list[Path | None] = [None, None, file]  # замість системного вікна: спершу передумали
+    check.window.choose_file = lambda need, chosen: chosen(choices.pop(0))
+    check.press(".top-bar .segments input:not(:checked)")
+    check.wait("редактор", lambda: check.box(".model img"))
+    check.press(".mark[data-id=a2]")
+    check.wait("поле швидкості", lambda: check.box("input[name=speed]"), seconds=5)
+    check.press("input[name=speed]")
+    check.type("216")
+    check.type(Qt.Key.Key_S, control=True)
+    check.wait("збереження з поля", lambda: len(choices) == 2, seconds=5)
+    assert aircraft()[1].speed == 60, "зберігають без щойно вписаного числа"
+    print("✓ зберігають просто з поля, разом із вписаним числом")
+    check.window.close()
+    check.wait("питання про незбережене", lambda: check.box("dialog.unsaved"), seconds=5)
+    check.press("dialog.unsaved button.main")
+    check.wait("закрите питання", lambda: not check.box("dialog.unsaved") and len(choices) == 1, seconds=5)
+    check.pause(0.3)
+    assert check.window.isVisible(), "людина передумала зберігати, а програма закрилася"
+    check.window.close()
+    check.wait("питання вдруге", lambda: check.box("dialog.unsaved"), seconds=5)
+    check.press("dialog.unsaved button.main")
+    check.wait("закрите вікно", lambda: not check.window.isVisible(), seconds=5)
+    assert read_project(file, ()).scenario == session.scenario, "у файлі не та сцена"
+    print("✓ незбережену сцену без питання не закрити")
+    check.close()
+
+
+def lay(cities: Cities, folder: Path) -> None:
+    """Маршрут: п'ять точок клацають на карті, потім міняють висоту на профілі, вставляють і прибирають точку."""
+    session = BusySession(Scenario(city=KYIV))
+    check = Check(session, cities, folder)
+    check.wait("список моделей", lambda: check.box(".model img"))
+    width, height = SIZE
+
+    def route() -> tuple[Waypoint, ...]:
+        return session.scenario.aircraft[0].route if session.scenario.aircraft else ()
+
+    check.drag(".model[data-kind=wing]", width * 0.35, height * 0.6)
+    check.wait("дрон-крило", lambda: check.box(".add-point"), seconds=5)
+    check.press(".add-point")
+    for x, y in ((0.45, 0.4), (0.55, 0.6), (0.6, 0.3), (0.45, 0.25), (0.35, 0.35)):
+        check.click(width * x, height * y)  # швидко, не чекаючи, доки програма відповість на попередній клік
+    check.wait("п'ять точок", lambda: len(route()) == 5, seconds=5)
+    check.type(Qt.Key.Key_Escape)
+    check.wait("довжину маршруту", lambda: check.told("routes", '"length":'), seconds=5)
+    print("✓ маршрут із п'яти точок клацають на карті")
+
+    left, top = check.middle(".heights [data-point='3']")
+    check.drag(".heights [data-point='3']", left, top - 40)
+    check.wait("вищу точку", lambda: route()[2].altitude > route()[1].altitude, seconds=5)
+    check.drag(".mark[data-id$=' between 2']", width * 0.48, height * 0.55)
+    check.wait("вставлену точку", lambda: len(route()) == 6, seconds=5)
+    check.type(Qt.Key.Key_Delete)
+    check.wait("маршрут без вставленої точки", lambda: len(route()) == 5, seconds=5)
+    assert len(session.scenario.aircraft) == 1, "разом із точкою зник апарат"
+    print("✓ точки піднімають на профілі, вставляють і прибирають")
+    check.close()
+
+
+def travel(cities: Cities, folder: Path) -> None:
+    """Інше місто: пошук, скасоване завантаження, завантажена карта й порожня сцена на ній. Інтернет тут несправжній."""
+    own = folder / "інша тека"
+    own.mkdir()
+    with service() as server:
+        server.body = map_text(TOWN)
+        server.found = found_text(("Містечко", "Львівська область"), ("Містечко", "Сумська область"))
+        addresses = {"services": {"search": server.address, "map": server.address}}
+        (own / "settings.json").write_text(json.dumps(addresses), encoding="utf-8")
+        session = BusySession(replace(CROSSING, city=KYIV))
+        check = Check(session, Cities(own / "cities"), own)
+        check.wait("сцену", lambda: check.box(".profile"))
+        row = ".places button:not([disabled])"
+
+        check.press(".top-bar .popup:nth-of-type(2) button")
+        check.type("mist", Qt.Key.Key_Space)
+        check.wait("знайдені місця", lambda: check.js(f"document.querySelectorAll('{row}').length") == 2, seconds=5)
+        server.hold.clear()
+        check.press(row)
+        check.wait("хід завантаження", lambda: check.box(".download progress"), seconds=5)
+        check.press(".download button")
+        check.wait("скасоване завантаження", lambda: not check.box(".download"), seconds=5)
+        server.hold.set()
+        assert session.scenario.city == KYIV, "завантаження скасовано, а місто інше"
+        check.press(row)
+        check.wait("інше місто", lambda: session.scenario.city and session.scenario.city.id == "relation/7", seconds=10)
+        assert not session.scenario.aircraft, "у новому місті апарати зі старого"
+        check.wait("карту міста", lambda: check.js("document.querySelector('.scene').dataset.city") == "relation/7")
+        check.close()
+    print("✓ інше місто знаходять, завантажують і відкривають")
+
+
+def show(cities: Cities, folder: Path) -> None:
+    """Кожен готовий сценарій відкривається з меню одним кліком, а «Обгін» доходить до поради."""
+    session = BusySession(Scenario(city=KYIV))
+    check = Check(session, cities, folder)
+    check.wait("порожню сцену", lambda: check.box(".profile"))
+    for demo in (*Demo, Demo.OVERTAKING):
+        check.press(".top-bar .popup button")
+        check.press(f".menu .menu-title ~ button:nth-of-type({5 + [*Demo].index(demo)})")  # перші чотири — про файл
+        check.wait(f"сценарій {demo}", lambda: session.scenario == DEMOS[demo], seconds=5)  # noqa: B023
+        check.wait("апарати", lambda: check.marks() >= len(session.scenario.aircraft), seconds=5)
+    check.press(PLAY)
+    check.wait("пораду", lambda: check.box(BEST), seconds=20)
+    check.close()
+    print("✓ усі готові сценарії відкриваються з меню")
+
+
+def decide(cities: Cities, folder: Path) -> None:
     """Загроза: режим вибирають мишею, пораду приймають одним кліком, а політ тим часом триває."""
     session = BusySession(replace(CROSSING, city=KYIV))
     session.execute(commands.Start())
     while not any(isinstance(news, Suggestions) and news.suggestions for news in session.advance()):
         pass
     session.execute(commands.Pause())
-    check = Check(session, cities)
+    check = Check(session, cities, folder)
     check.wait("пораду", lambda: check.box(BEST))
     check.press(PLAY)
     check.wait("політ", lambda: check.frames()[-1]["state"] == "flying", seconds=5)
@@ -321,7 +561,8 @@ def main() -> int:
     build_if_needed()
     application = create_application()
     try:
-        run(chosen.photo, chosen.smooth)
+        with tempfile.TemporaryDirectory() as folder:  # налаштування людини не чіпаємо
+            run(chosen.photo, chosen.smooth, Path(folder))
     except AssertionError as error:
         print(f"✗ {error}")
         return 1

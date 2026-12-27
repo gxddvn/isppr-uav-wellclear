@@ -26,7 +26,7 @@ const threat = (one: string, other: string) => ({ one, other }) as Threat;
 const suggestion = (id: string) => ({ id }) as Suggestion;
 const event = (one: string, code: Event["code"], time: number): Event => ({
   ...{ time, code, one },
-  ...{ other: null, level: null, maneuver: { action: "climb", amount: 20 }, by: "operator" },
+  ...{ other: null, level: null, maneuver: { action: "climb", amount: 20, speed: null }, by: "operator" },
 });
 
 test("доки спокійно, рішення нікому не потрібне, а профіль показує перший дрон", () => {

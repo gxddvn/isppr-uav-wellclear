@@ -134,7 +134,7 @@ def _suggestion(proposal: Proposal) -> Suggestion:
     path = tuple((round(x, 1), round(y, 1), round(altitude, 1)) for x, y, altitude in proposal.path)
     act_at = None if proposal.act_at is None else round(proposal.act_at, 2)
     since = round(proposal.step * config.STEP_S, 2)
-    return Suggestion(advice.id, advice.criterion, round(advice.risk, 2), options, path, since, act_at)
+    return Suggestion(advice.id, advice.criterion, round(advice.risk, 2), options, path, since, act_at, advice.rule)
 
 
 def _urgency(alert: Alert) -> tuple[float, ...]:

@@ -99,6 +99,35 @@ input[aria-invalid="true"] {
   color: var(--danger);
 }
 
+/* Підпис, число, одиниця. Чому число не підійшло — нижче */
+.number-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px 50px;
+  gap: 2px 8px;
+  align-items: center;
+}
+
+.number-field.quiet {
+  grid-template-columns: 68px auto;
+}
+
+.number-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+}
+
+.number-field > .muted {
+  white-space: nowrap;
+}
+
+.number-field small {
+  grid-column: 1 / -1;
+  color: var(--danger);
+  font-size: 13px;
+  text-align: right;
+}
+
 input::placeholder {
   color: var(--muted);
   opacity: 1;

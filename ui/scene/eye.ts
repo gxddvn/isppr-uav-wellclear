@@ -225,7 +225,8 @@ export function seesAll(eye: Eye, points: readonly Point[], screen: Screen, marg
   });
 }
 
-function near(pixel: Pixel, eye: Eye, screen: Screen): Point | null {
-  const found = groundUnder(pixel, eye, screen);
+/** Те саме, але біля обрію — null: там одна точка екрана — це кілометри. */
+export function near(pixel: Pixel, eye: Eye, screen: Screen, altitude = 0): Point | null {
+  const found = groundUnder(pixel, eye, screen, altitude);
   return found && Math.hypot(found.x - eye.x, found.y - eye.y) < eye.distance * FARTHEST ? found : null;
 }

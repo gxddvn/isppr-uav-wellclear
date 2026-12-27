@@ -14,6 +14,13 @@ export const SAFE = {
   obstacle: { well_clear: { radius: 30, height: 15 }, nmac: { radius: 15, height: 4.6 } },
 } as const;
 
+export const DEMOS: readonly Demo[] = ["head_on", "overtaking", "crossing", "dense", "tower"];
+export const CANNOT_HOVER: readonly Kind[] = ["wing", "plane"];
+export const NEW_ALTITUDE = { quadcopter: 60, fpv: 60, wing: 60, plane: 300, helicopter: 150 } as const;
+export const NEW_SIZE = { tower: { top: 100, radius: 5 }, mast: { top: 60, radius: 2 }, crane: { top: 90, radius: 40 }, zone: { top: 170, radius: 250 }, cylinder: { top: 80, radius: 20 }, sphere: { top: 40, radius: 20 } } as const;
+export const HIGHEST = 10000;
+export const WIDEST = 20000;
+
 export type Action = "keep" | "climb" | "descend" | "left" | "right" | "slower" | "faster" | "hover";
 
 export interface AddAircraft {
@@ -65,6 +72,10 @@ export type AtEnd = "hover" | "repeat" | "back" | "ahead";
 
 export type By = "operator" | "program";
 
+export interface CancelDownload {
+  readonly type: "cancel_download";
+}
+
 export interface ChangeAircraft {
   readonly id: string;
   readonly speed?: number | null;
@@ -84,11 +95,32 @@ export interface ChangeObstacle {
   readonly type: "change_obstacle";
 }
 
+export interface ChangeSettings {
+  readonly language?: Language | null;
+  readonly theme?: Theme | null;
+  readonly control?: Control | null;
+  readonly type: "change_settings";
+}
+
+export interface CitiesFound {
+  readonly text: string;
+  readonly places: readonly FoundCity[];
+  readonly problem: CityProblem | null;
+  readonly type: "found";
+}
+
+export interface CitiesNow {
+  readonly cities: readonly ReadyCity[];
+  readonly type: "cities";
+}
+
 export interface City {
   readonly id: string;
   readonly name: string;
   readonly center: readonly [number, number];
 }
+
+export type CityProblem = "no_internet" | "service_busy" | "service_failed" | "not_found" | "too_little" | "too_big" | "cannot_write";
 
 export type Control = "advise" | "act";
 
@@ -102,6 +134,31 @@ export type Criterion = "wald" | "savage" | "hurwicz" | "laplace";
 export interface Decline {
   readonly id: string;
   readonly type: "decline";
+}
+
+export type Demo = "head_on" | "overtaking" | "crossing" | "dense" | "tower";
+
+export type DeskRefusal = "city_in_use" | "no_such_city" | "unsaved" | "not_chosen";
+
+export interface DistrictName {
+  readonly id: string;
+  readonly name: string;
+  readonly name_en: string | null;
+}
+
+export interface Download {
+  readonly id: string;
+  readonly name: string;
+  readonly stage: Stage | null;
+  readonly megabytes: number;
+  readonly share: number | null;
+  readonly problem: CityProblem | null;
+  readonly type: "download";
+}
+
+export interface DownloadCity {
+  readonly id: string;
+  readonly type: "download_city";
 }
 
 export interface Event {
@@ -123,6 +180,11 @@ export interface Events {
 
 export type FaultCode = "bad_place" | "bad_altitude" | "bad_speed" | "bad_size" | "cannot_hover" | "same_id" | "too_many";
 
+export interface FindCity {
+  readonly text: string;
+  readonly type: "find_city";
+}
+
 export interface Floor {
   readonly time: number;
   readonly altitude: number;
@@ -132,7 +194,14 @@ export interface Follow {
   readonly id: string;
   readonly action: Action;
   readonly amount?: number;
+  readonly speed?: number | null;
   readonly type: "follow";
+}
+
+export interface FoundCity {
+  readonly id: string;
+  readonly name: string;
+  readonly region: string;
 }
 
 export interface Frame {
@@ -152,11 +221,23 @@ export interface Hello {
 
 export type Kind = "quadcopter" | "fpv" | "wing" | "plane" | "helicopter";
 
+export type Language = "uk" | "en";
+
+export interface Leave {
+  readonly lose?: boolean;
+  readonly type: "leave";
+}
+
+export interface Leaving {
+  readonly type: "leaving";
+}
+
 export type Level = "calm" | "warning" | "danger" | "violation" | "critical";
 
 export interface Maneuver {
   readonly action: Action;
   readonly amount: number;
+  readonly speed: number | null;
 }
 
 export type Meeting = "head_on" | "overtaking" | "crossing" | "obstacle" | "zone";
@@ -177,6 +258,12 @@ export interface Nearby {
   readonly away: number;
 }
 
+export interface NewScene {
+  readonly city?: string | null;
+  readonly lose?: boolean;
+  readonly type: "new_scene";
+}
+
 export interface Obstacle {
   readonly id: string;
   readonly kind: ObstacleKind;
@@ -193,6 +280,17 @@ export type ObstacleKind = "tower" | "mast" | "crane" | "zone" | "cylinder" | "s
 
 export interface Open {
   readonly type: "open";
+}
+
+export interface OpenDemo {
+  readonly demo: Demo;
+  readonly lose?: boolean;
+  readonly type: "open_demo";
+}
+
+export interface OpenFile {
+  readonly lose?: boolean;
+  readonly type: "open_file";
 }
 
 export interface Option {
@@ -234,6 +332,25 @@ export interface Problem {
 
 export type ProblemCode = "bad_message" | "internal";
 
+export interface ProjectNow {
+  readonly name: string | null;
+  readonly scene: number;
+  readonly districts: readonly DistrictName[];
+  readonly demo: Demo | null;
+  readonly type: "project";
+}
+
+export type ProjectProblem = "cannot_read" | "cannot_write" | "not_a_project" | "newer_program" | "damaged";
+
+export interface ReadyCity {
+  readonly id: string;
+  readonly name: string;
+  readonly name_en: string | null;
+  readonly region: string;
+  readonly megabytes: number;
+  readonly shipped: boolean;
+}
+
 export interface Reason {
   readonly code: ReasonCode;
   readonly value: number;
@@ -253,9 +370,14 @@ export interface Remove {
   readonly type: "remove";
 }
 
+export interface RemoveCity {
+  readonly id: string;
+  readonly type: "remove_city";
+}
+
 export interface Reply {
   readonly number: number;
-  readonly refused: Refusal | FaultCode | ProblemCode | null;
+  readonly refused: Refusal | FaultCode | DeskRefusal | ProjectProblem | ProblemCode | null;
   readonly least: number | null;
   readonly most: number | null;
   readonly created: string | null;
@@ -280,6 +402,13 @@ export interface Route {
 export interface Routes {
   readonly routes: readonly Route[];
   readonly type: "routes";
+}
+
+export type Rule = "head_on" | "overtake" | "give_way_right" | "give_way_left";
+
+export interface SaveFile {
+  readonly elsewhere?: boolean;
+  readonly type: "save_file";
 }
 
 export interface Scenario {
@@ -321,6 +450,15 @@ export interface SetRoute {
   readonly type: "set_route";
 }
 
+export interface SettingsNow {
+  readonly language: Language;
+  readonly theme: Theme;
+  readonly control: Control;
+  readonly type: "settings";
+}
+
+export type Stage = "ask" | "load" | "prepare";
+
 export interface Start {
   readonly type: "start";
 }
@@ -343,12 +481,15 @@ export interface Suggestion {
   readonly path: readonly (readonly [number, number, number])[];
   readonly since: number;
   readonly act_at: number | null;
+  readonly rule: Rule | null;
 }
 
 export interface Suggestions {
   readonly suggestions: readonly Suggestion[];
   readonly type: "suggestions";
 }
+
+export type Theme = "light" | "blue";
 
 export interface Threat {
   readonly one: string;
@@ -386,9 +527,9 @@ export interface Waypoint {
 
 export type PageMessage = {
   readonly number: number;
-  readonly command: Open | Start | Pause | Stop | Step | SetRate | Rewind | Follow | Decline | AddAircraft | AddObstacle | MoveAircraft | ChangeAircraft | SetRoute | ChangeObstacle | Copy | Remove | SetMinAltitude | SetControl | Undo | Redo;
+  readonly command: Open | ChangeSettings | FindCity | DownloadCity | CancelDownload | RemoveCity | NewScene | OpenDemo | OpenFile | SaveFile | Leave | Start | Pause | Stop | Step | SetRate | Rewind | Follow | Decline | AddAircraft | AddObstacle | MoveAircraft | ChangeAircraft | SetRoute | ChangeObstacle | Copy | Remove | SetMinAltitude | SetControl | Undo | Redo;
 };
 
-export type Command = Open | Start | Pause | Stop | Step | SetRate | Rewind | Follow | Decline | AddAircraft | AddObstacle | MoveAircraft | ChangeAircraft | SetRoute | ChangeObstacle | Copy | Remove | SetMinAltitude | SetControl | Undo | Redo;
+export type Command = Open | ChangeSettings | FindCity | DownloadCity | CancelDownload | RemoveCity | NewScene | OpenDemo | OpenFile | SaveFile | Leave | Start | Pause | Stop | Step | SetRate | Rewind | Follow | Decline | AddAircraft | AddObstacle | MoveAircraft | ChangeAircraft | SetRoute | ChangeObstacle | Copy | Remove | SetMinAltitude | SetControl | Undo | Redo;
 
-export type ProgramMessage = Hello | Scene | Routes | Threats | Suggestions | Events | Frame | Reply | Problem;
+export type ProgramMessage = Hello | SettingsNow | CitiesNow | CitiesFound | Download | ProjectNow | Leaving | Scene | Routes | Threats | Suggestions | Events | Frame | Reply | Problem;

@@ -19,6 +19,8 @@ function opened(points: readonly Point[]) {
   const modes: CameraMode[] = [];
   const camera = new Camera(element as unknown as HTMLElement, SCREEN, {
     clicked: () => undefined,
+    taken: () => null,
+    dropped: () => undefined,
     changed: (mode) => modes.push(mode),
   });
   const subject = { all: points, followed: [] as readonly Point[] };
@@ -51,6 +53,19 @@ test("уся сцена лишається в кадрі, але карта по
   const now = after(FAR);
   expect(now?.distance).toBeGreaterThan(before?.distance ?? 0);
   expect(now?.course).toBeCloseTo(before?.course ?? -1);
+});
+
+test("нову сцену видно всю, хоч її відразу й правлять", () => {
+  const { camera, subject, after, mode } = opened(LONG);
+  after(FAR);
+  subject.all = [{ x: 5000, y: 0, altitude: 100 }];
+  camera.look("whole");
+  camera.stay(); // шлях і сцена приходять різними повідомленнями, а кадру між ними ще не було
+  expect(after(FAR)?.x).toBeCloseTo(5000, -1);
+  subject.all = [{ x: 9000, y: 0, altitude: 100 }];
+  camera.stay();
+  expect(after(FAR)?.x).toBeCloseTo(5000, -1);
+  expect(mode()).toBe("free");
 });
 
 test("попросили показати все — карту можна повернути зручніше", () => {

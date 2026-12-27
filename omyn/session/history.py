@@ -39,6 +39,10 @@ class Record:
         while self._moments[0].step < moment.step - config.REMEMBERED_S * SECOND:
             self._moments.popleft()
 
+    def districts_were_unknown(self) -> None:
+        """Карти міста досі не було, тож у записаних шляхах немає висот районів, хоч сценарій їх і задає."""
+        self._moments = deque(replace(one, scenario=replace(one.scenario, districts={})) for one in self._moments)
+
     def forget_after(self, step: int) -> None:
         while self._moments and self._moments[-1].step > step:
             self._moments.pop()

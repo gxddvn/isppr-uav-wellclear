@@ -16,7 +16,7 @@ export function Options({ suggestion: { id, options, act_at }, time }: { suggest
     .filter(({ maneuver }) => maneuver.action !== "keep") // летіти як зараз — це й означає відхилити пораду
     .toSorted((one, other) => ORDER.indexOf(one.maneuver.action) - ORDER.indexOf(other.maneuver.action));
   const keep = rest.find(({ maneuver }) => maneuver.action === "keep");
-  const follow = ({ maneuver: { action, amount } }: Option) => store.send({ type: "follow", id, action, amount });
+  const follow = ({ maneuver }: Option) => store.send({ type: "follow", id, ...maneuver });
   // Після відповіді тут може одразу стояти нова порада: другий клік поспіль її не чіпає
   const once = (answer: () => void) => (click: MouseEvent) => {
     if (click.detail < 2 && performance.now() - appeared > SETTLE_MS) answer();

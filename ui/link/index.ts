@@ -7,5 +7,17 @@ export async function connect(listener: Listener): Promise<Link> {
 }
 
 export type * from "./contract";
-export { CONTRACT_VERSION, FORECAST_S, RATES, SAFE, STEP_S } from "./contract";
+export {
+  CANNOT_HOVER,
+  CONTRACT_VERSION,
+  DEMOS,
+  FORECAST_S,
+  HIGHEST,
+  NEW_ALTITUDE,
+  NEW_SIZE,
+  RATES,
+  SAFE,
+  STEP_S,
+  WIDEST,
+} from "./contract";
 export type { Link, News } from "./link";

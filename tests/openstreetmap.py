@@ -94,12 +94,26 @@ def map_text(elements, remark=None):
     return json.dumps(body | ({"remark": remark} if remark else {}), ensure_ascii=False, indent=2).encode()
 
 
+def found_text(*names):
+    """Так відповідає Photon. Перше місце — те, чия карта в TOWN, решта його однофамільці."""
+    places = [
+        {"osm_type": "R", "osm_id": 7 + index, "osm_value": "town", "name": name, "state": region, "country": "Україна"}
+        for index, (name, region) in enumerate(names)
+    ]
+    point = {"type": "Point", "coordinates": [CENTER[1], CENTER[0]]}
+    features = [{"type": "Feature", "geometry": point, "properties": place} for place in places]
+    return json.dumps({"features": features}, ensure_ascii=False).encode()
+
+
 class Server:
     def __init__(self, address: str) -> None:
         self.address = address
         self.status = 200
         self.body = b""
+        self.found = b""  # відповідь на пошук, якщо вона інша
         self.packed = True
+        self.plain_first = 0  # стільки перших відповідей не стискати
+        self.busy_second = False  # на другий запит сказати, що їх забагато
         self.cut = False  # обірвати посередині
         self.hold = threading.Event()  # поки не встановлено, відповідь чекає
         self.hold.set()
@@ -114,10 +128,12 @@ def service() -> Iterator[Server]:
             server.asked.append(parse_qs(fields))
             server.headers.append(dict(self.headers))
             server.hold.wait(10)
-            body = gzip.compress(server.body) if server.packed else server.body
-            self.send_response(server.status)
+            packed = server.packed and len(server.asked) > server.plain_first
+            text = (server.found if self.command == "GET" else b"") or server.body
+            body = gzip.compress(text) if packed else text
+            self.send_response(429 if server.busy_second and len(server.asked) == 2 else server.status)
             self.send_header("Content-Length", str(len(body)))
-            if server.packed:
+            if packed:
                 self.send_header("Content-Encoding", "gzip")
             self.end_headers()
             self.wfile.write(body[: len(body) // 2] if server.cut else body)

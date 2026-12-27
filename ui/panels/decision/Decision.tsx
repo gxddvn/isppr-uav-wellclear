@@ -97,7 +97,7 @@ function Concern({ aircraft, threat, state }: ConcernProps) {
       ) : (
         <Answered aircraft={aircraft} state={state} />
       )}
-      <Why threat={threat} criterion={suggestion?.criterion} />
+      <Why threat={threat} suggestion={suggestion} />
     </>
   );
 }
