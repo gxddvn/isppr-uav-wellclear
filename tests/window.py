@@ -23,6 +23,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import ClassVar
 
+from openstreetmap import TOWN, found_text, map_text, service
 from PySide6.QtCore import QEventLoop, QPoint, QPointF, Qt, QTimer
 from PySide6.QtGui import QWheelEvent
 from PySide6.QtTest import QTest
@@ -310,6 +311,7 @@ def run(photo: str | None, smooth: bool, folder: Path) -> None:
     check.close()
     build(cities, folder)
     lay(cities, folder)
+    travel(cities, folder)
     decide(cities, folder)
 
 
@@ -425,6 +427,38 @@ def lay(cities: Cities, folder: Path) -> None:
     assert len(session.scenario.aircraft) == 1, "разом із точкою зник апарат"
     print("✓ точки піднімають на профілі, вставляють і прибирають")
     check.close()
+
+
+def travel(cities: Cities, folder: Path) -> None:
+    """Інше місто: пошук, скасоване завантаження, завантажена карта й порожня сцена на ній. Інтернет тут несправжній."""
+    own = folder / "інша тека"
+    own.mkdir()
+    with service() as server:
+        server.body = map_text(TOWN)
+        server.found = found_text(("Містечко", "Львівська область"), ("Містечко", "Сумська область"))
+        addresses = {"services": {"search": server.address, "map": server.address}}
+        (own / "settings.json").write_text(json.dumps(addresses), encoding="utf-8")
+        session = BusySession(replace(CROSSING, city=KYIV))
+        check = Check(session, Cities(own / "cities"), own)
+        check.wait("сцену", lambda: check.box(".profile"))
+        row = ".places button:not([disabled])"
+
+        check.press(".top-bar .popup:nth-of-type(2) button")
+        check.type("mist", Qt.Key.Key_Space)
+        check.wait("знайдені місця", lambda: check.js(f"document.querySelectorAll('{row}').length") == 2, seconds=5)
+        server.hold.clear()
+        check.press(row)
+        check.wait("хід завантаження", lambda: check.box(".download progress"), seconds=5)
+        check.press(".download button")
+        check.wait("скасоване завантаження", lambda: not check.box(".download"), seconds=5)
+        server.hold.set()
+        assert session.scenario.city == KYIV, "завантаження скасовано, а місто інше"
+        check.press(row)
+        check.wait("інше місто", lambda: session.scenario.city and session.scenario.city.id == "relation/7", seconds=10)
+        assert not session.scenario.aircraft, "у новому місті апарати зі старого"
+        check.wait("карту міста", lambda: check.js("document.querySelector('.scene').dataset.city") == "relation/7")
+        check.close()
+    print("✓ інше місто знаходять, завантажують і відкривають")
 
 
 def decide(cities: Cities, folder: Path) -> None:

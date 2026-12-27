@@ -3,9 +3,11 @@
 import {
   type Aircraft,
   type AircraftNow,
+  type CitiesFound,
   type CitiesNow,
   CONTRACT_VERSION,
   type Command,
+  type Download,
   type Events,
   type Frame,
   type Link,
@@ -44,6 +46,9 @@ export interface Covered {
 export interface PageState {
   readonly settings: SettingsNow | null;
   readonly cities: CitiesNow["cities"]; // карти, які вже є на цьому комп'ютері
+  readonly found: CitiesFound | null; // відповідь на останній пошук міста
+  readonly download: Download | null; // карта, яку завантажуємо. Лишається й потім, доки людина не побачить, чим скінчилося
+  readonly citiesOpen: boolean; // людина зараз вибирає місто
   readonly project: ProjectNow | null;
   readonly scene: Scene | null;
   readonly routes: Routes["routes"];
@@ -78,6 +83,9 @@ export class Store {
   #state: PageState = {
     settings: null,
     cities: [],
+    found: null,
+    download: null,
+    citiesOpen: false,
     project: null,
     scene: null,
     routes: [],
@@ -155,6 +163,31 @@ export class Store {
     if (!asking || save === null) return;
     if (!save) await this.send({ ...asking, lose: true });
     else if ((await this.send({ type: "save_file" }))?.refused === null) await this.send(asking);
+  }
+
+  // --- міста ---
+  showCities(citiesOpen: boolean): void {
+    this.#change({ citiesOpen });
+  }
+
+  /** Порожня сцена в цьому місті. Карта вже має бути на комп'ютері. */
+  async openCity(id: string): Promise<void> {
+    this.#change({ citiesOpen: false });
+    await this.leave({ type: "new_scene", city: id });
+  }
+
+  async cancelDownload(): Promise<void> {
+    await this.send({ type: "cancel_download" });
+    this.#change({ download: null });
+  }
+
+  /** Карту завантажено. Людина досі вибирає місто — отже, чекає саме на неї; інакше не чіпаємо того, що вона робить. */
+  #loaded(download: Download): void {
+    const { scene, citiesOpen } = this.#state;
+    const here = scene?.scenario.city?.id === download.id;
+    this.#change({ download: here || citiesOpen ? null : download });
+    if (here) this.#change({ citiesOpen: false });
+    else if (citiesOpen) this.openCity(download.id);
   }
 
   /** Редактор або політ. Правити можна лише те, що стоїть, тому в редакторі політ зупиняється. */
@@ -288,6 +321,13 @@ export class Store {
         break;
       case "cities":
         this.#change({ cities: news.cities });
+        break;
+      case "found":
+        this.#change({ found: news });
+        break;
+      case "download":
+        if (news.stage || news.problem) this.#change({ download: news });
+        else this.#loaded(news);
         break;
       case "project": {
         this.#fresh = this.#state.project?.scene !== news.scene;

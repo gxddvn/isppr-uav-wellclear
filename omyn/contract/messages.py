@@ -11,7 +11,7 @@ from typing import Annotated, Literal
 from pydantic import Field, TypeAdapter
 
 from omyn.core.world import Control, FaultCode
-from omyn.data.cities import SavedCity
+from omyn.data.cities import CityProblem, SavedCity, Stage
 from omyn.data.project import ProjectProblem
 from omyn.data.settings import Language, Theme
 from omyn.session import Command, Refusal, Update
@@ -37,6 +37,27 @@ class ChangeSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class FindCity:
+    """Пошукати місто чи село в інтернеті. Знайдене прийде згодом, повідомленням found."""
+
+    text: str
+    type: Literal["find_city"] = "find_city"
+
+
+@dataclass(frozen=True, slots=True)
+class DownloadCity:
+    """Завантажити карту: знайденого місця або міста, у якому стоїть сцена. Хід роботи — повідомленнями download."""
+
+    id: str
+    type: Literal["download_city"] = "download_city"
+
+
+@dataclass(frozen=True, slots=True)
+class CancelDownload:
+    type: Literal["cancel_download"] = "cancel_download"
+
+
+@dataclass(frozen=True, slots=True)
 class RemoveCity:
     """Видалити завантажену карту."""
 
@@ -48,8 +69,9 @@ class RemoveCity:
 # відповіла, що воно не потрібне
 @dataclass(frozen=True, slots=True)
 class NewScene:
-    """Порожня сцена в тому самому місті."""
+    """Порожня сцена. city — у якому місті, його карта вже має бути на комп'ютері. Без нього — у тому самому."""
 
+    city: str | None = None
     lose: bool = False
     type: Literal["new_scene"] = "new_scene"
 
@@ -78,7 +100,9 @@ class SaveFile:
     type: Literal["save_file"] = "save_file"
 
 
-DeskCommand = ChangeSettings | RemoveCity | NewScene | OpenFile | SaveFile | Leave
+DeskCommand = (
+    ChangeSettings | FindCity | DownloadCity | CancelDownload | RemoveCity | NewScene | OpenFile | SaveFile | Leave
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,6 +152,36 @@ class CitiesNow:
 
 
 @dataclass(frozen=True, slots=True)
+class FoundCity:
+    """Місце, карту якого можна завантажити."""
+
+    id: str
+    name: str
+    region: str  # область розрізняє села з однаковою назвою
+
+
+@dataclass(frozen=True, slots=True)
+class CitiesFound:
+    text: str  # що шукали
+    places: tuple[FoundCity, ...]  # порожньо й без problem — такого місця немає
+    problem: CityProblem | None = None
+    type: Literal["found"] = "found"
+
+
+@dataclass(frozen=True, slots=True)
+class Download:
+    """Як іде завантаження карти."""
+
+    id: str
+    name: str
+    stage: Stage | None  # None — закінчилося: карта вже на комп'ютері або problem каже, чому ні
+    megabytes: float = 0.0
+    share: float | None = None  # від 0 до 1, коли відомо
+    problem: CityProblem | None = None
+    type: Literal["download"] = "download"
+
+
+@dataclass(frozen=True, slots=True)
 class DistrictName:
     id: str
     name: str
@@ -155,6 +209,7 @@ class DeskRefusal(StrEnum):
     """Чому не виконано те, що стосується файлів. Словами це пояснює сторінка."""
 
     CITY_IN_USE = "city_in_use"  # на цій карті стоїть сцена
+    NO_SUCH_CITY = "no_such_city"  # карти немає на комп'ютері або такого місця не знаходили
     UNSAVED = "unsaved"  # спершу треба спитати
     NOT_CHOSEN = "not_chosen"  # людина закрила системне вікно, не вибравши файлу
 
@@ -184,7 +239,9 @@ class Problem:
     type: Literal["problem"] = "problem"
 
 
-ProgramMessage = Hello | SettingsNow | CitiesNow | ProjectNow | Leaving | Update | Reply | Problem
+ProgramMessage = (
+    Hello | SettingsNow | CitiesNow | CitiesFound | Download | ProjectNow | Leaving | Update | Reply | Problem
+)
 
 PAGE: TypeAdapter[PageMessage] = TypeAdapter(PageMessage)
 PROGRAM: TypeAdapter[ProgramMessage] = TypeAdapter(Annotated[ProgramMessage, Field(discriminator="type")])

@@ -69,8 +69,8 @@
   padding: 6px;
 }
 
-.top-bar h1 {
-  max-width: 160px;
+.popup-label {
+  max-width: 150px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

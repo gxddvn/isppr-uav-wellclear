@@ -190,3 +190,27 @@ test("точки маршруту додають, міняють і прибир
   store.select(null);
   expect(store.state().adding).toBe(false);
 });
+
+test("завантажене місто відкривається само, лише поки людина його вибирає", async () => {
+  const { store, after } = await answering();
+  const scene = messages.find((message) => message.type === "scene");
+  const loading = messages.find((message) => message.type === "download");
+  if (!scene || loading?.type !== "download") throw new Error("у зразках немає завантаження");
+  const loaded = { ...loading, stage: null };
+  const opening = { type: "new_scene", city: loading.id };
+  store.receive(scene);
+  store.receive(loading);
+  store.receive(loaded);
+  expect(after()).toEqual([]); // список закрито: людина вже робить щось інше, тож лише кажемо
+  expect(store.state().download).toEqual(loaded);
+
+  store.showCities(true);
+  store.receive(loading);
+  store.receive(loaded);
+  expect(after()).toMatchObject([opening]);
+  expect(store.state()).toMatchObject({ download: null, citiesOpen: false });
+
+  store.receive({ ...loaded, problem: "no_internet" });
+  expect(store.state().download?.problem).toBe("no_internet");
+  expect(after()).toHaveLength(1);
+});

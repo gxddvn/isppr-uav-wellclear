@@ -11,11 +11,17 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from omyn.contract import (
+    CancelDownload,
     ChangeSettings,
+    CitiesFound,
     CitiesNow,
     DeskCommand,
     DeskRefusal,
     DistrictName,
+    Download,
+    DownloadCity,
+    FindCity,
+    FoundCity,
     Leave,
     NewScene,
     OpenFile,
@@ -26,11 +32,12 @@ from omyn.contract import (
     SaveFile,
     SettingsNow,
 )
-from omyn.core.world import NO_DISTRICTS, Districts, Scenario
+from omyn.core.world import NO_DISTRICTS, City, Districts, Scenario
 from omyn.data import KYIV
-from omyn.data.cities import Cities
+from omyn.data.cities import Cities, Place, Progress, SavedCity
 from omyn.data.project import ENDING, Project, ProjectError, ProjectProblem, moved_to, read_project, write_project
 from omyn.data.settings import Language, read_settings, write_settings
+from omyn.desktop.city_thread import CityNews, CityThread, Failed, Found, Loaded, Loading
 from omyn.session import Session
 
 logger = logging.getLogger(__name__)
@@ -72,6 +79,13 @@ class Desk:
         self._file: Path | None = None  # куди зберігаємо
         self._scene = 0
         self._districts = self._names_of(session.scenario)
+        self._online = CityThread(cities, self._settings.services, lambda news: None)
+        self._found: dict[str, Place] = {}  # що знайшов останній пошук: за номером звідси й завантажуємо
+        self._awaited: str | None = None  # карту якого міста завантажуємо
+
+    def go_online(self, deliver: Callable[[CityNews], None]) -> None:
+        """Пошук і завантаження йдуть у фоні. deliver викликаємо звідти, а новини мають повернутися сюди, у hear."""
+        self._online = CityThread(self.cities, self._settings.services, deliver)
 
     def everything(self) -> list[ProgramMessage]:
         """Для сторінки, яка щойно відкрилася."""
@@ -82,6 +96,17 @@ class Desk:
         match command:
             case ChangeSettings():
                 return [self._change_settings(command)]
+            case FindCity(text=text):
+                self._online.search(text, self._language)
+                return []
+            case DownloadCity(id=id):
+                self._online.download(self._place(id))
+                self._awaited = id
+                return []
+            case CancelDownload():
+                self._online.cancel()
+                self._awaited = None
+                return []
             case RemoveCity(id=id):
                 return [self._remove_city(id)]
             case SaveFile(elsewhere=elsewhere):
@@ -89,9 +114,10 @@ class Desk:
                 if self._file and self._file.suffix == ENDING and not elsewhere:
                     return self._save(self._file)
                 return NeedFile(saving=True, suggested=self._suggested(), then=self._save)
-            case NewScene(lose=lose):
+            case NewScene(city=city, lose=lose):
+                place = self._saved_city(city) if city else self.session.scenario.city
                 self._keep_unsaved(lose)
-                return self._new_scene()
+                return self._show(Scenario(city=place, control=self._settings.control), None)
             case OpenFile(lose=lose):
                 self._keep_unsaved(lose)
                 return NeedFile(saving=False, suggested=self._file, then=self._open)
@@ -103,10 +129,6 @@ class Desk:
     def _keep_unsaved(self, lose: bool) -> None:
         if self.session.unsaved and not lose:
             raise DeskRefused(DeskRefusal.UNSAVED)
-
-    def _new_scene(self) -> list[ProgramMessage]:
-        now = self.session.scenario
-        return self._show(Scenario(city=now.city, control=self._settings.control), None)
 
     def _open(self, path: Path) -> list[ProgramMessage]:
         kyiv = self.cities.find(KYIV.id)
@@ -152,6 +174,56 @@ class Desk:
         return tuple(DistrictName(one.id, one.name, one.name_en) for one in city.info.districts) if city else ()
 
     # --- налаштування й міста ---
+    def hear(self, news: CityNews) -> list[ProgramMessage]:
+        """Відповідь інтернету, яка прийшла згодом. Про скасоване завантаження новина могла вже бути в дорозі."""
+        match news:
+            case Found(text=text, places=places):
+                self._found = {place.city.id: place for place in places}
+                cities = tuple(FoundCity(one.city.id, one.city.name, one.region) for one in places)
+                return [CitiesFound(text, cities)]
+            case Loading(place=place) | Failed(asked=Place() as place) if place.city.id != self._awaited:
+                return []
+            case Loading(place=place, progress=Progress(stage, megabytes, share)):
+                return [Download(place.city.id, place.city.name, stage, round(megabytes, 1), share)]
+            case Loaded(city=saved):
+                updates = [self._cities_now(), *self._unfold(saved)]
+                if saved.info.city.id != self._awaited:
+                    return updates
+                self._awaited = None
+                return [*updates, Download(saved.info.city.id, saved.info.city.name, None, round(saved.megabytes, 1))]
+            case Failed(asked=Place() as place, problem=problem):
+                return [Download(place.city.id, place.city.name, None, problem=problem)]
+            case Failed(asked=str() as text, problem=problem):
+                return [CitiesFound(text, (), problem)]
+        raise AssertionError(f"невідома новина: {news}")
+
+    def _place(self, id: str) -> Place:
+        """Що завантажувати. Центр міста, у якому стоїть сцена, не міняється: від нього пораховано її координати."""
+        here = self.session.scenario.city
+        if here and here.id == id:
+            return replace(self._found.get(id, Place(here)), city=here)
+        if id not in self._found:
+            raise DeskRefused(DeskRefusal.NO_SUCH_CITY)
+        return self._found[id]
+
+    def _saved_city(self, id: str) -> City:
+        saved = self.cities.find(id)
+        if saved is None:
+            raise DeskRefused(DeskRefusal.NO_SUCH_CITY)
+        return saved.info.city
+
+    def _unfold(self, saved: SavedCity) -> list[ProgramMessage]:
+        """Карту завантажено для сцени, яка вже відкрита без неї."""
+        city = self.session.scenario.city
+        if city is None or city.id != saved.info.city.id or self._districts:
+            return []
+        self._districts = self._names_of(self.session.scenario)
+        return [self._project_now(), *self.session.learn(Districts(saved.info.districts))]
+
+    @property
+    def _language(self) -> Language:
+        return self._settings.language or self._system
+
     def _change_settings(self, command: ChangeSettings) -> SettingsNow:
         given = {name: getattr(command, name) for name in ("language", "theme", "control")}
         settings = replace(self._settings, **{name: value for name, value in given.items() if value is not None})
@@ -176,7 +248,7 @@ class Desk:
 
     def _settings_now(self) -> SettingsNow:
         settings = self._settings
-        return SettingsNow(settings.language or self._system, settings.theme, settings.control)
+        return SettingsNow(self._language, settings.theme, settings.control)
 
     def _cities_now(self) -> CitiesNow:
         return CitiesNow(tuple(map(ReadyCity.of, self.cities.all())))

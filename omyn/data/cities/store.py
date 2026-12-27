@@ -55,15 +55,18 @@ class Cities:
         city = self.find(name.removesuffix(ENDING).replace("-", "/", 1)) if name.endswith(ENDING) else None
         return city.path if city else None
 
-    def download(self, place: Place, services: Services, watch: Watch, today: date) -> SavedCity:
+    def download(
+        self, place: Place, services: Services, watch: Watch, today: date, *, strict: bool = False
+    ) -> SavedCity:
         """
         Завантажує місто й кладе на диск. Триває від секунди до кількох хвилин, тому не в потоці вікна чи сесії.
+        strict — не брати нестиснутої відповіді, навіть коли іншої немає.
 
         Центр уже завантаженого міста не міняється: від нього пораховано всі збережені проєкти.
         """
         if known := self.find(place.city.id):
             place = replace(place, city=replace(place.city, center=known.info.city.center))
-        content = drawn(place, elements(load(place, services, watch), watch), today)
+        content = drawn(place, elements(load(place, services, watch, strict=strict), watch), today)
         watch(Progress(Stage.PREPARE, len(content) / 1e6, 1.0))  # остання мить, щоб скасувати
         path = self._folder / _file_name(place.city.id)
         try:

@@ -4,6 +4,7 @@ import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { usePageState, useStore } from "../state";
 import { text } from "../texts";
 import { CameraButtons } from "./CameraButtons";
+import { CityNotice } from "./cities/CityNotice";
 import { EventStrip } from "./EventStrip";
 import { Palette } from "./editor/Palette";
 import { Properties } from "./editor/Properties";
@@ -37,6 +38,7 @@ export function Panels({ children }: { children?: ReactNode }) {
             {text(wrong)}
           </p>
         )}
+        <CityNotice />
         <CameraButtons />
       </div>
       <div className="aside" data-covers="right">

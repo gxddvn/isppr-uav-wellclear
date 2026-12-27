@@ -4,8 +4,10 @@ import time
 from pathlib import Path
 
 import pytest
+from openstreetmap import CENTER, TOWN, found_text, map_text, service
 from speed import SLOWER
 
+from omyn.core.world import Aircraft, City, Kind, Place, Scenario
 from omyn.data import first_scenario
 from omyn.data.cities import Cities
 from omyn.desktop.desk import Desk, NeedFile
@@ -251,3 +253,74 @@ def test_command_that_broke_the_program_still_gets_its_answer(open_page):
     assert page.send(type="undo")["refused"] == "internal"
     assert page.frames()[-1]["state"] == "paused"
     assert page.send(type="start")["refused"] is None
+
+
+# --- місто з інтернету ---
+@pytest.fixture
+def server(tmp_path, monkeypatch):
+    monkeypatch.setattr("omyn.data.cities.service.REST_S", 0.01)
+    with service() as server:
+        addresses = {"search": server.address, "map": server.address}
+        (tmp_path / "settings.json").write_text(json.dumps({"services": addresses}), encoding="utf-8")
+        yield server
+
+
+def finished(message) -> bool:
+    return message["type"] == "download" and message["stage"] is None
+
+
+def test_city_is_found_loaded_and_opened(open_page, server):
+    page = open_page(Session(first_scenario()))
+    server.body, server.found = map_text(TOWN), found_text(("Містечко", "Область"))
+    assert page.send(type="find_city", text="Містечко")["refused"] is None
+    found = page.wait(lambda message: message["type"] == "found")
+    assert found["places"] == [{"id": "relation/7", "name": "Містечко", "region": "Область, Україна"}]
+
+    assert page.send(type="new_scene", city="relation/7")["refused"] == "no_such_city"  # карти ще немає
+    assert page.send(type="download_city", id="relation/7")["refused"] is None
+    assert page.wait(finished)["problem"] is None
+    cities = [message for message in page.heard if message["type"] == "cities"][-1]
+    assert "relation/7" in [city["id"] for city in cities["cities"]]
+
+    assert page.send(type="new_scene", city="relation/7", lose=True)["refused"] is None
+    scene = [message for message in page.heard if message["type"] == "scene"][-1]
+    assert scene["scenario"]["city"]["id"] == "relation/7"
+    assert scene["scenario"]["aircraft"] == []
+
+
+def test_unknown_city_is_not_loaded(open_page, server):
+    page = open_page(Session(first_scenario()))
+    assert page.send(type="download_city", id="relation/7")["refused"] == "no_such_city"
+    assert server.asked == []
+
+
+def test_no_internet_is_told(open_page, tmp_path):
+    nowhere = "http://127.0.0.1:9/"
+    services = {"services": {"search": nowhere, "map": nowhere}}
+    (tmp_path / "settings.json").write_text(json.dumps(services), encoding="utf-8")
+    page = open_page(Session(first_scenario()))
+    page.send(type="find_city", text="Містечко")
+    found = page.wait(lambda message: message["type"] == "found")
+    assert (found["text"], found["problem"]) == ("Містечко", "no_internet")
+
+
+@pytest.mark.parametrize("flying", [False, True])
+def test_map_loaded_for_the_open_scene(open_page, server, flying):
+    """Проєкт відкрили без карти його міста. Її завантажили — і висоти районів діють, а правки нікуди не поділися."""
+    server.body = map_text(TOWN)
+    drone = Aircraft("a1", Kind.QUADCOPTER, 1, Place(-500, 500, 30, 90), speed=10)
+    town = City("relation/7", "Містечко", CENTER)
+    scenario = Scenario((drone,), city=town, min_altitude=20, districts={"relation/31": 70})
+    page = open_page(Session(scenario))
+    page.send(type="change_aircraft", id="a1", speed=5)
+    if flying:
+        page.send(type="start")
+    page.send(type="download_city", id="relation/7")
+    assert page.wait(finished)["problem"] is None
+    project = [message for message in page.heard if message["type"] == "project"][-1]
+    assert (project["scene"], [one["id"] for one in project["districts"]]) == (0, ["relation/31", "relation/32"])
+    page.send(type="pause" if flying else "step")
+    assert page.frames()[-1]["aircraft"][0]["min_altitude"] == 70
+    [route] = [message for message in page.heard if message["type"] == "routes"][-1]["routes"]
+    assert max(point["altitude"] for point in route["points"]) == pytest.approx(75, abs=0.5)
+    assert page.send(type="undo")["refused"] is None

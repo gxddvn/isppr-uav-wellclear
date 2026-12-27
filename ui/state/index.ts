@@ -15,6 +15,7 @@ export function usePageState(): PageState {
 export type {
   Aircraft,
   AircraftNow,
+  Download,
   Event,
   Frame,
   Kind,

@@ -1,19 +1,19 @@
 import { type Scene, usePageState, useStore } from "../state";
-import { cityName, text } from "../texts";
+import { text } from "../texts";
 import { Button, LevelMark } from "../theme";
+import { Cities } from "./cities/Cities";
 import { ModeSwitch } from "./ModeSwitch";
 import { ProjectMenu } from "./project/ProjectMenu";
 import { Settings } from "./settings/Settings";
 
 /** Що відкрито, де літаємо, редактор чи політ, чи все спокійно, вигляд і налаштування. */
 export function TopBar({ scene: { scenario } }: { scene: Scene }) {
-  const { threats, cities, mode } = usePageState();
-  const city = cities.find(({ id }) => id === scenario.city?.id) ?? scenario.city;
+  const { threats, mode } = usePageState();
   const level = threats[0]?.level ?? "calm"; // найгірша загроза завжди перша
   return (
     <header className="card top-bar">
       <ProjectMenu />
-      <h1>{city ? cityName(city) : text("no_city")}</h1>
+      <Cities city={scenario.city} />
       <ModeSwitch />
       {mode === "fly" && (
         <LevelMark level={level} filled={level !== "calm"}>

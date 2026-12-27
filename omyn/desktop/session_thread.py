@@ -26,6 +26,7 @@ from omyn.contract import (
 )
 from omyn.contract import write_program as write
 from omyn.core.config import STEP_S
+from omyn.desktop.city_thread import CityNews
 from omyn.desktop.desk import CloseWindow, Desk, DeskRefused, Done, NeedFile
 from omyn.session import Refused
 
@@ -55,6 +56,7 @@ class SessionThread(threading.Thread):
         self._deliver = deliver
         self._inbox: queue.SimpleQueue[str | Callable[[], None] | None] = queue.SimpleQueue()
         self._next_frame = 0.0
+        desk.go_online(lambda news: self._inbox.put(lambda: self._hear(news)))
 
     def ask(self, text: str) -> None:
         """Передати повідомлення від сторінки. Не чекає, поки його виконають."""
@@ -138,6 +140,13 @@ class SessionThread(threading.Thread):
             if path is None:
                 raise DeskRefused(DeskRefusal.NOT_CHOSEN)
             self._send(*need.then(path), Reply(number))
+
+    def _hear(self, news: CityNews) -> None:
+        try:
+            self._send(*self._desk.hear(news))
+        except Exception:
+            self._pause_after_error()
+            self._send(self._session.frame(), Problem(code=ProblemCode.INTERNAL))
 
     @contextmanager
     def _answering(self, number: int) -> Iterator[None]:

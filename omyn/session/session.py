@@ -64,6 +64,17 @@ class Session:
         self._numbers = count(_last_number(scenario) + 1)
         self._told = News()
 
+    def learn(self, districts: Districts) -> list[Update]:
+        """Карту міста завантажили, коли сцена вже відкрита. Правки й політ лишаються, а висоти районів тепер діють."""
+        before = replace(self._scenario, districts={})  # досі про них ніхто не знав
+        self._districts = districts
+        self._ground = Ground(self._scenario, districts)
+        if self._state is State.STOPPED:
+            self._now = Situation(motion.begin(self._scenario, self._ground))
+        else:
+            self._adapt(before)
+        return [*self._news(), self.frame()]
+
     @property
     def flying(self) -> bool:
         return self._state is State.FLYING

@@ -35,7 +35,8 @@ def silent(progress):
 
 
 @pytest.fixture
-def server():
+def server(monkeypatch):
+    monkeypatch.setattr("omyn.data.cities.service.REST_S", 0.01)
     with service() as server:
         server.body = map_text(TOWN)
         yield server
@@ -215,6 +216,47 @@ def test_map_is_read_piece_by_piece(size, monkeypatch):
     monkeypatch.setattr("omyn.data.cities.service.PIECE", size)
     town = TOWN[:3] if size == 1 else TOWN
     assert list(elements(Answer(gzip.compress(map_text(town)), 1), silent)) == town
+
+
+def test_plain_answer_is_asked_again(server, cities):
+    """Нестиснута карта в кілька разів важча, а інший сервер за тією самою адресою може її стиснути."""
+    server.plain_first = 1
+    heard = []
+    saved = cities.download(PLACE, services(server), heard.append, TODAY)
+    assert saved.info.city == cities.find("relation/7").info.city
+    assert len(server.asked) == 2
+    loaded = max(progress.megabytes for progress in heard if progress.stage is Stage.LOAD)
+    assert loaded < len(server.body) / 1e6 / 2  # важку відповідь не читали
+
+
+def test_strict_download_never_takes_a_plain_answer(server, cities):
+    server.packed = False
+    heard = []
+    with pytest.raises(CityError) as caught:
+        cities.download(PLACE, services(server), heard.append, TODAY, strict=True)
+    assert caught.value.problem is CityProblem.SERVICE_BUSY
+    assert len(server.asked) == 3
+    assert {progress.stage for progress in heard} == {Stage.ASK}
+
+
+def test_busy_server_after_a_plain_answer_gets_another_try(server, cities):
+    server.plain_first, server.busy_second = 1, True
+    assert cities.download(PLACE, services(server), silent, TODAY)
+    assert len(server.asked) == 3
+
+
+def test_waiting_between_tries_can_be_cancelled(server, cities, monkeypatch):
+    monkeypatch.setattr("omyn.data.cities.service.REST_S", 60)
+    server.packed = False
+    asked = []
+
+    def watch(progress):
+        asked.append(progress)
+        if len(asked) > 3:
+            raise Cancelled
+
+    with pytest.raises(Cancelled):
+        cities.download(PLACE, services(server), watch, TODAY)
 
 
 @pytest.mark.parametrize("size", [100, PIECE])

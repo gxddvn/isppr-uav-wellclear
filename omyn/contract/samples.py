@@ -7,10 +7,16 @@
 
 from omyn.contract.messages import (
     PAGE,
+    CancelDownload,
     ChangeSettings,
+    CitiesFound,
     CitiesNow,
     DeskCommand,
     DistrictName,
+    Download,
+    DownloadCity,
+    FindCity,
+    FoundCity,
     Hello,
     Leave,
     Leaving,
@@ -33,6 +39,7 @@ from omyn.contract.typescript import HEADER
 from omyn.core.motion import Action
 from omyn.core.world import AtEnd, Control, FaultCode, Kind, ObstacleKind, Waypoint
 from omyn.data import KYIV, first_scenario
+from omyn.data.cities import CityProblem, Stage
 from omyn.data.settings import Language, Theme
 from omyn.session import Command, Frame, Refusal, Session
 from omyn.session import commands as do
@@ -64,8 +71,12 @@ def commands() -> list[PageMessage]:
         do.Undo(),
         do.Redo(),
         ChangeSettings(theme=Theme.BLUE),
+        FindCity(text="Криворівня"),
+        DownloadCity(id="node/337511"),
+        CancelDownload(),
         RemoveCity(id="node/337511"),
         NewScene(),
+        NewScene(city="relation/421866"),
         OpenFile(lose=True),
         SaveFile(),
         Leave(),
@@ -97,6 +108,9 @@ def others() -> list[ProgramMessage]:
         SettingsNow(Language.UK, Theme.LIGHT, Control.ADVISE),
         CitiesNow((kyiv, village)),
         ProjectNow("Над Подолом", 1, (DistrictName("relation/1", "Подільський район", "Podilskyi District"),)),
+        CitiesFound("Криворівня", (FoundCity(village.id, village.name, village.region),)),
+        CitiesFound("Криво", (), CityProblem.NO_INTERNET),
+        Download(village.id, village.name, Stage.LOAD, 1.5),
         Leaving(),
         *(update for update in updates if not isinstance(update, Frame)),
         Reply(number=1),

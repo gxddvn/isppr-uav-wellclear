@@ -71,6 +71,10 @@ export type AtEnd = "hover" | "repeat" | "back" | "ahead";
 
 export type By = "operator" | "program";
 
+export interface CancelDownload {
+  readonly type: "cancel_download";
+}
+
 export interface ChangeAircraft {
   readonly id: string;
   readonly speed?: number | null;
@@ -97,6 +101,13 @@ export interface ChangeSettings {
   readonly type: "change_settings";
 }
 
+export interface CitiesFound {
+  readonly text: string;
+  readonly places: readonly FoundCity[];
+  readonly problem: CityProblem | null;
+  readonly type: "found";
+}
+
 export interface CitiesNow {
   readonly cities: readonly ReadyCity[];
   readonly type: "cities";
@@ -107,6 +118,8 @@ export interface City {
   readonly name: string;
   readonly center: readonly [number, number];
 }
+
+export type CityProblem = "no_internet" | "service_busy" | "service_failed" | "not_found" | "too_little" | "too_big" | "cannot_write";
 
 export type Control = "advise" | "act";
 
@@ -122,12 +135,27 @@ export interface Decline {
   readonly type: "decline";
 }
 
-export type DeskRefusal = "city_in_use" | "unsaved" | "not_chosen";
+export type DeskRefusal = "city_in_use" | "no_such_city" | "unsaved" | "not_chosen";
 
 export interface DistrictName {
   readonly id: string;
   readonly name: string;
   readonly name_en: string | null;
+}
+
+export interface Download {
+  readonly id: string;
+  readonly name: string;
+  readonly stage: Stage | null;
+  readonly megabytes: number;
+  readonly share: number | null;
+  readonly problem: CityProblem | null;
+  readonly type: "download";
+}
+
+export interface DownloadCity {
+  readonly id: string;
+  readonly type: "download_city";
 }
 
 export interface Event {
@@ -149,6 +177,11 @@ export interface Events {
 
 export type FaultCode = "bad_place" | "bad_altitude" | "bad_speed" | "bad_size" | "cannot_hover" | "same_id" | "too_many";
 
+export interface FindCity {
+  readonly text: string;
+  readonly type: "find_city";
+}
+
 export interface Floor {
   readonly time: number;
   readonly altitude: number;
@@ -160,6 +193,12 @@ export interface Follow {
   readonly amount?: number;
   readonly speed?: number | null;
   readonly type: "follow";
+}
+
+export interface FoundCity {
+  readonly id: string;
+  readonly name: string;
+  readonly region: string;
 }
 
 export interface Frame {
@@ -217,6 +256,7 @@ export interface Nearby {
 }
 
 export interface NewScene {
+  readonly city?: string | null;
   readonly lose?: boolean;
   readonly type: "new_scene";
 }
@@ -407,6 +447,8 @@ export interface SettingsNow {
   readonly type: "settings";
 }
 
+export type Stage = "ask" | "load" | "prepare";
+
 export interface Start {
   readonly type: "start";
 }
@@ -475,9 +517,9 @@ export interface Waypoint {
 
 export type PageMessage = {
   readonly number: number;
-  readonly command: Open | ChangeSettings | RemoveCity | NewScene | OpenFile | SaveFile | Leave | Start | Pause | Stop | Step | SetRate | Rewind | Follow | Decline | AddAircraft | AddObstacle | MoveAircraft | ChangeAircraft | SetRoute | ChangeObstacle | Copy | Remove | SetMinAltitude | SetControl | Undo | Redo;
+  readonly command: Open | ChangeSettings | FindCity | DownloadCity | CancelDownload | RemoveCity | NewScene | OpenFile | SaveFile | Leave | Start | Pause | Stop | Step | SetRate | Rewind | Follow | Decline | AddAircraft | AddObstacle | MoveAircraft | ChangeAircraft | SetRoute | ChangeObstacle | Copy | Remove | SetMinAltitude | SetControl | Undo | Redo;
 };
 
-export type Command = Open | ChangeSettings | RemoveCity | NewScene | OpenFile | SaveFile | Leave | Start | Pause | Stop | Step | SetRate | Rewind | Follow | Decline | AddAircraft | AddObstacle | MoveAircraft | ChangeAircraft | SetRoute | ChangeObstacle | Copy | Remove | SetMinAltitude | SetControl | Undo | Redo;
+export type Command = Open | ChangeSettings | FindCity | DownloadCity | CancelDownload | RemoveCity | NewScene | OpenFile | SaveFile | Leave | Start | Pause | Stop | Step | SetRate | Rewind | Follow | Decline | AddAircraft | AddObstacle | MoveAircraft | ChangeAircraft | SetRoute | ChangeObstacle | Copy | Remove | SetMinAltitude | SetControl | Undo | Redo;
 
-export type ProgramMessage = Hello | SettingsNow | CitiesNow | ProjectNow | Leaving | Scene | Routes | Threats | Suggestions | Events | Frame | Reply | Problem;
+export type ProgramMessage = Hello | SettingsNow | CitiesNow | CitiesFound | Download | ProjectNow | Leaving | Scene | Routes | Threats | Suggestions | Events | Frame | Reply | Problem;

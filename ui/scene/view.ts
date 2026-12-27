@@ -132,14 +132,14 @@ export class SceneView {
   }
 
   #update(): void {
-    const { scene, frame, routes, covered, project, mode } = this.#store.state();
+    const { scene, frame, routes, covered, project, mode, cities } = this.#store.state();
     if (covered !== this.#covered) {
       this.#covered = covered;
       this.#fit();
     }
     if (!scene || !frame) return;
     this.#routes.replace(routes, scene.scenario.aircraft);
-    this.#map.replace(scene.scenario);
+    this.#map.replace(scene.scenario, cities);
     const same = this.#fitted.project?.scene === project?.scene;
     if (this.#fitted.scene !== scene || this.#fitted.routes !== routes) {
       if (same && mode === "edit") this.#camera.stay();

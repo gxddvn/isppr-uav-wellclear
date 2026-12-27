@@ -7,13 +7,24 @@ from pathlib import Path
 import pytest
 from openstreetmap import CENTER, TOWN
 
-from omyn.contract import ChangeSettings, DeskRefusal, Leave, NewScene, OpenFile, RemoveCity, SaveFile
+from omyn.contract import (
+    CancelDownload,
+    ChangeSettings,
+    DeskRefusal,
+    DownloadCity,
+    Leave,
+    NewScene,
+    OpenFile,
+    RemoveCity,
+    SaveFile,
+)
 from omyn.core.world import City, Control, Kind, Scenario
 from omyn.data import KYIV, first_scenario
-from omyn.data.cities import Cities, Place
+from omyn.data.cities import Cities, CityProblem, Place, Progress, Stage
 from omyn.data.cities.city_map import drawn
 from omyn.data.project import ProjectProblem, read_project
 from omyn.data.settings import Language, Theme, language_of
+from omyn.desktop.city_thread import CityThread, Failed, Found, Loaded, Loading
 from omyn.desktop.desk import CloseWindow, Desk, DeskRefused, NeedFile
 from omyn.session import Session
 from omyn.session.commands import AddAircraft, Start
@@ -214,3 +225,48 @@ def test_city_that_is_not_here_opens_without_a_map(cities, tmp_path):
     cities.remove(SMALL.id)
     told = open_desk(cities, tmp_path).execute(OpenFile()).then(path)
     assert heard(told, "scene").scenario == scenario and heard(told, "project").districts == ()
+
+
+# --- міста з інтернету ---
+FOUND = Place(City("relation/8", "Село", CENTER), "Область")
+
+
+def test_news_of_a_cancelled_download_is_ignored(cities, tmp_path, monkeypatch):
+    """Людина натиснула «Скасувати», а новина про завантаження вже була в дорозі."""
+    monkeypatch.setattr(CityThread, "download", lambda *_: None)
+    desk = open_desk(cities, tmp_path)
+    [told] = desk.hear(Found("Село", (FOUND,)))
+    assert [(one.id, one.region) for one in told.places] == [("relation/8", "Область")]
+    loading = Loading(FOUND, Progress(Stage.LOAD, 1.26))
+    desk.execute(DownloadCity("relation/8"))
+    assert heard(desk.hear(loading), "download").megabytes == 1.3
+    desk.execute(CancelDownload())
+    assert desk.hear(loading) == []
+    assert desk.hear(Failed(FOUND, CityProblem.NO_INTERNET)) == []
+    [cities_now] = desk.hear(Loaded(cities.find(SMALL.id)))  # карта вже лежить на диску, тож у списку вона є
+    assert cities_now.type == "cities"
+
+
+def test_new_scene_in_another_city_asks_about_unsaved_work(cities, tmp_path):
+    desk = open_desk(cities, tmp_path)
+    desk.session.execute(AddAircraft(Kind.QUADCOPTER, 0, 0))
+    with pytest.raises(DeskRefused, match="unsaved"):
+        desk.execute(NewScene(city=SMALL.id))
+    with pytest.raises(DeskRefused, match="no_such_city"):
+        desk.execute(NewScene(city="relation/99", lose=True))
+    assert desk.session.scenario.aircraft
+    updates = desk.execute(NewScene(city=SMALL.id, lose=True))
+    assert (desk.session.scenario.city, desk.session.scenario.aircraft) == (SMALL, ())
+    assert len(heard(updates, "project").districts) == 2
+
+
+def test_map_of_the_open_scene_keeps_its_centre(cities, tmp_path, monkeypatch):
+    """Центр на OpenStreetMap могли посунути, а координати сцени пораховано від старого."""
+    asked = []
+    monkeypatch.setattr(CityThread, "download", lambda _, place: asked.append(place))
+    here = City("relation/8", "Село", (50.1, 30.1))
+    desk = open_desk(cities, tmp_path, city=here)
+    desk.execute(DownloadCity("relation/8"))
+    desk.hear(Found("Село", (FOUND,)))
+    desk.execute(DownloadCity("relation/8"))
+    assert asked == [Place(here), Place(here, "Область")]

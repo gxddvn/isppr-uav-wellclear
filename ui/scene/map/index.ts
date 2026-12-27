@@ -35,10 +35,12 @@ export class MapLayer {
     this.#world = world;
   }
 
-  replace({ city, districts }: Scenario): void {
-    if ((city?.id ?? null) !== this.#city) {
+  /** cities — карти, які вже є на цьому комп'ютері: іншої програма не дасть. */
+  replace({ city, districts }: Scenario, cities: readonly { readonly id: string }[]): void {
+    const wanted = cities.find(({ id }) => id === city?.id)?.id ?? null;
+    if (wanted !== this.#city) {
       this.dispose();
-      this.#city = city?.id ?? null;
+      this.#city = wanted;
       if (this.#city) this.#load(this.#city);
     }
     if (districts === this.#heights) return;
