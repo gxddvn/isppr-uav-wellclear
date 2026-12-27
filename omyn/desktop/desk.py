@@ -26,6 +26,8 @@ from omyn.contract import (
     NewScene,
     OpenDemo,
     OpenFile,
+    OpenOutside,
+    Outside,
     ProgramMessage,
     ProjectNow,
     ReadyCity,
@@ -67,7 +69,14 @@ class CloseWindow:
     """Можна закривати."""
 
 
-Done = list[ProgramMessage] | NeedFile | CloseWindow
+@dataclass(frozen=True, slots=True)
+class ShowOutside:
+    """Відкрити щось поза вікном програми."""
+
+    what: Outside
+
+
+Done = list[ProgramMessage] | NeedFile | CloseWindow | ShowOutside
 
 
 class Desk:
@@ -129,6 +138,8 @@ class Desk:
             case OpenFile(lose=lose):
                 self._keep_unsaved(lose)
                 return NeedFile(saving=False, suggested=self._file, then=self._open)
+            case OpenOutside(what=what):
+                return ShowOutside(what)
             case Leave(lose=lose):
                 self._keep_unsaved(lose)
                 return CloseWindow()

@@ -215,6 +215,7 @@ export interface Frame {
 }
 
 export interface Hello {
+  readonly version: string;
   readonly contract: number;
   readonly type: "hello";
 }
@@ -293,6 +294,11 @@ export interface OpenFile {
   readonly type: "open_file";
 }
 
+export interface OpenOutside {
+  readonly what: Outside;
+  readonly type: "open_outside";
+}
+
 export interface Option {
   readonly maneuver: Maneuver;
   readonly score: number;
@@ -300,6 +306,8 @@ export interface Option {
   readonly other: string | null;
   readonly closest: Apart | null;
 }
+
+export type Outside = "licenses" | "code";
 
 export interface Passing {
   readonly point: number;
@@ -527,9 +535,9 @@ export interface Waypoint {
 
 export type PageMessage = {
   readonly number: number;
-  readonly command: Open | ChangeSettings | FindCity | DownloadCity | CancelDownload | RemoveCity | NewScene | OpenDemo | OpenFile | SaveFile | Leave | Start | Pause | Stop | Step | SetRate | Rewind | Follow | Decline | AddAircraft | AddObstacle | MoveAircraft | ChangeAircraft | SetRoute | ChangeObstacle | Copy | Remove | SetMinAltitude | SetControl | Undo | Redo;
+  readonly command: Open | ChangeSettings | FindCity | DownloadCity | CancelDownload | RemoveCity | NewScene | OpenDemo | OpenFile | SaveFile | OpenOutside | Leave | Start | Pause | Stop | Step | SetRate | Rewind | Follow | Decline | AddAircraft | AddObstacle | MoveAircraft | ChangeAircraft | SetRoute | ChangeObstacle | Copy | Remove | SetMinAltitude | SetControl | Undo | Redo;
 };
 
-export type Command = Open | ChangeSettings | FindCity | DownloadCity | CancelDownload | RemoveCity | NewScene | OpenDemo | OpenFile | SaveFile | Leave | Start | Pause | Stop | Step | SetRate | Rewind | Follow | Decline | AddAircraft | AddObstacle | MoveAircraft | ChangeAircraft | SetRoute | ChangeObstacle | Copy | Remove | SetMinAltitude | SetControl | Undo | Redo;
+export type Command = Open | ChangeSettings | FindCity | DownloadCity | CancelDownload | RemoveCity | NewScene | OpenDemo | OpenFile | SaveFile | OpenOutside | Leave | Start | Pause | Stop | Step | SetRate | Rewind | Follow | Decline | AddAircraft | AddObstacle | MoveAircraft | ChangeAircraft | SetRoute | ChangeObstacle | Copy | Remove | SetMinAltitude | SetControl | Undo | Redo;
 
 export type ProgramMessage = Hello | SettingsNow | CitiesNow | CitiesFound | Download | ProjectNow | Leaving | Scene | Routes | Threats | Suggestions | Events | Frame | Reply | Problem;

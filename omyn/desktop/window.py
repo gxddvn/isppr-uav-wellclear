@@ -4,13 +4,14 @@ import logging
 from pathlib import Path
 from time import monotonic
 
-from PySide6.QtCore import QObject, QStandardPaths, Qt, Signal, Slot
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtCore import QObject, QStandardPaths, Qt, QUrl, Signal, Slot
+from PySide6.QtGui import QCloseEvent, QDesktopServices
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QFileDialog, QMainWindow
 
-from omyn.contract import Leaving, write_program
+from omyn.contract import Leaving, Outside, write_program
 from omyn.data.project import ENDING
+from omyn.desktop.about import address
 from omyn.desktop.desk import Desk, NeedFile
 from omyn.desktop.page import HOME, Page
 from omyn.desktop.session_thread import Chosen, SessionThread
@@ -41,6 +42,7 @@ class Program(QObject):
             deliver=self._arrived.emit,
             choose_file=lambda need, chosen: self._wanted.emit(lambda: window.choose_file(need, chosen)),
             close_window=lambda: self._wanted.emit(window.leave),
+            show_outside=lambda what: self._wanted.emit(lambda: window.show_outside(what)),
         )
         self._thread.start()
 
@@ -89,6 +91,10 @@ class Window(QMainWindow):
         dialog.rejected.connect(lambda: chosen(None))
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.open()
+
+    def show_outside(self, what: Outside) -> None:
+        if not QDesktopServices.openUrl(QUrl(address(what))):
+            logger.warning("Система не відкрила %s", address(what))
 
     def leave(self) -> None:
         """Закрити, більше нічого не питаючи."""

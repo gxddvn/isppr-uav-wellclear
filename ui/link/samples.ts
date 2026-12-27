@@ -34,11 +34,12 @@ export const commands: readonly PageMessage[] = [
   {"number":29,"command":{"demo":"dense","lose":false,"type":"open_demo"}},
   {"number":30,"command":{"lose":true,"type":"open_file"}},
   {"number":31,"command":{"elsewhere":false,"type":"save_file"}},
-  {"number":32,"command":{"lose":false,"type":"leave"}},
+  {"number":32,"command":{"what":"licenses","type":"open_outside"}},
+  {"number":33,"command":{"lose":false,"type":"leave"}},
 ];
 
 export const messages: readonly ProgramMessage[] = [
-  {"contract":1,"type":"hello"},
+  {"version":"1.0.0","contract":1,"type":"hello"},
   {"language":"uk","theme":"light","control":"advise","type":"settings"},
   {"cities":[{"id":"relation/421866","name":"Київ","name_en":"Kyiv","region":"Україна","megabytes":5.9,"shipped":true},{"id":"node/337511","name":"Криворівня","name_en":null,"region":"Івано-Франківська область, Україна","megabytes":0.1,"shipped":false}],"type":"cities"},
   {"name":"Над Подолом","scene":1,"districts":[{"id":"relation/1","name":"Подільський район","name_en":"Podilskyi District"}],"demo":null,"type":"project"},

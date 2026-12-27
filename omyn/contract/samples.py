@@ -24,6 +24,8 @@ from omyn.contract.messages import (
     Open,
     OpenDemo,
     OpenFile,
+    OpenOutside,
+    Outside,
     PageMessage,
     Problem,
     ProblemCode,
@@ -95,6 +97,7 @@ def commands() -> list[PageMessage]:
         OpenDemo(demo=Demo.DENSE),
         OpenFile(lose=True),
         SaveFile(),
+        OpenOutside(Outside.LICENSES),
         Leave(),
     ]
     return [PageMessage(number=number, command=command) for number, command in enumerate(asked, start=1)]
@@ -120,7 +123,7 @@ def others() -> list[ProgramMessage]:
     kyiv = ReadyCity(KYIV.id, KYIV.name, "Kyiv", "Україна", 5.9, shipped=True)
     village = ReadyCity("node/337511", "Криворівня", None, "Івано-Франківська область, Україна", 0.1, shipped=False)
     return [
-        Hello(),
+        Hello("1.0.0"),
         SettingsNow(Language.UK, Theme.LIGHT, Control.ADVISE),
         CitiesNow((kyiv, village)),
         ProjectNow("Над Подолом", 1, (DistrictName("relation/1", "Подільський район", "Podilskyi District"),)),

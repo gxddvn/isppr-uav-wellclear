@@ -76,7 +76,7 @@ test("доки тягнуть повзунок, наступна перемот�
 
 test("програма іншої версії — це проблема, а не мовчання", () => {
   const store = new Store();
-  store.receive({ type: "hello", contract: 999 });
+  store.receive({ type: "hello", version: "9.0.0", contract: 999 });
   expect(store.state().problem).toBe("other_version");
 });
 

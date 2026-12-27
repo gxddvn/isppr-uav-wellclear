@@ -45,6 +45,7 @@ export interface Covered {
 }
 
 export interface PageState {
+  readonly version: string;
   readonly settings: SettingsNow | null;
   readonly cities: CitiesNow["cities"]; // карти, які вже є на цьому комп'ютері
   readonly found: CitiesFound | null; // відповідь на останній пошук міста
@@ -86,6 +87,7 @@ interface Helm {
 
 export class Store {
   #state: PageState = {
+    version: "",
     settings: null,
     cities: [],
     found: null,
@@ -361,6 +363,7 @@ export class Store {
   readonly receive = (news: News): void => {
     switch (news.type) {
       case "hello":
+        this.#change({ version: news.version });
         if (news.contract !== CONTRACT_VERSION) this.#change({ problem: "other_version" });
         break;
       case "settings":

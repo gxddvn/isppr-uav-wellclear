@@ -13,7 +13,7 @@ const LANGUAGES = [
 /** Те, що стосується всієї програми. Що належить одній сцені, те лежить у файлі проєкту. */
 export function Settings() {
   const store = useStore();
-  const { settings, cities } = usePageState();
+  const { settings, cities, version } = usePageState();
   if (!settings) return null;
   return (
     <Popup icon="settings" hint={text("settings")} className="settings">
@@ -63,6 +63,16 @@ export function Settings() {
                 <City key={city.id} city={city} />
               ))}
             </ul>
+          </div>
+          <div className="setting about">
+            <span>
+              Omyn <span className="number">{version}</span>
+            </span>
+            <p>{text("about")}</p>
+            <div>
+              <Button onClick={() => store.send({ type: "open_outside", what: "code" })}>{text("code")}</Button>
+              <Button onClick={() => store.send({ type: "open_outside", what: "licenses" })}>{text("licenses")}</Button>
+            </div>
           </div>
         </>
       )}

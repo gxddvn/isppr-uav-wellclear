@@ -45,3 +45,20 @@
   color: var(--muted);
   font-size: 13px;
 }
+
+.about {
+  padding-top: 14px;
+  border-top: 1px solid var(--card-edge);
+}
+
+.about p {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.about > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
