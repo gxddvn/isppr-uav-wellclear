@@ -211,3 +211,7 @@ __marimo__/
 
 # Навчальні дані: їх створює python -m core.data_generator
 ml/datasets/*.csv
+
+# Сторінка: бібліотеки й зібрані файли, їх створює npm
+ui/node_modules/
+omyn/assets/page/

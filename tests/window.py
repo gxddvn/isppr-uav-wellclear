@@ -1,0 +1,186 @@
+"""
+Один прохід у справжньому вікні: сцена, старт, рух, клік по апарату, плавність і знімок.
+
+    uv run python tests/window.py --photo window.png
+    uv run python tests/window.py --smooth     ще й вимагати 50 кадрів за секунду, для комп'ютера з відеокартою
+
+Окремо від pytest, бо відкриває вікно. На GitHub так перевіряємо Windows.
+"""
+
+import argparse
+import json
+import sys
+import time
+from collections.abc import Callable
+
+from PySide6.QtCore import QEventLoop, QPoint, Qt, QTimer
+from PySide6.QtTest import QTest
+
+from omyn.data import first_scenario
+from omyn.desktop import log
+from omyn.desktop.main import create_application
+from omyn.desktop.page_build import build_if_needed
+from omyn.desktop.window import Window
+from omyn.session import Frame, Session
+
+BUSY_S = 0.3  # стільки програма рахує без перерви раз на секунду
+MEASURE_S = 4
+LABEL_GAP = 24  # підпис висить на стільки точок нижче за апарат, ui/scene/scene.ts
+SMOOTH_FPS = 50
+LONGEST_MS = 100  # довша пауза між кадрами — вже ривок
+
+COUNT_FRAMES = """
+window.gaps = []; (function count(last) {
+  requestAnimationFrame((now) => { if (!gaps) return; if (last) gaps.push(now - last); count(now); });
+})(0)
+"""
+
+
+class BusySession(Session):
+    """Сесія, яка на прохання раз на секунду важко рахує посеред кроку."""
+
+    busy = False
+    _rested = 0.0
+
+    def advance(self) -> Frame:
+        if self.busy and time.monotonic() - self._rested > 1:
+            self._rested = time.monotonic()
+            while time.monotonic() - self._rested < BUSY_S:
+                pass
+        return super().advance()
+
+
+class Check:
+    def __init__(self) -> None:
+        self.session = BusySession(first_scenario())
+        self.window = Window(self.session)
+        self.heard: list[dict] = []
+        self.window.program.message.connect(lambda text: self.heard.append(json.loads(text)))
+        self.window.show()
+
+    def wait(self, what: str, ready: Callable[[], object], seconds: float = 30) -> object:
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if result := ready():
+                return result
+            self.pause(0.02)
+        raise AssertionError(f"не дочекалися: {what}")
+
+    @staticmethod
+    def pause(seconds: float) -> None:
+        loop = QEventLoop()
+        QTimer.singleShot(round(seconds * 1000), loop.quit)
+        loop.exec()
+
+    def js(self, code: str) -> object:
+        """Виконати код на сторінці й дочекатися результату."""
+        answers: list[object] = []
+        self.window.page.runJavaScript(code, 0, answers.append)
+        self.wait(f"відповідь сторінки на {code[:40]}", lambda: answers, seconds=10)
+        return answers[0]
+
+    def click(self, x: float, y: float) -> None:
+        QTest.mouseClick(self.window.view.focusProxy(), Qt.MouseButton.LeftButton, pos=QPoint(round(x), round(y)))
+
+    def box(self, selector: str) -> dict[str, float] | None:
+        found = self.js(
+            f"(() => {{ const e = document.querySelector('{selector}'); if (!e) return ''; "
+            "const { left, top, width, height } = e.getBoundingClientRect(); "
+            "return JSON.stringify({ left, top, width, height }) })()"
+        )
+        return json.loads(str(found)) if found else None
+
+    def frame_gaps(self) -> list[float]:
+        self.js(COUNT_FRAMES)
+        self.pause(MEASURE_S)
+        return json.loads(str(self.js("(() => { const all = JSON.stringify(gaps); gaps = null; return all })()")))
+
+
+def describe(gaps: list[float]) -> str:
+    return f"{fps(gaps):.0f} кадрів за секунду, найдовша пауза {max(gaps):.0f} мс"
+
+
+def fps(gaps: list[float]) -> float:
+    return 1000 * len(gaps) / sum(gaps)
+
+
+def run(photo: str | None, smooth: bool) -> None:
+    check = Check()
+    check.wait("сцену з апаратами", lambda: check.box(".label[data-aircraft=a1]") and check.box(".panel"))
+    print("✓ сцену показано")
+
+    button = check.box("button.main")
+    assert button
+    check.click(button["left"] + button["width"] / 2, button["top"] + button["height"] / 2)
+    check.wait("політ після «Старт»", lambda: check.heard[-1].get("time", 0) >= 1)
+    first, last = (json.dumps(message["aircraft"]) for message in (check.heard[-20], check.heard[-1]))
+    assert first != last, "апарати стоять на місці"
+    print("✓ Python рухає апарати, сторінка отримує знімки")
+
+    for aircraft in ("a1", "a2"):
+        label = check.box(f".label[data-aircraft={aircraft}]")
+        assert label
+        asked = time.perf_counter()
+        check.click(label["left"] + label["width"] / 2, label["top"] - LABEL_GAP)
+        check.wait(
+            f"клік по {aircraft}",
+            lambda id=aircraft: any(m["type"] == "marked" and m["aircraft"] == id for m in check.heard),
+            seconds=5,
+        )
+        print(f"✓ клік по {aircraft} повернувся в Python і назад за {1000 * (time.perf_counter() - asked):.0f} мс")
+    check.wait("вибраний апарат", lambda: check.box(".label.selected[data-aircraft=a2]"))
+
+    blocked = "window.out = ''; fetch('https://example.com').then(() => out = 'open', () => out = 'blocked'); 0"
+    check.js(blocked)
+    answer = check.wait("відповідь на запит в інтернет", lambda: check.js("window.out"))
+    assert answer == "blocked", "сторінка вийшла в мережу"
+    print("✓ сторінка не може вийти в інтернет")
+
+    calm = check.frame_gaps()
+    print(f"  Python вільний: {describe(calm)}")
+    check.session.busy = True
+    loaded = check.frame_gaps()
+    check.session.busy = False
+    print(f"  Python рахує по {BUSY_S} с: {describe(loaded)}")
+    if smooth:
+        for gaps in (calm, loaded):
+            assert fps(gaps) >= SMOOTH_FPS and max(gaps) <= LONGEST_MS, "сцена завмирає"
+        print("✓ сцена не завмирає")
+
+    picture = check.window.view.grab()
+    if photo:
+        assert picture.save(photo), f"не записано {photo}"
+        print(f"  знімок: {photo}")
+    image = picture.toImage()
+    left_half = range(0, image.width() // 2, 3)  # праворуч панель, а нам треба саме сцену
+    colors = {image.pixel(x, y) for x in left_half for y in range(0, image.height(), 3)}
+    assert len(colors) >= 10, f"на знімку немає сцени, кольорів лише {len(colors)}"
+    print("✓ сцену видно на знімку")
+
+    check.window.close()
+    problems = [message for message in check.heard if message["type"] == "problem"]
+    assert not problems, problems
+
+
+def main() -> int:
+    options = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    options.add_argument("--photo", help="куди записати знімок вікна")
+    options.add_argument("--smooth", action="store_true", help="вимагати плавності")
+    chosen = options.parse_args()
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    log.configure()
+    build_if_needed()
+    application = create_application()
+    try:
+        run(chosen.photo, chosen.smooth)
+    except AssertionError as error:
+        print(f"✗ {error}")
+        return 1
+    finally:
+        application.closeAllWindows()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

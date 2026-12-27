@@ -11,6 +11,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  PYTHONUTF8: 1 # інакше консоль Windows не вміє української
+  UV_VERSION: 0.12.7
+
 jobs:
   check:
     # PR із цього ж репозиторію вже перевірено подією push, окремо перевіряємо лише PR із форків
@@ -21,28 +25,67 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
-    env:
-      PYTHONUTF8: 1 # інакше консоль Windows не вміє української
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
         with:
           python-version-file: .python-version
-          cache: pip
-          cache-dependency-path: |
-            requirements*.txt
-            constraints.txt
 
-      - name: Системні бібліотеки для PyQt6 й OpenGL
-        if: runner.os == 'Linux'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Бібліотеки Python
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends libegl1 libgl1 libglu1-mesa libxkbcommon0 libdbus-1-3 libfontconfig1 libglib2.0-0t64
+          pip install uv==${{ env.UV_VERSION }}
+          uv sync --locked
 
-      # Додатковий індекс дає збірку PyTorch лише для процесора: вона в рази менша за звичайну
-      - name: Пакети Python
-        run: pip install -r requirements-dev.txt --extra-index-url https://download.pytorch.org/whl/cpu
+      - name: Бібліотеки сторінки
+        run: npm --prefix ui ci
 
       - name: Стиль, типи й тести
-        run: python check.py
+        run: uv run --no-sync python check.py
+
+  window:
+    # Поки немає справжнього ноутбука (UW-QA-004), це єдиний погляд на вікно у Windows
+    name: вікно у Windows
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Бібліотеки Python
+        run: |
+          pip install uv==${{ env.UV_VERSION }}
+          uv sync --locked
+
+      # На GitHub немає відеокарти. Спершу пробуємо як є, потім просимо рушій малювати процесором, двома способами.
+      # Тому тут перевіряємо картинку й кліки, а не швидкість. Сторінку програма збирає сама, як у свіжому клоні.
+      - name: Відкрити вікно, натиснути на апарат і зробити знімок
+        shell: bash
+        run: |
+          for flags in "" "--use-angle=d3d11-warp" "--use-angle=swiftshader --enable-unsafe-swiftshader"; do
+            echo "Параметри рушія: ${flags:-звичайні}"
+            QTWEBENGINE_CHROMIUM_FLAGS="$flags" uv run --no-sync python tests/window.py --photo window.png && exit 0
+          done
+          exit 1
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: window-windows
+          path: window.png

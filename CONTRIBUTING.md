@@ -2,37 +2,86 @@
 
 ## Підготувати середовище
 
-Потрібен Python 3.12.
+Потрібні [uv](https://docs.astral.sh/uv/) і [Node.js](https://nodejs.org) 22.12 або новіший. Python 3.12 uv поставить сам.
 
 ```bash
-python3.12 -m venv .venv
-.venv/bin/pip install -r requirements-dev.txt
+uv sync
+npm --prefix ui ci
 git config core.hooksPath .githooks
 ```
-
-Якщо є [uv](https://docs.astral.sh/uv/), перші два рядки замінюють `uv venv` і `uv pip install -r requirements-dev.txt`.
 
 ## Перевірити зміни
 
 ```bash
-.venv/bin/python check.py
+uv run python check.py
 ```
 
-Команда перевіряє стиль і формат (ruff), типи в `core` і `ml` (mypy) і запускає тести (pytest). `check.py --fix` сама виправляє стиль. Хук перед комітом робить те саме без тестів.
+Команда перевіряє стиль, типи й тести обох мов: ruff, mypy, pytest для Python і Biome, TypeScript, Vitest для сторінки. `--fix` сама виправляє стиль і оновлює файли, створені з Python. Хук перед комітом робить те саме без тестів.
 
-Ту саму команду на кожен пуш запускає GitHub Actions (`.github/workflows/ci.yml`).
+Один прохід у справжньому вікні, зі знімком і кліками:
+
+```bash
+uv run python tests/window.py --smooth --photo window.png
+```
+
+На кожен пуш GitHub (`.github/workflows/ci.yml`) запускає перевірку в Linux і Windows, а у Windows ще й відкриває вікно. Його знімок лежить у результатах запуску, `window-windows`.
+
+## Як усе влаштовано
+
+Програма складається з двох частин. Python рахує політ і тримає вікно. Сторінка в цьому вікні, на TypeScript, показує сцену й панелі.
+
+```text
+omyn/              програма, Python
+  core/            логіка: лише Python і numpy
+  session/         команди людини й політ
+  data/            файли, міста, налаштування
+  contract/        повідомлення між програмою і сторінкою
+  desktop/         вікно, потоки
+  assets/page/     зібрана сторінка, у git її немає
+ui/                сторінка, TypeScript
+  link/            зв'язок із програмою
+  state/           останній знімок, вибране, плавний рух
+  scene/           сцена, three.js
+  panels/          панелі, React
+  theme/           кольори
+  texts/           українська й англійська
+```
+
+Хто кого може знати, перевіряє `tests/test_borders.py`:
+
+| Частина | Знає |
+|---|---|
+| `core` | нікого |
+| `session`, `data` | `core` |
+| `contract` | `core`, `session`, `data` |
+| `desktop` | усіх |
+| `ui/link`, `ui/theme`, `ui/texts` | нікого |
+| `ui/state` | `ui/link` |
+| `ui/scene`, `ui/panels` | `ui/state`, `ui/theme`, `ui/texts`, але не одна одну |
 
 ## Правила
 
-- Коментарі й докстрінги — українською, назви в коді — англійською.
-- Розрахунки живуть у `core` і не знають про PyQt та OpenGL. `app` показує їх і передає дії користувача.
-- Текст, який бачить користувач, живе лише в `app/texts.py`.
-- Пороги, радіуси й швидкості — лише в `core/config.py`, з одиницею виміру.
-- Шляхи до файлів — лише в `core/paths.py`, від місця коду, а не від поточної теки.
-- Версії пакетів записано точно: прямі — в `requirements*.txt`, решта — в `constraints.txt`.
+- Коментарі й докстрінги українською, назви в коді англійською.
+- Потік вікна нічого не рахує. Поки він зайнятий, сцена стоїть. Політ живе в потоці сесії (`omyn/desktop/session_thread.py`).
+- Сценарій і знімок політу незмінні: дія створює новий сценарій, крок — новий знімок.
+- Одиниці: метри (`x` на схід, `y` на північ), м/с, секунди, градуси від півночі за годинниковою стрілкою. Осі three.js знає лише `ui/scene/axes.ts`.
+- Числа, від яких залежить політ, лише в `omyn/core/config.py`, з одиницею виміру.
+- Слова для людини лише в `ui/texts`, обома мовами. Python віддає код і числа.
+- Сторінка не ходить в інтернет: вікно цього не дозволяє.
+- Версії бібліотек записано точно, у `pyproject.toml` і `ui/package.json`.
 
-## Тести
+## Змінити повідомлення
 
-- `tests/scenarios/*.json` і `tests/risk_cases.json` — знімок того, як програма поводиться зараз. Якщо логіку змінено навмисно, перезапиши його командою `python -m tests.golden` і переглянь різницю в git.
-- `tests/test_known_bugs.py` — правильна поведінка, якої ще немає. Коли помилку виправлено, прибери з тесту позначку `known_bug`.
-- Тести логіки бачать програму через `tests/world.py`, тести вікна й сцени — через `tests/ui.py`.
+Повідомлення описано один раз, у Python: команди в `omyn/session/commands.py`, новини в `omyn/session/updates.py`, решта в `omyn/contract/messages.py`. Після зміни створи файли для сторінки, це `ui/link/contract.ts` і `ui/link/samples.ts`:
+
+```bash
+uv run python -m omyn.contract
+```
+
+## Робити вигляд без програми
+
+```bash
+npm --prefix ui run dev
+```
+
+Сторінка відкриється у звичайному браузері й покаже записаний політ. Зміни в коді видно одразу.
