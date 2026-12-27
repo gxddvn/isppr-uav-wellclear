@@ -61,7 +61,8 @@ function useCovering() {
   useLayoutEffect(() => {
     const parts = shown ? [...(box.current?.querySelectorAll("[data-covers]") ?? [])] : [];
     const measure = () => {
-      const covered = { left: 0, top: 0, right: 0, bottom: 0 };
+      const island = box.current?.querySelector(".camera")?.getBoundingClientRect() ?? null;
+      const covered = { left: 0, top: 0, right: 0, bottom: 0, island };
       for (const part of parts) {
         const { top, bottom, left, right, width } = part.getBoundingClientRect();
         if (!width) continue;

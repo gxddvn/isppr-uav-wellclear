@@ -41,6 +41,7 @@ export interface Covered {
   readonly top: number;
   readonly right: number;
   readonly bottom: number;
+  readonly island: Omit<Covered, "island"> | null; // кнопки камери стоять просто на карті: їхні краї у вікні
 }
 
 export interface PageState {
@@ -106,7 +107,7 @@ export class Store {
     asking: null,
     held: null,
     camera: { mode: "whole", course: 0 },
-    covered: { left: 0, top: 0, right: 0, bottom: 0 },
+    covered: { left: 0, top: 0, right: 0, bottom: 0, island: null },
     refused: null,
     problem: null,
   };
@@ -345,7 +346,8 @@ export class Store {
   /** Панелі кажуть, скільки місця лишили сцені. */
   cover(covered: Covered): void {
     const { covered: before } = this.#state;
-    const same = (["left", "top", "right", "bottom"] as const).every((side) => before[side] === covered[side]);
+    const sides = ["left", "top", "right", "bottom"] as const;
+    const same = sides.every((one) => before[one] === covered[one] && before.island?.[one] === covered.island?.[one]);
     if (!same) this.#change({ covered });
   }
 

@@ -206,7 +206,8 @@ export class SceneView {
     this.#editing.draw(aircraft, obstacles, labels);
     this.#map.draw(moment, this.#view(), labels);
     this.#caption.draw(visibleCell(eye.distance / focal(this.#screen)));
-    this.#labels.draw(labels, this.#onScreen, this.#screen, [this.#caption.box]);
+    const { island } = this.#store.state().covered;
+    this.#labels.draw(labels, this.#onScreen, this.#screen, [this.#caption.box, ...(island ? [island] : [])]);
     this.#renderer.clear();
     this.#renderer.render(this.#ground, this.#lens);
     this.#renderer.render(this.#world, this.#lens);
