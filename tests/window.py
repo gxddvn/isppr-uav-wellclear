@@ -1,15 +1,17 @@
 """
-Один прохід у справжньому вікні: сцена, старт, рух, клік по апарату, плавність і знімок.
+Один прохід усією програмою: сцена, старт, рух, клік по апарату й знімок.
 
-    uv run python tests/window.py --photo window.png
-    uv run python tests/window.py --smooth     ще й вимагати 50 кадрів за секунду, для комп'ютера з відеокартою
+    uv run python tests/window.py --photo window.png    у фоні, на екрані нічого не з'являється
+    uv run python tests/window.py --show                у справжньому вікні, так GitHub перевіряє Windows
+    uv run python tests/window.py --show --smooth       ще й вимагати 50 кадрів за секунду, потрібна відеокарта
 
-Окремо від pytest, бо відкриває вікно. На GitHub так перевіряємо Windows.
+Окремо від pytest: тут працює весь браузер.
 """
 
 import argparse
 import http.server
 import json
+import os
 import sys
 import threading
 import time
@@ -35,6 +37,12 @@ MEASURE_S = 4
 LABEL_GAP = 24  # підпис висить на стільки точок нижче за апарат, ui/scene/scene.ts
 SMOOTH_FPS = 50
 LONGEST_MS = 100  # довша пауза між кадрами — вже ривок
+
+# Без вікна відеокарта недоступна, тож малює процесор. Без першого параметра сцена у фоні не створюється
+IN_BACKGROUND = {
+    "QT_QPA_PLATFORM": "offscreen",
+    "QTWEBENGINE_CHROMIUM_FLAGS": "--disable-gpu-compositing --use-angle=swiftshader --enable-unsafe-swiftshader",
+}
 
 COUNT_FRAMES = """
 window.gaps = []; (function count(last) {
@@ -211,8 +219,13 @@ def run(photo: str | None, smooth: bool) -> None:
 def main() -> int:
     options = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     options.add_argument("--photo", help="куди записати знімок вікна")
-    options.add_argument("--smooth", action="store_true", help="вимагати плавності")
+    options.add_argument("--show", action="store_true", help="відкрити справжнє вікно, а не працювати у фоні")
+    options.add_argument("--smooth", action="store_true", help="вимагати плавності, лише разом із --show")
     chosen = options.parse_args()
+    if chosen.smooth and not chosen.show:
+        options.error("у фоні малює процесор, плавність видно лише у справжньому вікні: додай --show")
+    if not chosen.show:
+        os.environ.update(IN_BACKGROUND)  # раніше за QApplication
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     log.configure()

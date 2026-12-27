@@ -80,7 +80,7 @@ jobs:
         run: |
           for flags in "" "--use-angle=d3d11-warp" "--use-angle=swiftshader --enable-unsafe-swiftshader"; do
             echo "Параметри рушія: ${flags:-звичайні}"
-            QTWEBENGINE_CHROMIUM_FLAGS="$flags" uv run --no-sync python tests/window.py --photo window.png && exit 0
+            QTWEBENGINE_CHROMIUM_FLAGS="$flags" uv run --no-sync python tests/window.py --show --photo window.png && exit 0
           done
           exit 1
 

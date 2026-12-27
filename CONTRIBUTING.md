@@ -18,11 +18,13 @@ uv run python check.py
 
 Команда перевіряє стиль, типи й тести обох мов: ruff, mypy, pytest для Python і Biome, TypeScript, Vitest для сторінки. `--fix` сама виправляє стиль і оновлює файли, створені з Python. Хук перед комітом робить те саме без тестів.
 
-Один прохід у справжньому вікні, зі знімком і кліками:
+Один прохід усією програмою, зі знімком і кліками. Іде у фоні, на екрані нічого не з'являється:
 
 ```bash
-uv run python tests/window.py --smooth --photo window.png
+uv run python tests/window.py --photo window.png
 ```
+
+У фоні малює процесор, тому плавність так не виміряти. Для неї потрібні справжнє вікно й відеокарта: `--show --smooth`.
 
 На кожен пуш GitHub (`.github/workflows/ci.yml`) запускає перевірку в Linux і Windows, а у Windows ще й відкриває вікно. Його знімок лежить у результатах запуску, `window-windows`.
 
