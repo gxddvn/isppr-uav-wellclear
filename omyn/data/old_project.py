@@ -11,6 +11,7 @@
 Найстаріші файли ще й розділяли курс на поворот 3D-моделі й напрям руху move_vector: [убік, вгору, вперед].
 """
 
+import logging
 import math
 import re
 from collections.abc import Iterable, Mapping
@@ -41,6 +42,8 @@ OLD_HEIGHTS = {
 }
 USUAL_NAME = re.compile(r"(UAV|Plane|Cylinder|Sphere) #(\d{1,6})")
 
+logger = logging.getLogger(__name__)
+
 Three = tuple[float, float, float]
 
 
@@ -70,6 +73,8 @@ def modernized(old: OldProject, kyiv: Iterable[District] = ()) -> Scenario:
     """Та сама сцена в новій програмі. kyiv — райони, щоб упізнати їх за назвою."""
     ids = {_plain(district.name): district.id for district in kyiv}
     heights = {_plain(name): altitude for name, altitude in old.min_altitudes.items()}
+    if lost := heights.keys() - ids.keys():
+        logger.warning("Мінімальні висоти районів, яких немає на карті, пропущено: %s", ", ".join(sorted(lost)))
     scenario = Scenario(
         city=KYIV,
         districts={ids[name]: altitude for name, altitude in heights.items() if name in ids},

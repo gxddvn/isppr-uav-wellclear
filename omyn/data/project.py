@@ -5,7 +5,6 @@
 навчи read_text старої версії. Зразок кожної версії лежить у tests/projects.
 """
 
-import json
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
@@ -13,12 +12,15 @@ from typing import Any, Final, Literal
 
 from pydantic import TypeAdapter, ValidationError
 
-from omyn.core.world import Aircraft, City, Control, District, Fault, Obstacle, Scenario, find_fault
+from omyn.core import config
+from omyn.core.world import Aircraft, City, Control, District, Fault, FaultCode, Obstacle, Scenario, find_fault
 from omyn.data.files import write_whole
 from omyn.data.geography import Projection
 from omyn.data.old_project import OldProject, modernized
 
 VERSION: Final = 1
+MOST_BYTES = 50_000_000  # найбільша сцена важить кілька мегабайтів
+MOST_OBJECTS = config.MOST_AIRCRAFT + config.MOST_OBSTACLES
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,13 +64,16 @@ class _File:
     obstacles: tuple[Obstacle, ...]
 
 
+JSON: TypeAdapter[Any] = TypeAdapter(Any)
 FILE: TypeAdapter[_File] = TypeAdapter(_File)
 OLD: TypeAdapter[OldProject] = TypeAdapter(OldProject)
 
 
-def read_project(path: Path, kyiv: tuple[District, ...] = ()) -> Project:
-    """kyiv — райони Києва: у старих файлах вони записані за назвою."""
+def read_project(path: Path, kyiv: tuple[District, ...]) -> Project:
+    """kyiv — райони Києва: у старих файлах вони записані за назвою, і без цього списку їхні висоти загубляться."""
     try:
+        if path.stat().st_size > MOST_BYTES:
+            raise ProjectError(ProjectProblem.NOT_A_PROJECT)
         text = path.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError as error:
         raise ProjectError(ProjectProblem.NOT_A_PROJECT) from error
@@ -86,10 +91,10 @@ def write_project(path: Path, project: Project) -> None:
         raise ProjectError(ProjectProblem.CANNOT_WRITE) from error
 
 
-def read_text(text: str, kyiv: tuple[District, ...] = ()) -> Project:
+def read_text(text: str, kyiv: tuple[District, ...]) -> Project:
     try:
-        data = json.loads(text)
-    except (ValueError, RecursionError) as error:
+        data = JSON.validate_json(text)  # не json.loads: той пропускає половинки символів, які потім не записати
+    except ValueError as error:
         raise ProjectError(ProjectProblem.NOT_A_PROJECT) from error
     match data:
         case {"format": "omyn", "version": int(version)} if version > VERSION:
@@ -99,6 +104,8 @@ def read_text(text: str, kyiv: tuple[District, ...] = ()) -> Project:
             project = Project(file.name, _scenario(file))
         case {"objects": list()} if "format" not in data:
             old = _checked(OLD, data)
+            if len(old.objects) > MOST_OBJECTS:
+                raise ProjectError(ProjectProblem.DAMAGED, fault=Fault(FaultCode.TOO_MANY, most=MOST_OBJECTS))
             project = Project(old.name.removesuffix(".json"), modernized(old, kyiv))
         case _:
             raise ProjectError(ProjectProblem.NOT_A_PROJECT)

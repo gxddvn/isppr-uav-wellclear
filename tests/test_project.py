@@ -1,5 +1,6 @@
 import json
 import math
+import time
 from pathlib import Path
 
 import pytest
@@ -64,14 +65,14 @@ VERSION_1 = Project(
 def test_saved_project_opens_the_same(scenario, tmp_path):
     path = tmp_path / "Мій проєкт.json"
     write_project(path, Project("Мій проєкт", scenario))
-    assert read_project(path) == Project("Мій проєкт", scenario)
+    assert read_project(path, ()) == Project("Мій проєкт", scenario)
     assert [file.name for file in tmp_path.iterdir()] == [path.name]  # чернетки не лишилося
 
 
 def test_version_1_opens_forever():
     """Цей файл не міняй: він показує, що старі проєкти ще відкриваються."""
     path = SAMPLES / "version_1.json"
-    assert read_project(path) == VERSION_1
+    assert read_project(path, ()) == VERSION_1
     assert write_text(VERSION_1) == path.read_text(encoding="utf-8")
 
 
@@ -84,7 +85,7 @@ def test_usual_names_are_not_in_the_file():
 def test_project_without_a_name_is_called_like_its_file(tmp_path):
     path = tmp_path / "Вечір.json"
     path.write_text(write_text(Project("", Scenario())), encoding="utf-8")
-    assert read_project(path).name == "Вечір"
+    assert read_project(path, ()).name == "Вечір"
 
 
 def test_failed_write_keeps_the_old_file(tmp_path, monkeypatch):
@@ -109,7 +110,7 @@ def test_folder_that_is_not_there(tmp_path):
     assert caught.value.problem is ProjectProblem.CANNOT_WRITE
     for path in (tmp_path / "немає.json", tmp_path):
         with pytest.raises(ProjectError) as caught:
-            read_project(path)
+            read_project(path, ())
         assert caught.value.problem is ProjectProblem.CANNOT_READ
 
 
@@ -130,6 +131,8 @@ def changed(change):
         ('{"objects": 5}', ProjectProblem.NOT_A_PROJECT, None),
         ('{"format": "інше", "objects": []}', ProjectProblem.NOT_A_PROJECT, None),
         ('{"format": "omyn"}', ProjectProblem.DAMAGED, "version"),
+        ('{"objects": [], "name": "\\ud800"}', ProjectProblem.NOT_A_PROJECT, None),  # половинка символа
+        (changed(lambda data: data["aircraft"][0].update(name="\ud83d")), ProjectProblem.NOT_A_PROJECT, None),
         (changed(lambda data: data.update(version=2)), ProjectProblem.NEWER_PROGRAM, None),
         (changed(lambda data: data.update(version=2, aircraft="інакше")), ProjectProblem.NEWER_PROGRAM, None),
         (changed(lambda data: data.update(version=0)), ProjectProblem.DAMAGED, "version"),
@@ -147,7 +150,7 @@ def changed(change):
 )
 def test_broken_file_is_explained(text, problem, where):
     with pytest.raises(ProjectError) as caught:
-        read_text(text)
+        read_text(text, ())
     assert (caught.value.problem, caught.value.where) == (problem, where)
 
 
@@ -163,14 +166,14 @@ def test_broken_file_is_explained(text, problem, where):
 )
 def test_impossible_numbers_are_explained(change, code, id):
     with pytest.raises(ProjectError) as caught:
-        read_text(changed(change))
+        read_text(changed(change), ())
     assert caught.value.problem is ProjectProblem.DAMAGED
     assert (caught.value.fault.code, caught.value.fault.id) == (code, id)
 
 
 def test_center_of_a_city_must_be_on_the_earth():
     with pytest.raises(ProjectError) as caught:
-        read_text(changed(lambda data: data["city"].update(center=[500, math.nan])))
+        read_text(changed(lambda data: data["city"].update(center=[500, math.nan])), ())
     assert caught.value.fault.code is FaultCode.BAD_PLACE
 
 
@@ -193,11 +196,29 @@ def test_project_from_a_map_with_another_center():
     assert moved_to(VERSION_1.scenario.city, VERSION_1.scenario) == VERSION_1.scenario
 
 
+def test_huge_old_file_is_refused_at_once():
+    one = {"id": "", "type": "UAV", "position": [0, 50, 0]}
+    text = json.dumps({"objects": [one | {"id": f"UAV #{number}"} for number in range(1, 20_000)]})
+    begins = time.process_time()
+    with pytest.raises(ProjectError) as caught:
+        read_text(text, ())
+    assert caught.value.fault.code is FaultCode.TOO_MANY
+    assert time.process_time() - begins < 1
+
+
+def test_huge_file_is_not_read(tmp_path, monkeypatch):
+    monkeypatch.setattr("omyn.data.project.MOST_BYTES", 100)
+    write_project(tmp_path / "проєкт.json", VERSION_1)
+    with pytest.raises(ProjectError) as caught:
+        read_project(tmp_path / "проєкт.json", ())
+    assert caught.value.problem is ProjectProblem.NOT_A_PROJECT
+
+
 def test_picture_is_not_a_project(tmp_path):
     path = tmp_path / "фото.json"
     path.write_bytes(b"\x89PNG\r\n\x1a\n\xff\xfe\x00")
     with pytest.raises(ProjectError) as caught:
-        read_project(path)
+        read_project(path, ())
     assert caught.value.problem is ProjectProblem.NOT_A_PROJECT
 
 
@@ -209,7 +230,7 @@ def old_degrees(x, z):
 
 
 def test_old_template_opens_at_the_same_places():
-    project = read_project(SAMPLES / "old_uav_scenario_1.json")
+    project = read_project(SAMPLES / "old_uav_scenario_1.json", ())
     scenario = project.scenario
     assert project.name == "Uav_Scenario_1"
     assert scenario.city == KYIV
@@ -287,6 +308,11 @@ def test_old_district_heights_are_found_by_name():
     heights = {"Солом’янський район": 55, "Печерський район": 60, "Невідомий район": 70}
     assert opened(min_altitudes=heights, kyiv=KYIV_DISTRICTS).districts == {"relation/7": 55, "relation/8": 60}
     assert opened(kyiv=KYIV_DISTRICTS).districts == {"relation/7": 30, "relation/8": 45}  # такі були від початку
+
+
+def test_lost_heights_are_in_the_log(caplog):
+    opened(min_altitudes={"Печерський район": 90})
+    assert "печерський район" in caplog.text
 
 
 def test_old_control():
