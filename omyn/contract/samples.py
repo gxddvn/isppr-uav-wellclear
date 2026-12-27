@@ -55,6 +55,8 @@ def flight() -> list[Frame]:
 def others() -> list[ProgramMessage]:
     """Решта повідомлень, хоча б по одному кожного виду."""
     session = Session(first_scenario())
+    session.execute(do.AddObstacle(ObstacleKind.TOWER, -250, 200))  # щоб була загроза
+    session.execute(do.Step())
     updates = session.everything()
     return [
         Hello(),

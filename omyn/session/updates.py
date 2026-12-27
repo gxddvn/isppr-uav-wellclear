@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal
 
+from omyn.core.alerts import Level
+from omyn.core.encounter import Apart, Meeting
 from omyn.core.motion import Route
 from omyn.core.world import Scenario
 
@@ -42,6 +44,7 @@ class AircraftNow:
     min_altitude: float  # район під апаратом: нижче дрону не можна
     course: float
     speed: float
+    level: Level
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,4 +60,54 @@ class Frame:
     type: Literal["frame"] = "frame"
 
 
-Update = Scene | Routes | Frame
+@dataclass(frozen=True, slots=True)
+class Threat:
+    """Дрон one і той, з ким він небезпечно зближується. Числа вже заокруглено для показу."""
+
+    one: str
+    other: str
+    level: Level
+    meeting: Meeting
+    now: Apart
+    closest: Apart
+    closest_in: float
+    x: float  # де тоді буде дрон
+    y: float
+    altitude: float
+    violation_in: float | None  # 0 — уже порушено
+    nmac_in: float | None
+
+
+@dataclass(frozen=True, slots=True)
+class Threats:
+    """Усі загрози просто зараз, найнебезпечніша перша."""
+
+    threats: tuple[Threat, ...]
+    type: Literal["threats"] = "threats"
+
+
+class EventCode(StrEnum):
+    THREAT = "threat"  # загроза з'явилася або стала небезпечнішою
+    CLEAR = "clear"  # загроза минула
+
+
+@dataclass(frozen=True, slots=True)
+class Event:
+    """Рядок стрічки подій."""
+
+    time: float
+    code: EventCode
+    one: str
+    other: str | None = None
+    level: Level | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Events:
+    """Уся стрічка, найновіші в кінці. Після перемотки вона коротша."""
+
+    events: tuple[Event, ...]
+    type: Literal["events"] = "events"
+
+
+Update = Scene | Routes | Threats | Events | Frame

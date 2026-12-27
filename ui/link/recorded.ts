@@ -9,8 +9,9 @@ export function connectToRecorded(listener: Listener): Promise<Link> {
   let moment = 0;
   let state: State = "stopped";
 
-  const news = (type: "hello" | "scene" | "routes") => {
-    for (const message of messages) if (message.type === type) conversation.receive(message);
+  const everything = () => {
+    for (const message of messages)
+      if (["hello", "scene", "routes"].includes(message.type)) conversation.receive(message);
   };
   const frame = () => {
     const recorded = flight[moment] as Frame;
@@ -20,9 +21,7 @@ export function connectToRecorded(listener: Listener): Promise<Link> {
   const execute = (command: Command): Refusal | null => {
     switch (command.type) {
       case "open":
-        news("hello");
-        news("scene");
-        news("routes");
+        everything();
         break;
       case "start":
         if (state === "flying") return "already_flying";

@@ -301,12 +301,12 @@ def test_rewinding_does_not_undo_edits(session):
     assert [aircraft.id for aircraft in session.frame().aircraft] == ["a1", created]
 
 
-def test_only_the_last_hour_is_remembered(session):
-    session.execute(do.Start())
-    for _ in range(3700 * 20):
-        session.advance()
+def test_only_the_last_hour_is_remembered(session, monkeypatch):
+    assert config.REMEMBERED_S == 3600
+    monkeypatch.setattr(config, "REMEMBERED_S", 60)  # справжня година рахувалася б 8 секунд
+    fly(session, 160)
     frame = session.frame()
-    assert (frame.since, frame.till) == (100, 3700)
+    assert (frame.since, frame.till) == (100, 160)
     assert refusal(session, do.Rewind(99)).least == 100
     session.execute(do.Rewind(100))
 
@@ -316,8 +316,9 @@ def kinds(updates):
     return [update.type for update in updates]
 
 
-def test_updates_tell_only_what_changed(session):
-    assert kinds(session.everything()) == ["scene", "routes", "frame"]
+def test_updates_tell_only_what_changed():
+    session = Session(first_scenario())
+    assert kinds(session.everything()) == ["scene", "routes", "threats", "events", "frame"]
     assert kinds(session.execute(do.Start()).updates) == ["frame"]
     assert session.advance() == []
     assert kinds(session.execute(do.Pause()).updates) == ["frame"]
@@ -414,5 +415,5 @@ def test_fifty_aircraft_fly_much_faster_than_real_time():
     )
     session = Session(Scenario(aircraft), CITY)
     began = time.perf_counter()
-    fly(session, 60)
-    assert time.perf_counter() - began < 60 / 8  # навіть на ×8 встигає
+    fly(session, 10)
+    assert time.perf_counter() - began < 10 / 8  # навіть на ×8 встигає

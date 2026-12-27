@@ -60,7 +60,15 @@ def open_page():
 def test_opened_page_gets_everything_and_then_the_answer(open_page):
     page = open_page(Session(first_scenario()))
     page.send(type="open")
-    assert [message["type"] for message in page.heard] == ["hello", "scene", "routes", "frame", "reply"]
+    assert [message["type"] for message in page.heard] == [
+        "hello",
+        "scene",
+        "routes",
+        "threats",
+        "events",
+        "frame",
+        "reply",
+    ]
 
 
 def test_flight_goes_in_real_time_in_its_own_thread(open_page):

@@ -39,6 +39,12 @@ export interface AircraftNow {
   readonly min_altitude: number;
   readonly course: number;
   readonly speed: number;
+  readonly level: Level;
+}
+
+export interface Apart {
+  readonly horizontal: number;
+  readonly vertical: number;
 }
 
 export type AtEnd = "hover" | "repeat" | "back" | "ahead";
@@ -75,6 +81,21 @@ export interface Copy {
   readonly type: "copy";
 }
 
+export interface Event {
+  readonly time: number;
+  readonly code: EventCode;
+  readonly one: string;
+  readonly other: string | null;
+  readonly level: Level | null;
+}
+
+export type EventCode = "threat" | "clear";
+
+export interface Events {
+  readonly events: readonly Event[];
+  readonly type: "events";
+}
+
 export type FaultCode = "bad_place" | "bad_altitude" | "bad_speed" | "bad_size" | "cannot_hover" | "same_id" | "too_many";
 
 export interface Floor {
@@ -98,6 +119,10 @@ export interface Hello {
 }
 
 export type Kind = "quadcopter" | "fpv" | "wing" | "plane" | "helicopter";
+
+export type Level = "calm" | "warning" | "danger" | "violation" | "critical";
+
+export type Meeting = "head_on" | "overtaking" | "crossing" | "obstacle" | "zone";
 
 export interface MoveAircraft {
   readonly id: string;
@@ -257,6 +282,26 @@ export interface Stop {
   readonly type: "stop";
 }
 
+export interface Threat {
+  readonly one: string;
+  readonly other: string;
+  readonly level: Level;
+  readonly meeting: Meeting;
+  readonly now: Apart;
+  readonly closest: Apart;
+  readonly closest_in: number;
+  readonly x: number;
+  readonly y: number;
+  readonly altitude: number;
+  readonly violation_in: number | null;
+  readonly nmac_in: number | null;
+}
+
+export interface Threats {
+  readonly threats: readonly Threat[];
+  readonly type: "threats";
+}
+
 export interface Undo {
   readonly type: "undo";
 }
@@ -275,4 +320,4 @@ export type PageMessage = {
 
 export type Command = Open | Start | Pause | Stop | Step | SetRate | Rewind | AddAircraft | AddObstacle | MoveAircraft | ChangeAircraft | SetRoute | ChangeObstacle | Copy | Remove | SetMinAltitude | SetControl | Undo | Redo;
 
-export type ProgramMessage = Hello | Scene | Routes | Frame | Reply | Problem;
+export type ProgramMessage = Hello | Scene | Routes | Threats | Events | Frame | Reply | Problem;

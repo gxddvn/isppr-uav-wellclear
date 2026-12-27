@@ -4,6 +4,7 @@ import {
   type AircraftNow,
   CONTRACT_VERSION,
   type Command,
+  type Events,
   type Frame,
   type Link,
   type News,
@@ -11,12 +12,15 @@ import {
   type Reply,
   type Routes,
   type Scene,
+  type Threats,
 } from "../link";
 import { Smooth } from "./smooth";
 
 export interface PageState {
   readonly scene: Scene | null;
   readonly routes: Routes["routes"];
+  readonly threats: Threats["threats"];
+  readonly events: Events["events"];
   readonly frame: Frame | null;
   readonly selected: string | null;
   readonly refused: Reply["refused"];
@@ -24,7 +28,16 @@ export interface PageState {
 }
 
 export class Store {
-  #state: PageState = { scene: null, routes: [], frame: null, selected: null, refused: null, problem: null };
+  #state: PageState = {
+    scene: null,
+    routes: [],
+    threats: [],
+    events: [],
+    frame: null,
+    selected: null,
+    refused: null,
+    problem: null,
+  };
   #link: Link | null = null;
   readonly #smooth = new Smooth();
   readonly #listeners = new Set<() => void>();
@@ -66,6 +79,12 @@ export class Store {
         break;
       case "routes":
         this.#change({ routes: news.routes });
+        break;
+      case "threats":
+        this.#change({ threats: news.threats });
+        break;
+      case "events":
+        this.#change({ events: news.events });
         break;
       case "frame":
         this.#smooth.add(news, performance.now());

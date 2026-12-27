@@ -49,5 +49,5 @@ def test_nonsense_is_not_a_command(text):
 def test_frame_is_short():
     """20 разів за секунду на 50 апаратів: повідомлення має лишатися малим."""
     frame = flight()[50]
-    assert len(write_program(frame)) / len(frame.aircraft) < 150
+    assert len(write_program(frame)) / len(frame.aircraft) < 170
     assert json.loads(write_program(frame))["type"] == "frame"
