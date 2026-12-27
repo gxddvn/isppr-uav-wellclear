@@ -34,6 +34,14 @@ export function corners({ x, y, width, height, gap }: Box, side: Side): Corners 
 const cross = (a: Corners, b: Corners) =>
   a.left < b.right + SPARE && b.left < a.right + SPARE && a.top < b.bottom + SPARE && b.top < a.bottom + SPARE;
 
+const area = ({ left, top, right, bottom }: Corners) => Math.max(right - left, 0) * Math.max(bottom - top, 0);
+const common = (a: Corners, b: Corners): Corners => ({
+  left: Math.max(a.left, b.left),
+  top: Math.max(a.top, b.top),
+  right: Math.min(a.right, b.right),
+  bottom: Math.min(a.bottom, b.bottom),
+});
+
 const within = (a: Corners, b: Corners) =>
   a.left >= b.left && a.top >= b.top && a.right <= b.right && a.bottom <= b.bottom;
 
@@ -48,6 +56,7 @@ const ANYWHERE: Corners = {
  * З якого боку повісити кожен підпис. Перші в списку важливіші, вони вибирають раніше. null — вільного місця немає.
  * room — де їм можна бути, решту закрили панелі; busy — що там уже стоїть.
  * Доки старе місце вільне, підпис нікуди не переходить: інакше він би мигтів.
+ * Коли вільного місця немає, а показати треба, вибираємо бік, де підпис закриє найменше.
  */
 export function arrange(boxes: readonly Box[], room = ANYWHERE, busy: readonly Corners[] = []): (Side | null)[] {
   const taken: Corners[] = boxes
@@ -59,7 +68,13 @@ export function arrange(boxes: readonly Box[], room = ANYWHERE, busy: readonly C
       const place = corners(box, one);
       return within(place, room) && !taken.some((other) => cross(place, other));
     });
-    const side = free ?? (box.must ? box.side : null);
+    const worse = (one: Side) => {
+      const place = corners(box, one);
+      const hidden = area(place) - area(common(place, room)); // стільки сховається за панеллю
+      return hidden + taken.reduce((sum, other) => sum + area(common(place, other)), 0);
+    };
+    const least = () => [box.side, ...SIDES].reduce((best, one) => (worse(one) < worse(best) * 0.8 ? one : best));
+    const side = free ?? (box.must ? least() : null);
     if (side) taken.push(corners(box, side));
     return side;
   });
@@ -135,6 +150,7 @@ export class Labels {
       if (!side) continue;
       shown.side = side;
       const { left, top } = corners(box, side);
+      shown.mark.style.zIndex = `${seen.length - index}`; // важливіше лежить зверху
       shown.mark.style.transform = `translate(${box.x}px, ${box.y}px)`;
       shown.pill.style.transform = `translate(${Math.round(left - box.x)}px, ${Math.round(top - box.y)}px)`;
     }

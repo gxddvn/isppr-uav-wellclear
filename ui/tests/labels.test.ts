@@ -39,6 +39,22 @@ test("підпис не заходить під панелі й не закри�
 
 test("важливий підпис видно й у тисняві, а решта його обходить", () => {
   const crowd = Array.from({ length: 8 }, () => box({ gap: 0, body: 30 }));
-  expect(arrange([box({ must: true, body: 30, gap: 0 }), ...crowd])[0]).toBe("below");
-  expect(arrange([box({ must: true, body: 60 }), box({ y: 5 })])).toEqual(["below", null]);
+  expect(arrange([box({ must: true, body: 30, gap: 0 }), ...crowd])[0]).not.toBeNull();
+  const [important, other] = arrange([box({ must: true, body: 60 }), box({ y: 5 })]);
+  expect(important).not.toBeNull();
+  expect(other).toBeNull();
+});
+
+test("коли вільного боку немає, важливий підпис закриває якнайменше", () => {
+  const wall = (part: Partial<Box>) => box({ width: 0, height: 0, gap: 0, body: 30, ...part });
+  const covered = [wall({ y: 33 }), wall({ y: -33 }), wall({ x: 70 }), wall({ x: -70 })];
+  const corner = [wall({ x: 118, y: 65 }), wall({ x: -70, y: 40 }), wall({ x: 70, y: -40 }), wall({ x: -70, y: -40 })];
+  const [, , , , , , , , side] = arrange([...covered, ...corner, box({ must: true })]);
+  expect(side).toBe("below right");
+});
+
+test("важливий підпис не ховається за панеллю, якщо є куди відійти", () => {
+  const room = { left: 0, top: 0, right: 400, bottom: 300 };
+  const neighbour = box({ x: 330, y: 150, width: 0, height: 0, gap: 0, body: 12 });
+  expect(arrange([neighbour, box({ x: 390, y: 150, must: true })], room)[1]).toMatch(/left/);
 });

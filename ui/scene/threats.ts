@@ -174,7 +174,7 @@ export class ThreatLayer {
         at: { x: at[0], y: at[1], altitude: at[2] },
         gap: 12,
         body: 0,
-        weight: 60,
+        weight: 40, // поступається апаратам: та сама порада є й на панелі
         must: false,
         text: {
           name: maneuverName(best.maneuver),

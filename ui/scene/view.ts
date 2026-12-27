@@ -134,21 +134,23 @@ export class SceneView {
     this.#camera.look(wish);
   }
 
-  /** Вибраний апарат, а за ним ті, хто йому зараз загрожує. */
+  /** Вибраний апарат, а за ним ті, хто йому зараз загрожує, і місця, де вони зблизяться. */
   #followed(aircraft: readonly AircraftNow[]): Point[] {
     const { selected, threats } = this.#store.state();
     const followed = aircraft.find(({ id }) => id === selected);
     if (!followed) return [];
-    const close = threats.flatMap(({ one, other }) => (one === selected ? [other] : other === selected ? [one] : []));
-    return [followed, ...aircraft.filter(({ id }) => close.includes(id))];
+    const own = threats.filter(({ one, other }) => one === selected || other === selected);
+    const close = own.map(({ one, other }) => (one === selected ? other : one));
+    return [followed, ...aircraft.filter(({ id }) => close.includes(id)), ...own];
   }
 
   /** Точки, які мають бути на екрані, щоб було видно всю сцену. */
   #everything(aircraft: readonly AircraftNow[]): Point[] {
-    const { scene, routes } = this.#store.state();
+    const { scene, routes, threats } = this.#store.state();
     const { obstacles = [] } = scene?.scenario ?? {};
     return [
       ...aircraft,
+      ...threats, // місця найбільшого зближення
       ...obstacles.flatMap(around),
       ...routes.filter(({ ends }) => ends !== null).flatMap(({ points }) => points),
     ];
