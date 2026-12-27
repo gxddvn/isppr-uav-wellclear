@@ -133,13 +133,19 @@ export function fitAll(
 const COURSES = Array.from({ length: 24 }, (_, index) => index * 15);
 const WORTH_TURNING = 0.15; // повертаємо карту, лише коли сцена від цього стане помітно більшою
 
-/** Те саме, але бік вибираємо самі: з якого сцена найбільша. Північ угорі, якщо різниця невелика. */
-export function fitBest(points: readonly Point[], pitch: number, screen: Screen, margin = NO_MARGIN): Eye {
-  const north = fitAll(points, { course: 0, pitch }, screen, margin);
+/** Те саме, але бік вибираємо самі: з якого сцена найбільша. Лишаємо course, якщо виграш менший за worth. */
+export function fitBest(
+  points: readonly Point[],
+  pitch: number,
+  screen: Screen,
+  margin = NO_MARGIN,
+  { course: kept, worth } = { course: 0, worth: WORTH_TURNING },
+): Eye {
+  const same = fitAll(points, { course: kept, pitch }, screen, margin);
   const best = COURSES.map((course) => fitAll(points, { course, pitch }, screen, margin)).reduce((one, other) =>
     other.distance < one.distance * 0.999 ? other : one,
   );
-  return best.distance < north.distance * (1 - WORTH_TURNING) ? best : north;
+  return best.distance < same.distance * (1 - worth) ? best : same;
 }
 
 /** Частина шляху від одного погляду до іншого, part від 0 до 1. */

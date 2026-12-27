@@ -158,7 +158,10 @@ export class SceneView {
 
   #draw(moment: number): void {
     const aircraft = this.#store.aircraftAt(moment);
-    const eye = this.#camera.at(moment, { all: this.#everything(aircraft), followed: this.#followed(aircraft) });
+    const eye = this.#camera.at(moment, {
+      all: () => this.#everything(aircraft),
+      followed: this.#followed(aircraft),
+    });
     if (!eye) return;
     this.#look(eye);
     const labels = new Map<string, Label>();

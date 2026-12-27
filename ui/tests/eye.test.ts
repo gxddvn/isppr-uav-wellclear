@@ -69,6 +69,13 @@ test("витягнуту сцену кладемо вздовж екрана, а
   expect(fitBest(square, 38, screen).course).toBe(0);
 });
 
+test("карту, на яку вже дивляться, не повертаємо заради невеликого виграшу", () => {
+  const [screen] = SCREENS as [Screen];
+  const long = SCENE.slice(0, 2);
+  const best = fitBest(long, 38, screen);
+  expect(fitBest(long, 38, screen, undefined, { course: best.course + 8, worth: 0.5 }).course).toBe(best.course + 8);
+});
+
 test("один апарат теж видно, і не впритул", () => {
   for (const screen of SCREENS) {
     const eye = fitAll([{ x: 10, y: 20, altitude: 100 }], { course: 30, pitch: 38 }, screen);

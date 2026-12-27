@@ -27,11 +27,14 @@ const LINE = 16; // деякі миші міряють прокрутку ряд
 const MOST_WHEEL = 300;
 const SETTLE_MS = 110; // за стільки проходимо дві третини шляху до нового місця
 const CHECK_MS = 400; // так часто перевіряємо, чи ніхто не вилетів за край
+const FRESH_MS = 1000; // щойно попросили показати все: можна повернути карту, як зручніше
+const TURN_ANYWAY = 0.5; // а далі карта сама не крутиться, хіба що сцена стане вдвічі більшою
+const NOTHING: Eye = { x: 0, y: 0, distance: 3000, course: 0, pitch: PITCH.usual }; // сцена порожня: видно місто
 const FOLLOWED = 900; // з такої відстані дивимося на апарат, за яким щойно почали стежити, метри
 
 /** Що треба бачити. */
 export interface Subject {
-  readonly all: readonly Point[];
+  readonly all: () => readonly Point[];
   readonly followed: readonly Point[]; // за ким стежимо; далі ті, хто йому загрожує
 }
 
@@ -49,6 +52,7 @@ export class Camera {
   #target: Eye | null = null; // куди пливе камера
   #mode: CameraMode = "whole";
   #stale = true; // треба знову вмістити всю сцену
+  #askedAt: number | null = null; // коли попросили показати все. null — щойно
   #zoom = FOLLOWED; // як далеко людина хоче бути від апарата, за яким стежить
   #pressed: { at: Pixel; last: Pixel; turning: boolean; moved: boolean } | null = null;
   #drawnAt = 0;
@@ -88,7 +92,10 @@ export class Camera {
   }
 
   look(mode: CameraMode): void {
-    if (mode === "whole") this.#stale = true;
+    if (mode === "whole") {
+      this.#stale = true;
+      this.#askedAt = null;
+    }
     if (mode === "follow" && this.#mode !== "follow")
       this.#zoom = Math.min(this.#target?.distance ?? FOLLOWED, FOLLOWED);
     this.#mode = mode;
@@ -114,15 +121,23 @@ export class Camera {
   }
 
   #aim(moment: number, { all, followed }: Subject): void {
-    if (this.#mode === "follow" && followed[0] && this.#target) this.#target = this.#follow(this.#target, followed);
-    if (this.#mode !== "whole" || !all.length) return;
-    if (!this.#stale && moment - this.#checkedAt > CHECK_MS && this.#target) {
-      this.#checkedAt = moment;
-      this.#stale = !seesAll(this.#target, all, this.#screen, LEAST_MARGIN);
+    if (this.#mode === "follow" && this.#target) {
+      if (followed[0]) this.#target = this.#follow(this.#target, followed);
+      else this.#put(this.#target, "free", false); // вибір зняли або апарата вже немає
     }
-    if (!this.#stale) return;
+    if (this.#mode !== "whole" || (!this.#stale && moment - this.#checkedAt < CHECK_MS)) return;
+    this.#checkedAt = moment;
+    const points = all();
+    if (!points.length) {
+      this.#target ??= NOTHING;
+      return;
+    }
+    if (!this.#stale && this.#target && seesAll(this.#target, points, this.#screen, LEAST_MARGIN)) return;
     this.#stale = false;
-    this.#target = fitBest(all, PITCH.usual, this.#screen, MARGIN);
+    this.#askedAt ??= moment;
+    const fresh = !this.#target || moment - this.#askedAt < FRESH_MS;
+    const kept = fresh ? undefined : { course: this.#target?.course ?? 0, worth: TURN_ANYWAY };
+    this.#target = fitBest(points, PITCH.usual, this.#screen, MARGIN, kept);
     this.#tell();
   }
 
