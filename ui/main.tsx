@@ -1,8 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { connect } from "./link";
-import { CameraButtons } from "./panels/CameraButtons";
-import { FlightPanel } from "./panels/FlightPanel";
+import { Panels } from "./panels/Panels";
 import { Scene } from "./scene";
 import { Store, StoreContext } from "./state";
 import { applyTheme } from "./theme";
@@ -14,8 +13,7 @@ createRoot(document.getElementById("page") as HTMLElement).render(
   <StrictMode>
     <StoreContext value={store}>
       <Scene />
-      <FlightPanel />
-      <CameraButtons />
+      <Panels />
     </StoreContext>
   </StrictMode>,
 );

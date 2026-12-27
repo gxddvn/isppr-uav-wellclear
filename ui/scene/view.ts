@@ -11,7 +11,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from "three";
-import type { AircraftNow, CameraWish, Obstacle, PageState, Store } from "../state";
+import type { AircraftNow, CameraWish, Covered, Obstacle, PageState, Store } from "../state";
 import { colors } from "../theme";
 import { AircraftLayer } from "./aircraft";
 import { place } from "./axes";
@@ -28,6 +28,7 @@ import { setScreen } from "./path";
 import { RouteLayer } from "./routes";
 import { ThreatLayer } from "./threats";
 
+const LEAST_FREE = 120; // панелі закрили майже все: камері однаково треба кудись дивитися, точок екрана
 const SHARPEST = 2; // більшої щільності точок око не бачить, а відеокарта бачить
 const HAZE = { from: 5, to: 22 }; // серпанок починається й закінчується на стількох відстанях камери
 
@@ -50,6 +51,7 @@ export class SceneView {
   readonly #resize: ResizeObserver;
   readonly #unsubscribe: () => void;
   readonly #point = new Vector3();
+  #covered: Covered | null = null;
   #fitted: Pick<PageState, "scene" | "routes"> = { scene: null, routes: [] }; // за чим шукали місце камері
   #screen: Screen = { width: 1, height: 1, free: { left: 0, top: 0, right: 1, bottom: 1 } };
   readonly #camera: Camera;
@@ -106,7 +108,11 @@ export class SceneView {
   }
 
   #update(): void {
-    const { scene, frame, routes, suggestions } = this.#store.state();
+    const { scene, frame, routes, suggestions, covered } = this.#store.state();
+    if (covered !== this.#covered) {
+      this.#covered = covered;
+      this.#fit();
+    }
     if (!scene || !frame) return;
     this.#aircraft.replace(scene.scenario.aircraft);
     this.#obstacles.replace(scene.scenario.obstacles);
@@ -161,8 +167,8 @@ export class SceneView {
     this.#aircraft.draw(aircraft, { selected, perPixel: this.#perPixel }, labels);
     this.#obstacles.draw(labels);
     this.#map.draw(moment, this.#view(), labels);
-    this.#labels.draw(labels, this.#onScreen, this.#screen);
     this.#caption.draw(visibleCell(eye.distance / focal(this.#screen)));
+    this.#labels.draw(labels, this.#onScreen, this.#screen, [this.#caption.box]);
     this.#renderer.clear();
     this.#renderer.render(this.#ground, this.#lens);
     this.#renderer.render(this.#world, this.#lens);
@@ -211,7 +217,9 @@ export class SceneView {
   #fit(): void {
     const { clientWidth: width, clientHeight: height } = this.#container;
     if (!width || !height) return;
-    this.#screen = { width, height, free: { left: 0, top: 0, right: width, bottom: height } };
+    const { left, top, right, bottom } = this.#store.state().covered;
+    const [least, tall] = [Math.max(width - left - right, LEAST_FREE), Math.max(height - top - bottom, LEAST_FREE)];
+    this.#screen = { width, height, free: { left, top, right: left + least, bottom: top + tall } };
     this.#renderer.setSize(width, height);
     this.#caption.place(this.#screen);
     this.#camera.resize(this.#screen);

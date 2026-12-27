@@ -8,7 +8,7 @@ export function CameraButtons() {
   const { camera, scene } = usePageState();
   if (!scene) return null;
   return (
-    <div className="camera card">
+    <div className="camera">
       <Button
         look="quiet"
         icon="whole"

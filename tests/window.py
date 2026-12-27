@@ -175,12 +175,12 @@ def fps(gaps: list[float]) -> float:
 
 def run(photo: str | None, smooth: bool) -> None:
     check = Check()
-    check.wait("сцену з апаратами", lambda: check.box(".mark[data-id=a1]") and check.box(".panel"))
+    check.wait("сцену з апаратами", lambda: check.box(".mark[data-id=a1]") and check.box(".profile"))
     print("✓ сцену показано")
     check.wait("карту міста", lambda: check.box(".scene[data-city]"))
     print("✓ карту міста завантажено")
 
-    button = check.box("button.main")
+    button = check.box(".profile button.main")
     assert button
     check.click(button["left"] + button["width"] / 2, button["top"] + button["height"] / 2)
     check.wait("політ після «Старт»", lambda: check.frames()[-1]["time"] >= 1)
@@ -195,6 +195,17 @@ def run(photo: str | None, smooth: bool) -> None:
         chosen = f".mark[data-id={aircraft}] .selected"
         check.wait(f"вибраний {aircraft}", lambda selector=chosen: check.box(selector), seconds=5)
     print("✓ клік по апарату вибирає його")
+
+    past = check.frames()[-1]["time"] / 2
+    scale = check.box(".rewinder")
+    assert scale
+    share = past / float(str(check.js("document.querySelector('.rewinder').max")))
+    check.click(scale["left"] + scale["width"] * share, scale["top"] + scale["height"] / 2)
+    check.wait("перемотка", lambda: check.frames()[-1]["state"] == "paused", seconds=5)
+    assert abs(check.frames()[-1]["time"] - past) < 1, "профіль перемотує не туди, куди натиснули"
+    check.click(button["left"] + button["width"] / 2, button["top"] + button["height"] / 2)
+    check.wait("політ після перемотки", lambda: check.frames()[-1]["state"] == "flying", seconds=5)
+    print("✓ профіль висоти перемотує політ")
 
     whole = ".camera button:first-child[aria-pressed=true]"
     assert check.box(whole), "камера спочатку показує всю сцену"
@@ -226,7 +237,7 @@ def run(photo: str | None, smooth: bool) -> None:
         assert picture.save(photo), f"не записано {photo}"
         print(f"  знімок: {photo}")
     image = picture.toImage()
-    left_half = range(0, image.width() // 2, 3)  # праворуч панель, а нам треба саме сцену
+    left_half = range(0, image.width() // 2, 3)
     colors = {image.pixel(x, y) for x in left_half for y in range(0, image.height(), 3)}
     assert len(colors) >= 10, f"на знімку немає сцени, кольорів лише {len(colors)}"
     print("✓ сцену видно на знімку")

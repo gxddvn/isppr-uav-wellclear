@@ -1,29 +1,139 @@
-.panel {
+/* Розкладка панелей поверх сцени. Порожнє місце між ними мишу не ловить: там карта */
+
+.panels {
   position: fixed;
-  top: var(--gap);
-  right: var(--gap);
-  width: 300px;
-  padding: 16px;
+  inset: var(--gap);
+  display: grid;
+  grid-template:
+    "corner aside" minmax(0, 1fr)
+    "below below" auto / minmax(0, 1fr) auto;
+  gap: 16px;
+  pointer-events: none;
 }
 
-.time {
-  font-size: 28px;
+.panels .card {
+  pointer-events: auto;
 }
 
-.buttons {
+.corner {
+  grid-area: corner;
   display: flex;
-  gap: 8px;
-  margin: 12px 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 0;
 }
 
-.buttons button {
-  flex: 1;
+.aside {
+  grid-area: aside;
+  width: 340px;
+  min-height: 0;
+}
+
+.below {
+  grid-area: below;
+}
+
+/* Мале вікно: ноутбук 1280 × 720 і менше */
+@media (max-width: 1366px), (max-height: 800px) {
+  :root {
+    --gap: 12px;
+  }
+
+  .panels {
+    gap: 12px;
+  }
+
+  .aside {
+    width: 310px;
+  }
+}
+
+.top-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 6px 6px 6px 18px;
+}
+
+.top-bar .level {
+  white-space: nowrap;
 }
 
 .camera {
-  position: fixed;
-  bottom: var(--gap);
-  left: var(--gap);
   display: flex;
-  padding: 5px;
+  padding-left: 6px;
+  border-left: 1px solid var(--card-edge);
+}
+
+.message {
+  max-width: 340px;
+  padding: 10px 14px;
+}
+
+.top {
+  display: flex;
+  gap: 10px;
+  max-width: 100%;
+}
+
+.events {
+  position: relative;
+  min-width: 0;
+}
+
+.last {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding: 6px;
+}
+
+.events ol {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  min-width: 300px;
+  max-height: 40vh;
+  padding: 6px;
+  overflow-y: auto;
+}
+
+.event {
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  padding: 6px 8px;
+  background: none;
+  font-size: 13px;
+  text-align: left;
+}
+
+.last .event {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.event span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.event .number {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.event .icon {
+  width: 18px;
+  height: 18px;
+  color: var(--level, var(--muted));
+}
+
+.event small {
+  color: var(--muted);
+  font-size: 12px;
 }

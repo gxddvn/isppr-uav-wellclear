@@ -28,3 +28,17 @@ test("для кого місця зовсім немає, той не налаз
 test("підпис не закриває чужого апарата", () => {
   expect(arrange([box({ body: 15 }), box({ y: 40, body: 15 })])).toEqual(["above", "below"]);
 });
+
+test("підпис не заходить під панелі й не закриває напису про карту", () => {
+  const room = { left: 0, top: 0, right: 400, bottom: 300 };
+  const caption = { left: 250, top: 270, right: 400, bottom: 300 };
+  expect(arrange([box({ x: 200, y: 280 })], room)).toEqual(["above"]);
+  expect(arrange([box({ x: 390, y: 150 })], room)).toEqual(["left"]);
+  expect(arrange([box({ x: 300, y: 240 })], room, [caption])).toEqual(["above"]);
+});
+
+test("важливий підпис видно й у тисняві, а решта його обходить", () => {
+  const crowd = Array.from({ length: 8 }, () => box({ gap: 0, body: 30 }));
+  expect(arrange([box({ must: true, body: 30, gap: 0 }), ...crowd])[0]).toBe("below");
+  expect(arrange([box({ must: true, body: 60 }), box({ y: 5 })])).toEqual(["below", null]);
+});

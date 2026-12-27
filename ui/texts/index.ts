@@ -54,3 +54,9 @@ export function maneuverName({ action, amount }: Maneuver): string {
   if (action === "keep" || action === "hover") return text(action);
   return `${text(action)} ${text(unit[action], { value: amount.toFixed(0) })}`;
 }
+
+/** Час польоту: 1:05. */
+export function clock(seconds: number): string {
+  const whole = Math.max(Math.floor(seconds + 0.001), 0);
+  return `${Math.floor(whole / 60)}:${`${whole % 60}`.padStart(2, "0")}`;
+}

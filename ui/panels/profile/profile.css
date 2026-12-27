@@ -1,0 +1,228 @@
+.profile {
+  position: relative;
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 14px;
+  height: 216px;
+  padding: 14px 16px 12px 18px;
+}
+
+.profile .fold {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 30px;
+  min-height: 30px;
+}
+
+.flight {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.flight .buttons {
+  display: flex;
+  gap: 6px;
+}
+
+.flight .buttons button {
+  width: 44px;
+  min-height: 44px;
+}
+
+.time {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.time > .number {
+  font-size: 15px;
+}
+
+.time select {
+  min-height: 26px;
+  margin-left: 6px;
+  padding: 1px 4px;
+  font: 600 13px var(--mono);
+}
+
+/* Згорнутий: один рядок */
+.profile.folded {
+  grid-template-columns: auto minmax(0, 1fr) 30px;
+  align-items: center;
+  height: auto;
+  padding: 8px 12px;
+}
+
+.folded .flight,
+.folded .time {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+}
+
+.folded .flight .buttons button {
+  width: 36px;
+  min-height: 36px;
+}
+
+.folded .fold {
+  position: static;
+}
+
+.chart {
+  position: relative;
+  min-width: 0;
+  margin-right: 22px;
+}
+
+.chart svg {
+  position: absolute;
+  inset: 0;
+}
+
+/* Повзунок лежить на малюнку: видно не його, а лінію часу */
+.rewinder {
+  width: 100%;
+  margin: 0;
+  cursor: ew-resize;
+}
+
+.rewinder:disabled {
+  cursor: default;
+}
+
+.chart .rewinder {
+  position: absolute;
+  inset: 0 14px 0 42px;
+  width: calc(100% - 56px);
+  height: 100%;
+  border-radius: 4px;
+  background: none;
+  appearance: none;
+}
+
+.chart .rewinder::-webkit-slider-runnable-track {
+  height: 100%;
+}
+
+.chart .rewinder::-webkit-slider-thumb {
+  width: 1px;
+  height: 100%;
+  appearance: none;
+}
+
+.chart text {
+  fill: var(--muted);
+  stroke: var(--card);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font: 600 12px var(--mono);
+}
+
+.scale line {
+  stroke: var(--soft-hover);
+}
+
+.scale .now {
+  fill: var(--text);
+}
+
+.floor line {
+  stroke: var(--edge);
+  stroke-width: 1;
+  opacity: 0.7;
+}
+
+.floor polyline {
+  fill: none;
+  stroke: var(--edge);
+  stroke-width: 1.5;
+}
+
+.obstacle path {
+  fill: none;
+  stroke: var(--steel);
+  stroke-width: 1.8;
+}
+
+.obstacle rect {
+  fill: color-mix(in srgb, var(--zone) 18%, transparent);
+  stroke: var(--zone);
+  stroke-width: 1.5;
+}
+
+.flight-line polyline {
+  fill: none;
+  stroke: var(--route);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+.flight-line .ahead {
+  stroke-dasharray: 9 7;
+}
+
+.flight-line circle {
+  fill: var(--card);
+  stroke: var(--route);
+  stroke-width: 2.5;
+}
+
+.flight-line circle.now {
+  fill: var(--route);
+}
+
+.flight-line line.now {
+  stroke: var(--text);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 4;
+}
+
+.flight-line > text {
+  fill: var(--text);
+}
+
+.advised polyline {
+  stroke: var(--advice);
+  stroke-width: 5;
+}
+
+.advised text {
+  fill: var(--advice);
+}
+
+.meeting path {
+  fill: none;
+  stroke: var(--level);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.meeting text {
+  fill: var(--level);
+}
+
+.obstacle.zone text {
+  fill: var(--zone);
+}
+
+@media (max-height: 800px) {
+  .profile {
+    height: 176px;
+    padding-top: 10px;
+  }
+
+  .flight {
+    gap: 7px;
+  }
+
+  .flight .buttons button {
+    min-height: 38px;
+  }
+}

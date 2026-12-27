@@ -13,11 +13,12 @@ export interface Box {
   readonly gap: number; // відступ від точки, щоб не закрити сам предмет
   readonly body: number; // половина розміру самого предмета, 0 — його можна закривати
   readonly side: Side; // де висить зараз
+  readonly must?: boolean; // показати, навіть коли тісно
 }
 
 const SPARE = 3; // точок екрана між сусідніми підписами
 
-interface Corners {
+export interface Corners {
   readonly left: number;
   readonly top: number;
   readonly right: number;
@@ -33,18 +34,34 @@ export function corners({ x, y, width, height, gap }: Box, side: Side): Corners 
 const cross = (a: Corners, b: Corners) =>
   a.left < b.right + SPARE && b.left < a.right + SPARE && a.top < b.bottom + SPARE && b.top < a.bottom + SPARE;
 
+const within = (a: Corners, b: Corners) =>
+  a.left >= b.left && a.top >= b.top && a.right <= b.right && a.bottom <= b.bottom;
+
+const ANYWHERE: Corners = {
+  left: Number.NEGATIVE_INFINITY,
+  top: Number.NEGATIVE_INFINITY,
+  right: Number.POSITIVE_INFINITY,
+  bottom: Number.POSITIVE_INFINITY,
+};
+
 /**
  * З якого боку повісити кожен підпис. Перші в списку важливіші, вони вибирають раніше. null — вільного місця немає.
+ * room — де їм можна бути, решту закрили панелі; busy — що там уже стоїть.
  * Доки старе місце вільне, підпис нікуди не переходить: інакше він би мигтів.
  */
-export function arrange(boxes: readonly Box[]): (Side | null)[] {
+export function arrange(boxes: readonly Box[], room = ANYWHERE, busy: readonly Corners[] = []): (Side | null)[] {
   const taken: Corners[] = boxes
     .filter(({ body }) => body > 0)
     .map(({ x, y, body }) => ({ left: x - body, top: y - body, right: x + body, bottom: y + body }));
+  taken.push(...busy);
   return boxes.map((box) => {
-    const side = [box.side, ...SIDES].find((one) => !taken.some((other) => cross(corners(box, one), other)));
+    const free = [box.side, ...SIDES].find((one) => {
+      const place = corners(box, one);
+      return within(place, room) && !taken.some((other) => cross(place, other));
+    });
+    const side = free ?? (box.must ? box.side : null);
     if (side) taken.push(corners(box, side));
-    return side ?? null;
+    return side;
   });
 }
 
@@ -87,7 +104,8 @@ export class Labels {
   draw(
     labels: ReadonlyMap<string, Label>,
     project: (point: Point) => { x: number; y: number } | null,
-    { width, height }: Screen,
+    { width, height, free }: Screen,
+    busy: readonly Corners[],
   ): void {
     for (const [id, { mark }] of this.#shown)
       if (!labels.has(id)) {
@@ -103,13 +121,16 @@ export class Labels {
         shown.mark.hidden = true;
         return [];
       }
-      return [
-        { label, shown, box: { ...pixel, gap: label.gap, body: label.body, ...sizeOf(shown), side: shown.side } },
-      ];
+      const { gap, body, must } = label;
+      return [{ shown, box: { ...pixel, gap, body, must, ...sizeOf(shown), side: shown.side } }];
     });
-    const sides = arrange(seen.map(({ box }) => box));
-    for (const [index, { label, shown, box }] of seen.entries()) {
-      const side = sides[index] ?? (label.must ? shown.side : null);
+    const sides = arrange(
+      seen.map(({ box }) => box),
+      free,
+      busy,
+    );
+    for (const [index, { shown, box }] of seen.entries()) {
+      const side = sides[index] ?? null;
       shown.mark.hidden = side === null;
       if (!side) continue;
       shown.side = side;
