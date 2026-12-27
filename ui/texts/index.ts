@@ -1,0 +1,19 @@
+// Усі слова програми. Мову поки бере від системи, перемикач додасть UW-UI-006.
+
+import en from "./en.json";
+import uk from "./uk.json";
+
+export type TextKey = keyof typeof uk;
+
+const languages: Record<"uk" | "en", Record<TextKey, string>> = { uk, en };
+const language = navigator.language.startsWith("uk") ? "uk" : "en";
+const number = new Intl.NumberFormat(language, { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+
+export function text(key: TextKey, values: Record<string, string> = {}): string {
+  return languages[language][key].replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole);
+}
+
+/** Число з одним знаком після коми, як заведено в мові. */
+export function decimal(value: number): string {
+  return number.format(value);
+}

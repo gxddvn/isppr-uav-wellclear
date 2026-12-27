@@ -1,0 +1,41 @@
+// Програма дає знімок 20 разів за секунду, а екран малює 60 і більше. Між знімками рухаємо апарати самі,
+// тому сцена відстає від розрахунку рівно на один знімок.
+
+import { type AircraftNow, type Frame, STEP_S } from "../link";
+
+const FRAME_MS = STEP_S * 1000;
+
+export class Smooth {
+  #before: Frame | null = null;
+  #now: Frame | null = null;
+  #arrived = 0;
+
+  add(frame: Frame, at: number): void {
+    // «Стоп» і перемотка — стрибок, а не рух: між такими знімками нічого не домальовуємо
+    const continues = this.#now !== null && frame.time > this.#now.time;
+    this.#before = continues ? this.#now : null;
+    this.#now = frame;
+    this.#arrived = at;
+  }
+
+  at(moment: number): readonly AircraftNow[] {
+    if (!this.#now) return [];
+    const { aircraft } = this.#now;
+    const part = (moment - this.#arrived) / FRAME_MS;
+    if (!this.#before || part >= 1) return aircraft;
+    const before = new Map(this.#before.aircraft.map((one) => [one.id, one]));
+    return aircraft.map((after) => between(before.get(after.id) ?? after, after, Math.max(part, 0)));
+  }
+}
+
+function between(from: AircraftNow, to: AircraftNow, part: number): AircraftNow {
+  const mix = (a: number, b: number) => a + (b - a) * part;
+  const turn = ((to.course - from.course + 540) % 360) - 180; // найкоротший бік: з 359° на 1° — це 2°, а не 358°
+  return {
+    ...to,
+    x: mix(from.x, to.x),
+    y: mix(from.y, to.y),
+    altitude: mix(from.altitude, to.altitude),
+    course: (from.course + turn * part + 360) % 360,
+  };
+}
