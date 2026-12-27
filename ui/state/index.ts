@@ -12,5 +12,5 @@ export function usePageState(): PageState {
   return useSyncExternalStore(store.subscribe, store.state);
 }
 
-export type { Aircraft, AircraftNow, Kind, Scene, State } from "../link";
+export type { Aircraft, AircraftNow, Kind, Obstacle, Scene, State } from "../link";
 export { type PageState, Store };

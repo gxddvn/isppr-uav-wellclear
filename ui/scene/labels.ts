@@ -1,0 +1,163 @@
+// Підписи на сцені. Кожен висить біля своєї точки, а коли двом тісно, переходить на вільний бік.
+
+import type { Point, Screen } from "./eye";
+
+const SIDES = ["below", "above", "right", "left"] as const;
+type Side = (typeof SIDES)[number];
+
+export interface Box {
+  readonly x: number; // точка на екрані, біля якої висить підпис
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly gap: number; // відступ від точки, щоб не закрити сам предмет
+  readonly body: number; // половина розміру самого предмета, 0 — його можна закривати
+  readonly side: Side; // де висить зараз
+}
+
+const SPARE = 3; // точок екрана між сусідніми підписами
+
+interface Corners {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+export function corners({ x, y, width, height, gap }: Box, side: Side): Corners {
+  const left = side === "left" ? x - gap - width : side === "right" ? x + gap : x - width / 2;
+  const top = side === "above" ? y - gap - height : side === "below" ? y + gap : y - height / 2;
+  return { left, top, right: left + width, bottom: top + height };
+}
+
+const cross = (a: Corners, b: Corners) =>
+  a.left < b.right + SPARE && b.left < a.right + SPARE && a.top < b.bottom + SPARE && b.top < a.bottom + SPARE;
+
+/**
+ * З якого боку повісити кожен підпис. Перші в списку важливіші, вони вибирають раніше. null — вільного місця немає.
+ * Доки старе місце вільне, підпис нікуди не переходить: інакше він би мигтів.
+ */
+export function arrange(boxes: readonly Box[]): (Side | null)[] {
+  const taken: Corners[] = boxes
+    .filter(({ body }) => body > 0)
+    .map(({ x, y, body }) => ({ left: x - body, top: y - body, right: x + body, bottom: y + body }));
+  return boxes.map((box) => {
+    const side = [box.side, ...SIDES].find((one) => !taken.some((other) => cross(corners(box, one), other)));
+    if (side) taken.push(corners(box, side));
+    return side ?? null;
+  });
+}
+
+export interface LabelText {
+  readonly name: string;
+  readonly number?: string; // рівним шрифтом, щоб не стрибало
+  readonly look?: string; // класи: рівень тривоги, вибраний
+}
+
+export interface Label {
+  readonly at: Point;
+  readonly gap: number;
+  readonly body: number; // половина розміру самого предмета, точки екрана: чужі підписи його не закривають. 0 — можна
+  readonly weight: number; // важливіші займають місце першими
+  readonly must: boolean; // показувати, навіть коли тісно
+  readonly text: LabelText;
+}
+
+interface Shown {
+  readonly mark: HTMLElement;
+  readonly pill: HTMLElement;
+  readonly name: Text;
+  readonly number: HTMLElement;
+  written: string;
+  side: Side;
+  width: number;
+  height: number;
+}
+
+export class Labels {
+  readonly #container: HTMLElement;
+  readonly #shown = new Map<string, Shown>();
+
+  constructor(container: HTMLElement) {
+    this.#container = container;
+  }
+
+  /** project — де на екрані точка сцени; null — позаду камери. */
+  draw(
+    labels: ReadonlyMap<string, Label>,
+    project: (point: Point) => { x: number; y: number } | null,
+    { width, height }: Screen,
+  ): void {
+    for (const [id, { mark }] of this.#shown)
+      if (!labels.has(id)) {
+        mark.remove();
+        this.#shown.delete(id);
+      }
+    const placed = [...labels]
+      .sort(([, one], [, other]) => other.weight - one.weight)
+      .map(([id, label]) => ({ label, shown: this.#write(id, label.text), pixel: project(label.at) }));
+    const seen = placed.flatMap(({ label, shown, pixel }) => {
+      const inside = pixel && pixel.x > -80 && pixel.x < width + 80 && pixel.y > -80 && pixel.y < height + 80;
+      if (!inside) {
+        shown.mark.hidden = true;
+        return [];
+      }
+      return [
+        { label, shown, box: { ...pixel, gap: label.gap, body: label.body, ...sizeOf(shown), side: shown.side } },
+      ];
+    });
+    const sides = arrange(seen.map(({ box }) => box));
+    for (const [index, { label, shown, box }] of seen.entries()) {
+      const side = sides[index] ?? (label.must ? shown.side : null);
+      shown.mark.hidden = side === null;
+      if (!side) continue;
+      shown.side = side;
+      const { left, top } = corners(box, side);
+      shown.mark.style.transform = `translate(${box.x}px, ${box.y}px)`;
+      shown.pill.style.transform = `translate(${Math.round(left - box.x)}px, ${Math.round(top - box.y)}px)`;
+    }
+  }
+
+  dispose(): void {
+    for (const { mark } of this.#shown.values()) mark.remove();
+    this.#shown.clear();
+  }
+
+  #write(id: string, text: LabelText): Shown {
+    const shown = this.#shown.get(id) ?? this.#create(id);
+    const written = `${text.look}|${text.name}|${text.number}`;
+    if (shown.written !== written) {
+      shown.pill.className = `label ${text.look ?? ""}`;
+      shown.name.data = text.name;
+      shown.number.textContent = text.number ?? "";
+      if (shown.written.length !== written.length) shown.width = 0; // розмір міг змінитися, міряємо знову
+      shown.written = written;
+    }
+    return shown;
+  }
+
+  #create(id: string): Shown {
+    const mark = document.createElement("div"); // стоїть точно на предметі
+    mark.className = "mark";
+    mark.dataset.id = id;
+    const pill = document.createElement("div");
+    const name = document.createTextNode("");
+    const number = document.createElement("span");
+    number.className = "number";
+    pill.append(name, number);
+    mark.append(pill);
+    this.#container.append(mark);
+    const shown: Shown = { mark, pill, name, number, written: "", side: "below", width: 0, height: 0 };
+    this.#shown.set(id, shown);
+    return shown;
+  }
+}
+
+function sizeOf(shown: Shown): { width: number; height: number } {
+  if (!shown.width) {
+    shown.mark.hidden = false;
+    shown.width = shown.pill.offsetWidth;
+    shown.height = shown.pill.offsetHeight;
+  }
+  return { width: shown.width, height: shown.height };
+}

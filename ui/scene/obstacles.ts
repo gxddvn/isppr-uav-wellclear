@@ -1,0 +1,102 @@
+// Перешкоди й заборонені зони. Моделі поки тимчасові, справжні робить UW-SCN-003.
+
+import {
+  BufferGeometry,
+  CylinderGeometry,
+  DoubleSide,
+  Group,
+  LineBasicMaterial,
+  LineLoop,
+  Mesh,
+  MeshBasicMaterial,
+  MeshLambertMaterial,
+  type Object3D,
+  SphereGeometry,
+  Vector3,
+} from "three";
+import type { Obstacle } from "../state";
+import { objectName, text } from "../texts";
+import { colors } from "../theme";
+import { discard } from "./aircraft";
+import { place } from "./axes";
+import type { Label } from "./labels";
+
+const SEEN_THROUGH = { side: 0.14, top: 0.24 };
+
+export class ObstacleLayer {
+  readonly #parent: Object3D;
+  #shown: Group[] = [];
+  #obstacles: readonly Obstacle[] = [];
+
+  constructor(parent: Object3D) {
+    this.#parent = parent;
+  }
+
+  replace(obstacles: readonly Obstacle[]): void {
+    if (obstacles === this.#obstacles) return;
+    this.dispose();
+    this.#obstacles = obstacles;
+    this.#shown = obstacles.map((one) => {
+      const model = one.kind === "zone" ? volume(one) : solid(one);
+      place(model.position, { x: one.x, y: one.y, altitude: 0 });
+      return model;
+    });
+    if (this.#shown.length) this.#parent.add(...this.#shown);
+  }
+
+  draw(labels: Map<string, Label>): void {
+    for (const one of this.#obstacles)
+      labels.set(one.id, {
+        at: { x: one.x, y: one.y, altitude: one.kind === "zone" ? (one.top + one.bottom) / 2 : one.top },
+        gap: one.kind === "zone" ? 0 : 10,
+        body: 0,
+        weight: 5,
+        must: false,
+        text: {
+          name: objectName(one),
+          number: text(one.kind === "zone" ? "up_to" : "metres", { value: one.top.toFixed(0) }),
+          look: "thing",
+        },
+      });
+  }
+
+  dispose(): void {
+    for (const one of this.#shown) {
+      this.#parent.remove(one);
+      discard(one);
+    }
+    this.#shown = [];
+  }
+}
+
+function solid({ kind, top, bottom, radius }: Obstacle): Group {
+  const material = new MeshLambertMaterial({ color: colors().steel });
+  if (kind === "sphere") {
+    const ball = new Mesh(new SphereGeometry(radius, 24, 16), material);
+    ball.position.y = (top + bottom) / 2;
+    return new Group().add(ball);
+  }
+  const wide = kind === "crane" ? 1.5 : radius;
+  const body = new Mesh(new CylinderGeometry(kind === "tower" ? wide * 0.2 : wide, wide, top - bottom, 20), material);
+  body.position.y = (top + bottom) / 2;
+  return new Group().add(body);
+}
+
+/** Напівпрозорий об'єм: крізь нього видно все, що за ним. */
+export function volume({ top, bottom, radius }: Pick<Obstacle, "top" | "bottom" | "radius">): Group {
+  const color = colors().zone;
+  const see = (opacity: number) =>
+    new MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false, side: DoubleSide });
+  const side = new Mesh(new CylinderGeometry(radius, radius, top - bottom, 64, 1, true), see(SEEN_THROUGH.side));
+  side.position.y = (top + bottom) / 2;
+  const lid = new Mesh(new CylinderGeometry(radius, radius, 0, 64), see(SEEN_THROUGH.top / 2));
+  lid.position.y = top;
+  const rings = [bottom, top].map((height) => {
+    const points = Array.from({ length: 96 }, (_, index) => {
+      const angle = (index / 96) * 2 * Math.PI;
+      return new Vector3(Math.cos(angle) * radius, height, Math.sin(angle) * radius);
+    });
+    return new LineLoop(new BufferGeometry().setFromPoints(points), new LineBasicMaterial({ color }));
+  });
+  return new Group().add(side, lid, ...rings);
+}

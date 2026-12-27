@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useStore } from "../state";
-import { SceneView } from "./scene";
+import { SceneView } from "./view";
 import "./scene.css";
 
 export function Scene() {

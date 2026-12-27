@@ -1,23 +1,73 @@
 .scene {
   position: fixed;
   inset: 0;
+  overflow: hidden;
 }
 
-/* Підпис над предметом сцени: місце йому щокадру ставить сцена */
-.label {
+.scene canvas {
+  display: block;
+}
+
+/* Точка на екрані, де стоїть предмет, і його підпис поруч. Місце щокадру ставить сцена */
+.mark {
   position: absolute;
   top: 0;
   left: 0;
+  pointer-events: none;
+}
+
+.mark[hidden] {
+  display: none;
+}
+
+.label {
+  position: absolute;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
   padding: 4px 9px;
   border-radius: var(--round-small);
   background: var(--card);
+  color: var(--text);
+  box-shadow: 0 1px 6px var(--shadow);
   white-space: nowrap;
   font-size: 13px;
-  font-weight: 500;
-  pointer-events: none;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.label .number {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.label .number:empty {
+  display: none;
+}
+
+.label.drone {
+  color: var(--main);
 }
 
 .label.selected {
   background: var(--main);
   color: var(--on-main);
+}
+
+.label.selected .number {
+  color: inherit;
+}
+
+.label.thing {
+  padding: 2px 6px;
+  box-shadow: none;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.fps {
+  position: absolute;
+  bottom: 4px;
+  left: 8px;
+  font-size: 11px;
 }

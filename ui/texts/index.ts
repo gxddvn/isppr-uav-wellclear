@@ -17,3 +17,14 @@ export function text(key: TextKey, values: Record<string, string> = {}): string 
 export function decimal(value: number): string {
   return number.format(value);
 }
+
+interface Named {
+  readonly kind: TextKey;
+  readonly number: number;
+  readonly name: string | null;
+}
+
+/** Назва, яку дала людина, а якщо не дала — що це і який номер. */
+export function objectName({ kind, number, name }: Named): string {
+  return name || `${text(kind)} ${number}`;
+}

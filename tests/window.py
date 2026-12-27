@@ -34,7 +34,6 @@ from omyn.session import Session, Update
 SIZE = (1024, 740)  # як на GitHub у Windows. Таке вікно майже квадратне, і сцену по боках видно найменше
 BUSY_S = 0.3  # стільки програма рахує без перерви раз на секунду
 MEASURE_S = 4
-LABEL_GAP = 24  # підпис висить на стільки точок нижче за апарат, ui/scene/scene.ts
 SMOOTH_FPS = 50
 LONGEST_MS = 100  # довша пауза між кадрами — вже ривок
 
@@ -166,7 +165,7 @@ def fps(gaps: list[float]) -> float:
 
 def run(photo: str | None, smooth: bool) -> None:
     check = Check()
-    check.wait("сцену з апаратами", lambda: check.box(".label[data-aircraft=a1]") and check.box(".panel"))
+    check.wait("сцену з апаратами", lambda: check.box(".mark[data-id=a1]") and check.box(".panel"))
     print("✓ сцену показано")
 
     button = check.box("button.main")
@@ -178,10 +177,10 @@ def run(photo: str | None, smooth: bool) -> None:
     print("✓ Python рухає апарати, сторінка отримує знімки")
 
     for aircraft in ("a1", "a2"):
-        label = check.box(f".label[data-aircraft={aircraft}]")
-        assert label
-        check.click(label["left"] + label["width"] / 2, label["top"] - LABEL_GAP)
-        chosen = f".label.selected[data-aircraft={aircraft}]"
+        mark = check.box(f".mark[data-id={aircraft}]")  # стоїть просто на апараті
+        assert mark
+        check.click(mark["left"], mark["top"])
+        chosen = f".mark[data-id={aircraft}] .selected"
         check.wait(f"вибраний {aircraft}", lambda selector=chosen: check.box(selector), seconds=5)
     print("✓ клік по апарату вибирає його")
 
