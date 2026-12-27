@@ -15,7 +15,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from omyn.core import config
-from omyn.core.advisor.candidates import candidates, cost, escapes
+from omyn.core.advisor.candidates import candidates, cost, escapes, is_escape
 from omyn.core.advisor.criteria import Criterion, judge
 from omyn.core.advisor.futures import TURNED_RIGHT, Futures, Outcome
 from omyn.core.advisor.right_of_way import Rule
@@ -52,7 +52,7 @@ def can_wait(futures: Futures, advice: Advice, waiting_helps: bool, seconds: flo
     """
     if not any(option.safe for option in advice.options):
         return True
-    simple = all(option.maneuver.speed is None for option in advice.options if option.safe)
+    simple = not any(is_escape(option.maneuver) for option in advice.options if option.safe)
     _, outcome = _try_out(futures, advice.id, waiting_helps, seconds, only_simple=simple)
     return not bool(outcome.violated[:, 0].all())
 

@@ -305,6 +305,18 @@ def test_turn_and_speed_together_when_nothing_else_helps():
     assert {event.level for event in events(session, "threat")} == {"warning"}
 
 
+def test_program_waits_for_the_operator_even_when_only_a_steep_turn_helps():
+    """Рятує лише поворот на 150°. Він діятиме й за пів секунди, тож відбирати рішення в людини зарано."""
+    quad = Aircraft("quad", Kind.QUADCOPTER, 1, Place(261, -102, 60, 335), 21)
+    helicopters = (
+        Aircraft("a", Kind.HELICOPTER, 1, Place(-1428, -718, 116, 258), 31),
+        Aircraft("b", Kind.HELICOPTER, 2, Place(-1158, -988, 92, 54), 51),
+    )
+    session, [suggestion] = until_advised(Scenario((quad, *helicopters), control=Control.ACT))
+    assert [one.maneuver for one in suggestion.options if one.safe] == [Maneuver(Action.RIGHT, 150)]
+    assert suggestion.act_at > session.frame().time
+
+
 # --- перешкоди ---
 def around_tower(*maneuvers):
     ground = Ground(TOWER, NO_DISTRICTS)

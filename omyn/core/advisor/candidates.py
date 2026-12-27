@@ -42,7 +42,13 @@ def escapes(aircraft: Aircraft, now: State) -> list[Maneuver]:
         for action in (Action.RIGHT, Action.LEFT)
         for speed in speeds
     ]
-    return [one for one in turns if one.speed or one.amount not in config.TURNS]
+    return [one for one in turns if is_escape(one)]
+
+
+def is_escape(maneuver: Maneuver) -> bool:
+    """Чи з тих, які пробуємо, лише коли простіші не рятують."""
+    turn = maneuver.action in (Action.LEFT, Action.RIGHT)
+    return maneuver.speed is not None or (turn and maneuver.amount not in config.TURNS)
 
 
 def within_limits(maneuver: Maneuver, aircraft: Aircraft, now: State, floor: float) -> Maneuver | None:
