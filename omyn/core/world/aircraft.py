@@ -67,7 +67,6 @@ class Aircraft:
     route: tuple[Waypoint, ...] = ()
     at_end: AtEnd = AtEnd.AHEAD
     name: str | None = None  # лише якщо людина дала свою
-    turn_rate: float = 0.0  # градуси за секунду. Тимчасово, доки рух не вміє маршрутів (UW-CORE-003)
 
     @property
     def is_drone(self) -> bool:

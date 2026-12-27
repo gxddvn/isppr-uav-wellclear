@@ -12,7 +12,6 @@ export interface Aircraft {
   readonly route: readonly Waypoint[];
   readonly at_end: AtEnd;
   readonly name: string | null;
-  readonly turn_rate: number;
 }
 
 export interface AircraftNow {

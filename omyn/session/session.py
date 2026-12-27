@@ -1,8 +1,7 @@
 """Виконує команди й веде політ. Працює в одному потоці, тому команда ніколи не застає політ посеред кроку."""
 
 from omyn.core import motion
-from omyn.core.motion import Flight
-from omyn.core.world import Scenario
+from omyn.core.world import Districts, Ground, Scenario
 from omyn.session.commands import Command, Mark, Pause, Refusal, Refused, Start, Stop
 from omyn.session.updates import AircraftNow, Frame, Marked, Scene, State, Update
 
@@ -10,7 +9,8 @@ from omyn.session.updates import AircraftNow, Frame, Marked, Scene, State, Updat
 class Session:
     def __init__(self, scenario: Scenario) -> None:
         self._scenario = scenario
-        self._flight = Flight.begin(scenario)
+        self._ground = Ground(scenario, Districts())
+        self._flight = motion.begin(scenario, self._ground)
         self._state = State.STOPPED
 
     @property
@@ -29,7 +29,7 @@ class Session:
                     raise Refused(Refusal.NOT_FLYING)
                 self._state = State.PAUSED
             case Stop():
-                self._flight = Flight.begin(self._scenario)
+                self._flight = motion.begin(self._scenario, self._ground)
                 self._state = State.STOPPED
             case Mark(aircraft=id):
                 if all(aircraft.id != id for aircraft in self._scenario.aircraft):
@@ -39,7 +39,7 @@ class Session:
 
     def advance(self) -> Frame:
         """Один крок політу."""
-        self._flight = motion.advance(self._scenario, self._flight)
+        self._flight = motion.advance(self._flight, self._ground)
         return self.frame()
 
     def hold(self) -> None:
@@ -55,12 +55,12 @@ class Session:
         aircraft = (
             AircraftNow(
                 id=aircraft.id,
-                x=round(place.x, 3),
-                y=round(place.y, 3),
-                altitude=round(place.altitude, 3),
-                course=round(place.course, 3),
-                speed=aircraft.speed,
+                x=round(now.x, 3),
+                y=round(now.y, 3),
+                altitude=round(now.altitude, 3),
+                course=round(now.course, 3),
+                speed=round(now.speed, 2),
             )
-            for aircraft, place in zip(self._scenario.aircraft, self._flight.places, strict=True)
+            for aircraft, now in zip(self._scenario.aircraft, self._flight.states(), strict=True)
         )
         return Frame(time=round(self._flight.time, 2), state=self._state, aircraft=tuple(aircraft))
