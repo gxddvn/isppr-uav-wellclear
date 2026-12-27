@@ -33,7 +33,7 @@ export type {
   Threat,
   Waypoint,
 } from "../link";
-export { CANNOT_HOVER, FORECAST_S, HIGHEST, NEW_ALTITUDE, NEW_SIZE, RATES, SAFE, WIDEST } from "../link";
+export { CANNOT_HOVER, DEMOS, FORECAST_S, HIGHEST, NEW_ALTITUDE, NEW_SIZE, RATES, SAFE, WIDEST } from "../link";
 export { concernOf, declinedOf, focusOf, maneuverOf, objectOf } from "./focus";
 export { changed, changing, inserted, type PointChange, type Stop, stopsOf } from "./route";
 export { snapped } from "./snap";

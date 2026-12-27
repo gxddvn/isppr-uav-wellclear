@@ -1,14 +1,15 @@
 import { useEffect } from "react";
-import { usePageState, useStore } from "../../state";
+import { DEMOS, usePageState, useStore } from "../../state";
 import { text } from "../../texts";
 import { Button } from "../../theme";
 import { Popup } from "../Popup";
 
-/** Нова сцена, відкрити й зберегти. Назва файлу стоїть у заголовку вікна. */
+/** Нова сцена, відкрити, зберегти й готові сценарії. Назва файлу стоїть у заголовку вікна. */
 export function ProjectMenu() {
   const store = useStore();
   const { project, scene } = usePageState();
-  const name = `${project?.name ?? text("unnamed")}${scene?.unsaved ? " *" : ""}`;
+  const own = project?.demo ? text(`demo_${project.demo}`) : text("unnamed");
+  const name = `${project?.name ?? own}${scene?.unsaved ? " *" : ""}`;
   useEffect(() => {
     document.title = `${name} — Omyn`;
   }, [name]);
@@ -28,6 +29,12 @@ export function ProjectMenu() {
             <Button onClick={act(() => store.send({ type: "save_file", elsewhere: true }))}>
               {text("save_elsewhere")}
             </Button>
+            <p className="muted menu-title">{text("demos")}</p>
+            {DEMOS.map((demo) => (
+              <Button key={demo} onClick={act(() => store.leave({ type: "open_demo", demo }))}>
+                {text(`demo_${demo}`)}
+              </Button>
+            ))}
           </>
         );
       }}

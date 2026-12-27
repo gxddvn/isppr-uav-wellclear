@@ -3,6 +3,7 @@ import dataclasses
 import pytest
 from speed import SLOWER
 
+from omyn.contract.samples import two_drones
 from omyn.core import config
 from omyn.core.world import (
     Aircraft,
@@ -17,7 +18,6 @@ from omyn.core.world import (
     Scenario,
     Waypoint,
 )
-from omyn.data import first_scenario
 from omyn.session import Refusal, Refused, Routes, Scene, Session, State
 from omyn.session import commands as do
 
@@ -26,7 +26,7 @@ CITY = Districts((District("d1", "Район", (SQUARE,)),))
 
 
 def scene_with_obstacle():
-    session = Session(first_scenario(), CITY)
+    session = Session(two_drones(), CITY)
     session.execute(do.AddObstacle(ObstacleKind.TOWER, 100, 300))
     return session.scenario
 
@@ -360,7 +360,7 @@ def kinds(updates):
 
 
 def test_updates_tell_only_what_changed():
-    session = Session(first_scenario())
+    session = Session(two_drones())
     assert kinds(session.everything()) == ["scene", "routes", "threats", "suggestions", "events", "frame"]
     assert kinds(session.execute(do.Start()).updates) == ["frame"]
     assert session.advance() == []
@@ -464,7 +464,7 @@ def test_frame_tells_the_lowest_allowed_altitude():
 def test_fifty_aircraft_fly_much_faster_than_real_time():
     import time
 
-    first = first_scenario().aircraft[0]
+    first = two_drones().aircraft[0]
     aircraft = []
     for n in range(50):  # кожен облітає свій трикутник і нікому не заважає
         x, y = n % 7 * 900 - 2700, n // 7 * 900 - 2700

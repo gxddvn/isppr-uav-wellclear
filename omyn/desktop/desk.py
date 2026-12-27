@@ -24,6 +24,7 @@ from omyn.contract import (
     FoundCity,
     Leave,
     NewScene,
+    OpenDemo,
     OpenFile,
     ProgramMessage,
     ProjectNow,
@@ -35,6 +36,7 @@ from omyn.contract import (
 from omyn.core.world import NO_DISTRICTS, City, Districts, Scenario
 from omyn.data import KYIV
 from omyn.data.cities import Cities, Place, Progress, SavedCity
+from omyn.data.demos import DEMOS, Demo
 from omyn.data.project import ENDING, Project, ProjectError, ProjectProblem, moved_to, read_project, write_project
 from omyn.data.settings import Language, read_settings, write_settings
 from omyn.desktop.city_thread import CityNews, CityThread, Failed, Found, Loaded, Loading
@@ -77,6 +79,7 @@ class Desk:
         self._system = system
         self._settings = read_settings(folder)
         self._file: Path | None = None  # куди зберігаємо
+        self._demo: Demo | None = None
         self._scene = 0
         self._districts = self._names_of(session.scenario)
         self._online = CityThread(cities, self._settings.services, lambda news: None)
@@ -118,6 +121,9 @@ class Desk:
                 place = self._saved_city(city) if city else self.session.scenario.city
                 self._keep_unsaved(lose)
                 return self._show(Scenario(city=place, control=self._settings.control), None)
+            case OpenDemo(demo=demo, lose=lose):
+                self._keep_unsaved(lose)
+                return self._show(replace(DEMOS[demo], control=self._settings.control), None, demo)
             case OpenFile(lose=lose):
                 self._keep_unsaved(lose)
                 return NeedFile(saving=False, suggested=self._file, then=self._open)
@@ -145,7 +151,7 @@ class Desk:
         except ProjectError as error:
             logger.warning("Проєкт %s не записано", path, exc_info=True)
             raise DeskRefused(error.problem) from error
-        self._file = path
+        self._file, self._demo = path, None
         return [self._project_now(), *self.session.saved()]
 
     def _suggested(self) -> Path | None:
@@ -154,20 +160,20 @@ class Desk:
         city = self.session.scenario.city
         return Path(city.name.replace("/", "-") + ENDING) if city else None
 
-    def _show(self, scenario: Scenario, file: Path | None) -> list[ProgramMessage]:
+    def _show(self, scenario: Scenario, file: Path | None, demo: Demo | None = None) -> list[ProgramMessage]:
         """Інша сцена. Попередній політ на цьому закінчено."""
         city = self.cities.find(scenario.city.id) if scenario.city else None
         if city:
             self.session.load(moved_to(city.info.city, scenario), Districts(city.info.districts))
         else:  # карти цього міста на комп'ютері ще немає: летимо без неї
             self.session.load(scenario, NO_DISTRICTS)
-        self._file = file
+        self._file, self._demo = file, demo
         self._scene += 1
         self._districts = self._names_of(scenario)
         return [self._project_now(), *self.session.everything()]
 
     def _project_now(self) -> ProjectNow:
-        return ProjectNow(self._file.stem if self._file else None, self._scene, self._districts)
+        return ProjectNow(self._file.stem if self._file else None, self._scene, self._districts, self._demo)
 
     def _names_of(self, scenario: Scenario) -> tuple[DistrictName, ...]:
         city = self.cities.find(scenario.city.id) if scenario.city else None

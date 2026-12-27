@@ -10,6 +10,7 @@ export type * from "./contract";
 export {
   CANNOT_HOVER,
   CONTRACT_VERSION,
+  DEMOS,
   FORECAST_S,
   HIGHEST,
   NEW_ALTITUDE,

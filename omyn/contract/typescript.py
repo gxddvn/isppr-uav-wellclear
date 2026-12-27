@@ -9,6 +9,7 @@ from omyn.contract.messages import CONTRACT_VERSION, PAGE, PROGRAM
 from omyn.core import config
 from omyn.core.config import Zone
 from omyn.core.world import DRONES, LIMITS, Kind
+from omyn.data.demos import Demo
 
 HEADER = "// Створено з Python: uv run python -m omyn.contract. Руками не правити.\n"
 Schema = dict[str, Any]
@@ -55,6 +56,7 @@ def _new_objects() -> str:
     cannot_hover = json.dumps([kind.value for kind in Kind if LIMITS[kind].slowest > 0])
     return "\n".join(
         [
+            f"export const DEMOS: readonly Demo[] = {json.dumps(list(Demo))};",
             f"export const CANNOT_HOVER: readonly Kind[] = {cannot_hover};",
             f"export const NEW_ALTITUDE = {{ {', '.join(altitudes)} }} as const;",
             f"export const NEW_SIZE = {{ {', '.join(sizes)} }} as const;",

@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 from openstreetmap import CENTER, TOWN, box, district, map_text, relation, service, way
 
+from omyn.contract import OpenDemo
 from omyn.core.world import Aircraft, City, Districts, Kind, Scenario
 from omyn.core.world import Place as WorldPlace
 from omyn.data import KYIV
@@ -17,11 +18,12 @@ from omyn.data.cities.city_map import drawn
 from omyn.data.cities.overpass import elements, query
 from omyn.data.cities.service import PIECE, Answer
 from omyn.data.cities.shapes import Boundary, Shape, closed, parts_of
+from omyn.data.demos import Demo
 from omyn.data.geography import Projection
 from omyn.data.project import Project, moved_to, read_project, read_text, write_project
 from omyn.data.settings import Settings, read_settings
 from omyn.desktop.city_thread import CityThread, Failed, Found, Loaded, Loading
-from omyn.desktop.first_scene import first_scene
+from omyn.desktop.desk import Desk
 from omyn.session import Session
 from omyn.session.commands import Start
 
@@ -577,11 +579,11 @@ def test_program_starts_in_kyiv_without_internet(tmp_path, monkeypatch):
     [kyiv] = cities.all()
     assert (kyiv.info.city, kyiv.shipped, kyiv.info.name_en) == (KYIV, True, "Kyiv")
     assert kyiv.megabytes < 10
-    scenario, districts = first_scene(cities)
-    assert len(districts.all) == 10
-    session = Session(scenario, districts)
-    session.execute(Start())
-    session.advance()
+    desk = Desk(Session(Scenario()), cities, tmp_path)
+    [project, *_] = desk.execute(OpenDemo(Demo.HEAD_ON))
+    assert len(project.districts) == 10
+    desk.session.execute(Start())
+    desk.session.advance()
 
 
 def test_real_places_of_kyiv_are_where_they_should_be(tmp_path):

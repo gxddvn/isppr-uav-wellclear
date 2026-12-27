@@ -1,10 +1,16 @@
-.project-name {
+.project-name,
+.menu-title {
   max-width: 240px;
   padding: 6px 14px;
   overflow: hidden;
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.menu-title {
+  margin-top: 6px;
+  border-top: 1px solid var(--card-edge);
 }
 
 .unsaved {

@@ -1,6 +1,7 @@
 """Налаштування й карти міст, як їх просить сторінка."""
 
 import json
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -14,14 +15,17 @@ from omyn.contract import (
     DownloadCity,
     Leave,
     NewScene,
+    OpenDemo,
     OpenFile,
     RemoveCity,
     SaveFile,
 )
+from omyn.contract.samples import two_drones
 from omyn.core.world import City, Control, Kind, Scenario
-from omyn.data import KYIV, first_scenario
+from omyn.data import KYIV
 from omyn.data.cities import Cities, CityProblem, Place, Progress, Stage
 from omyn.data.cities.city_map import drawn
+from omyn.data.demos import DEMOS, Demo
 from omyn.data.project import ProjectProblem, read_project
 from omyn.data.settings import Language, Theme, language_of
 from omyn.desktop.city_thread import CityThread, Failed, Found, Loaded, Loading
@@ -120,10 +124,32 @@ def test_map_under_the_scene_stays(cities, tmp_path):
     assert cities.find("relation/7")
 
 
-def test_first_scene_does_not_need_the_settings(cities, tmp_path):
-    session = Session(first_scenario())
+def test_open_scene_does_not_need_the_settings(cities, tmp_path):
+    session = Session(two_drones())
     Desk(session, cities, tmp_path).everything()
-    assert session.scenario == first_scenario()
+    assert session.scenario == two_drones()
+
+
+# --- готові сценарії ---
+@pytest.mark.parametrize("demo", Demo)
+def test_demo_opens_in_kyiv(cities, tmp_path, demo):
+    desk = open_desk(cities, tmp_path, city=SMALL)
+    desk.execute(ChangeSettings(control=Control.ACT))
+    updates = desk.execute(OpenDemo(demo))
+    project = heard(updates, "project")
+    assert (project.demo, project.name, len(project.districts)) == (demo, None, 10)
+    assert desk.session.scenario == replace(DEMOS[demo], control=Control.ACT)
+    assert not desk.session.unsaved
+
+
+def test_demo_asks_about_unsaved_work_and_becomes_a_project(cities, tmp_path):
+    desk = edited_desk(cities, tmp_path)
+    with pytest.raises(DeskRefused, match="unsaved"):
+        desk.execute(OpenDemo(Demo.TOWER))
+    desk.execute(OpenDemo(Demo.TOWER, lose=True))
+    saved = desk.execute(SaveFile()).then(tmp_path / "Моя вежа.omyn")
+    assert (heard(saved, "project").name, heard(saved, "project").demo) == ("Моя вежа", None)
+    assert heard(desk.execute(NewScene()), "project").demo is None
 
 
 # --- файли проєктів ---

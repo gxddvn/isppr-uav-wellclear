@@ -22,6 +22,7 @@ from omyn.contract.messages import (
     Leaving,
     NewScene,
     Open,
+    OpenDemo,
     OpenFile,
     PageMessage,
     Problem,
@@ -37,14 +38,28 @@ from omyn.contract.messages import (
 from omyn.contract.messages import write_program as write
 from omyn.contract.typescript import HEADER
 from omyn.core.motion import Action
-from omyn.core.world import AtEnd, Control, FaultCode, Kind, ObstacleKind, Waypoint
-from omyn.data import KYIV, first_scenario
+from omyn.core.world import Aircraft, AtEnd, Control, FaultCode, Kind, ObstacleKind, Place, Scenario, Waypoint
+from omyn.data import KYIV
 from omyn.data.cities import CityProblem, Stage
+from omyn.data.demos import Demo
 from omyn.data.settings import Language, Theme
 from omyn.session import Command, Frame, Refusal, Session
 from omyn.session import commands as do
 
 STEPS = 100  # 5 секунд польоту
+
+
+def two_drones() -> Scenario:
+    """Два дрони облітають свої точки на різній висоті. Увесь політ видно й у малому, майже квадратному вікні."""
+    square = (Waypoint(-250, 250, 60), Waypoint(0, 250, 80), Waypoint(0, 0, 60))
+    triangle = (Waypoint(-20, 300, 120), Waypoint(-350, 100, 100))
+    return Scenario(
+        aircraft=(
+            Aircraft("a1", Kind.QUADCOPTER, 1, Place(-250, 0, 60, 0), speed=15, route=square, at_end=AtEnd.REPEAT),
+            Aircraft("a2", Kind.WING, 1, Place(-20, -100, 100, 0), speed=25, route=triangle, at_end=AtEnd.REPEAT),
+        ),
+        city=KYIV,
+    )
 
 
 def commands() -> list[PageMessage]:
@@ -77,6 +92,7 @@ def commands() -> list[PageMessage]:
         RemoveCity(id="node/337511"),
         NewScene(),
         NewScene(city="relation/421866"),
+        OpenDemo(demo=Demo.DENSE),
         OpenFile(lose=True),
         SaveFile(),
         Leave(),
@@ -86,7 +102,7 @@ def commands() -> list[PageMessage]:
 
 def flight() -> list[Frame]:
     """Знімки одного польоту, від старту."""
-    session = Session(first_scenario())
+    session = Session(two_drones())
     session.execute(do.Start())
     frames = [session.frame()]
     for _ in range(STEPS):
@@ -97,7 +113,7 @@ def flight() -> list[Frame]:
 
 def others() -> list[ProgramMessage]:
     """Решта повідомлень, хоча б по одному кожного виду."""
-    session = Session(first_scenario())
+    session = Session(two_drones())
     session.execute(do.AddObstacle(ObstacleKind.TOWER, -250, 200))  # щоб була загроза
     session.execute(do.Step())
     updates = session.everything()

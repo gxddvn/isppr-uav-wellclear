@@ -240,5 +240,11 @@
   "too_little": "The map has no roads or buildings there.",
   "too_big": "This place is too big: choose a city, not a region.",
   "no_such_city": "The map of this city is not on the computer.",
-  "close": "Close"
+  "close": "Close",
+  "demos": "Ready-made scenarios",
+  "demo_head_on": "Head-on",
+  "demo_overtaking": "Overtaking",
+  "demo_crossing": "Crossing",
+  "demo_dense": "Dense airspace",
+  "demo_tower": "Tower and no-fly zone"
 }

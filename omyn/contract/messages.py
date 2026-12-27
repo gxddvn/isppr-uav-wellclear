@@ -12,6 +12,7 @@ from pydantic import Field, TypeAdapter
 
 from omyn.core.world import Control, FaultCode
 from omyn.data.cities import CityProblem, SavedCity, Stage
+from omyn.data.demos import Demo
 from omyn.data.project import ProjectProblem
 from omyn.data.settings import Language, Theme
 from omyn.session import Command, Refusal, Update
@@ -77,6 +78,15 @@ class NewScene:
 
 
 @dataclass(frozen=True, slots=True)
+class OpenDemo:
+    """Готовий сценарій, з яким показуємо програму."""
+
+    demo: Demo
+    lose: bool = False
+    type: Literal["open_demo"] = "open_demo"
+
+
+@dataclass(frozen=True, slots=True)
 class OpenFile:
     """Файл людина вибирає в системному вікні."""
 
@@ -101,7 +111,16 @@ class SaveFile:
 
 
 DeskCommand = (
-    ChangeSettings | FindCity | DownloadCity | CancelDownload | RemoveCity | NewScene | OpenFile | SaveFile | Leave
+    ChangeSettings
+    | FindCity
+    | DownloadCity
+    | CancelDownload
+    | RemoveCity
+    | NewScene
+    | OpenDemo
+    | OpenFile
+    | SaveFile
+    | Leave
 )
 
 
@@ -192,9 +211,10 @@ class DistrictName:
 class ProjectNow:
     """Що відкрито. Приходить з новою сценою і після запису у файл."""
 
-    name: str | None  # None — ще не збережено
+    name: str | None  # назва файлу. None — ще не збережено
     scene: int  # котра це сцена від запуску: інше число — камеру й вибір починаємо спочатку
     districts: tuple[DistrictName, ...]  # райони міста: їм можна задати мінімальну висоту
+    demo: Demo | None = None  # відкрито готовий сценарій, і його ще не записали у свій файл
     type: Literal["project"] = "project"
 
 

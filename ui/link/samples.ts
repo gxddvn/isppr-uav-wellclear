@@ -31,16 +31,17 @@ export const commands: readonly PageMessage[] = [
   {"number":26,"command":{"id":"node/337511","type":"remove_city"}},
   {"number":27,"command":{"city":null,"lose":false,"type":"new_scene"}},
   {"number":28,"command":{"city":"relation/421866","lose":false,"type":"new_scene"}},
-  {"number":29,"command":{"lose":true,"type":"open_file"}},
-  {"number":30,"command":{"elsewhere":false,"type":"save_file"}},
-  {"number":31,"command":{"lose":false,"type":"leave"}},
+  {"number":29,"command":{"demo":"dense","lose":false,"type":"open_demo"}},
+  {"number":30,"command":{"lose":true,"type":"open_file"}},
+  {"number":31,"command":{"elsewhere":false,"type":"save_file"}},
+  {"number":32,"command":{"lose":false,"type":"leave"}},
 ];
 
 export const messages: readonly ProgramMessage[] = [
   {"contract":1,"type":"hello"},
   {"language":"uk","theme":"light","control":"advise","type":"settings"},
   {"cities":[{"id":"relation/421866","name":"Київ","name_en":"Kyiv","region":"Україна","megabytes":5.9,"shipped":true},{"id":"node/337511","name":"Криворівня","name_en":null,"region":"Івано-Франківська область, Україна","megabytes":0.1,"shipped":false}],"type":"cities"},
-  {"name":"Над Подолом","scene":1,"districts":[{"id":"relation/1","name":"Подільський район","name_en":"Podilskyi District"}],"type":"project"},
+  {"name":"Над Подолом","scene":1,"districts":[{"id":"relation/1","name":"Подільський район","name_en":"Podilskyi District"}],"demo":null,"type":"project"},
   {"text":"Криворівня","places":[{"id":"node/337511","name":"Криворівня","region":"Івано-Франківська область, Україна"}],"problem":null,"type":"found"},
   {"text":"Криво","places":[],"problem":"no_internet","type":"found"},
   {"id":"node/337511","name":"Криворівня","stage":"load","megabytes":1.5,"share":null,"problem":null,"type":"download"},

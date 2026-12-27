@@ -3,12 +3,12 @@
 import itertools
 
 import pytest
-from scenarios import DEMOS, HEAD_ON
 
 from omyn.core import motion
 from omyn.core.encounter import encounters
 from omyn.core.risk import ReasonCode, assess
 from omyn.core.world import NO_DISTRICTS, Aircraft, Ground, Kind, Obstacle, ObstacleKind, Place, Scenario
+from omyn.data.demos import DEMOS, HEAD_ON
 from omyn.session import Session, Threats
 from omyn.session import commands as do
 

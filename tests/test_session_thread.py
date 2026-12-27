@@ -7,8 +7,8 @@ import pytest
 from openstreetmap import CENTER, TOWN, found_text, map_text, service
 from speed import SLOWER
 
+from omyn.contract.samples import two_drones
 from omyn.core.world import Aircraft, City, Kind, Place, Scenario
-from omyn.data import first_scenario
 from omyn.data.cities import Cities
 from omyn.desktop.desk import Desk, NeedFile
 from omyn.desktop.session_thread import Chosen, SessionThread
@@ -70,7 +70,7 @@ def open_page(tmp_path):
 
 
 def test_opened_page_gets_everything_and_then_the_answer(open_page):
-    page = open_page(Session(first_scenario()))
+    page = open_page(Session(two_drones()))
     page.send(type="open")
     assert [message["type"] for message in page.heard] == [
         "hello",
@@ -88,7 +88,7 @@ def test_opened_page_gets_everything_and_then_the_answer(open_page):
 
 
 def test_flight_goes_in_real_time_in_its_own_thread(open_page):
-    page = open_page(Session(first_scenario()))
+    page = open_page(Session(two_drones()))
     page.send(type="start")
     began = time.monotonic()
     page.wait(lambda message: message.get("time", 0) >= 1)
@@ -104,7 +104,7 @@ def places(frames) -> list:
 
 def expected(steps: int) -> list:
     """Той самий політ без потоку."""
-    session = Session(first_scenario())
+    session = Session(two_drones())
     session.execute(Start())
     moments = []
     for _ in range(steps):
@@ -115,7 +115,7 @@ def expected(steps: int) -> list:
 
 @pytest.mark.parametrize(("rate", "steps"), [(0.5, 1), (2, 2), (8, 8)])
 def test_rate_changes_only_how_fast_it_is_shown(open_page, rate, steps):
-    page = open_page(Session(first_scenario()))
+    page = open_page(Session(two_drones()))
     page.send(type="set_rate", rate=rate)
     page.send(type="start")
     began, seconds = time.monotonic(), 0.8 * rate
@@ -132,7 +132,7 @@ def test_slow_program_flies_slower_but_the_same(open_page):
             time.sleep(0.08)
             return super().advance()
 
-    page = open_page(Slow(first_scenario()))
+    page = open_page(Slow(two_drones()))
     page.send(type="start")
     page.wait(lambda message: message.get("time", 0) >= 0.5)
     page.send(type="pause")
@@ -140,7 +140,7 @@ def test_slow_program_flies_slower_but_the_same(open_page):
 
 
 def test_nothing_comes_while_paused(open_page):
-    page = open_page(Session(first_scenario()))
+    page = open_page(Session(two_drones()))
     page.send(type="start")
     page.send(type="pause")
     heard = len(page.heard)
@@ -149,14 +149,14 @@ def test_nothing_comes_while_paused(open_page):
 
 
 def test_refusal_has_a_reason(open_page):
-    page = open_page(Session(first_scenario()))
+    page = open_page(Session(two_drones()))
     assert page.send(type="pause")["refused"] == "not_flying"
     refused = page.send(type="change_aircraft", id="a1", speed=100)
     assert (refused["refused"], refused["least"], refused["most"]) == ("bad_speed", 0.5, 21)
 
 
 def test_settings_are_changed_in_flight(open_page):
-    page = open_page(Session(first_scenario()))
+    page = open_page(Session(two_drones()))
     page.send(type="start")
     assert page.send(type="change_settings", theme="blue")["refused"] is None
     [settings] = [message for message in page.heard if message["type"] == "settings"]
@@ -165,7 +165,7 @@ def test_settings_are_changed_in_flight(open_page):
 
 
 def test_flight_goes_on_while_a_file_is_chosen(open_page, tmp_path):
-    page = open_page(Session(first_scenario()))
+    page = open_page(Session(two_drones()))
     page.send(type="start")
     page.choices = [None, tmp_path / "сцена.omyn", tmp_path / "немає.omyn"]
     frames = len(page.frames())
@@ -178,7 +178,7 @@ def test_flight_goes_on_while_a_file_is_chosen(open_page, tmp_path):
 
 
 def test_program_closes_only_when_nothing_is_lost(open_page):
-    page = open_page(Session(first_scenario()))
+    page = open_page(Session(two_drones()))
     page.send(type="add_aircraft", kind="fpv", x=10, y=20)
     assert page.send(type="leave")["refused"] == "unsaved" and not page.closed.is_set()
     page.send(type="leave", lose=True)
@@ -186,14 +186,14 @@ def test_program_closes_only_when_nothing_is_lost(open_page):
 
 
 def test_new_object_comes_with_its_id(open_page):
-    page = open_page(Session(first_scenario()))
+    page = open_page(Session(two_drones()))
     created = page.send(type="add_aircraft", kind="fpv", x=10, y=20)["created"]
     [scene] = [message for message in page.heard if message["type"] == "scene"]
     assert created in [one["id"] for one in scene["scenario"]["aircraft"]]
 
 
 def test_nonsense_does_not_stop_the_program(open_page):
-    page = open_page(Session(first_scenario()))
+    page = open_page(Session(two_drones()))
     page.thread.ask("не json")
     page.wait(lambda message: message.get("code") == "bad_message")
     assert page.send(type="start")["refused"] is None
@@ -206,7 +206,7 @@ def test_error_in_the_program_pauses_the_flight(open_page):
                 raise ZeroDivisionError
             return super().advance()
 
-    page = open_page(Broken(first_scenario()))
+    page = open_page(Broken(two_drones()))
     page.send(type="start")
     page.wait(lambda message: message.get("code") == "internal")
     page.wait(lambda message: message.get("state") == "paused")
@@ -223,7 +223,7 @@ def test_news_told_before_an_error_is_not_lost(open_page):
                 raise ZeroDivisionError
             return [*super().advance(), Threats((), risk=step + 0.5)]
 
-    session = Broken(first_scenario())
+    session = Broken(two_drones())
     session.execute(SetRate(8))
     page = open_page(session)
     page.send(type="start")
@@ -236,7 +236,7 @@ def test_error_while_telling_does_not_stop_the_program(open_page):
         def everything(self):
             raise ZeroDivisionError
 
-    page = open_page(Broken(first_scenario()))
+    page = open_page(Broken(two_drones()))
     assert page.send(type="open")["refused"] == "internal"
     assert page.send(type="start")["refused"] is None
 
@@ -248,7 +248,7 @@ def test_command_that_broke_the_program_still_gets_its_answer(open_page):
                 raise ZeroDivisionError
             return super().execute(command)
 
-    page = open_page(Broken(first_scenario()))
+    page = open_page(Broken(two_drones()))
     page.send(type="start")
     assert page.send(type="undo")["refused"] == "internal"
     assert page.frames()[-1]["state"] == "paused"
@@ -270,7 +270,7 @@ def finished(message) -> bool:
 
 
 def test_city_is_found_loaded_and_opened(open_page, server):
-    page = open_page(Session(first_scenario()))
+    page = open_page(Session(two_drones()))
     server.body, server.found = map_text(TOWN), found_text(("Містечко", "Область"))
     assert page.send(type="find_city", text="Містечко")["refused"] is None
     found = page.wait(lambda message: message["type"] == "found")
@@ -289,7 +289,7 @@ def test_city_is_found_loaded_and_opened(open_page, server):
 
 
 def test_unknown_city_is_not_loaded(open_page, server):
-    page = open_page(Session(first_scenario()))
+    page = open_page(Session(two_drones()))
     assert page.send(type="download_city", id="relation/7")["refused"] == "no_such_city"
     assert server.asked == []
 
@@ -298,7 +298,7 @@ def test_no_internet_is_told(open_page, tmp_path):
     nowhere = "http://127.0.0.1:9/"
     services = {"services": {"search": nowhere, "map": nowhere}}
     (tmp_path / "settings.json").write_text(json.dumps(services), encoding="utf-8")
-    page = open_page(Session(first_scenario()))
+    page = open_page(Session(two_drones()))
     page.send(type="find_city", text="Містечко")
     found = page.wait(lambda message: message["type"] == "found")
     assert (found["text"], found["problem"]) == ("Містечко", "no_internet")

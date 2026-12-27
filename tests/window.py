@@ -28,15 +28,15 @@ from PySide6.QtCore import QEventLoop, QPoint, QPointF, Qt, QTimer
 from PySide6.QtGui import QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
-from scenarios import CROSSING
 
+from omyn.contract.samples import two_drones
 from omyn.core.world import Aircraft, Scenario, Waypoint
 from omyn.data import KYIV
 from omyn.data.cities import Cities
+from omyn.data.demos import CROSSING, DEMOS, Demo
 from omyn.data.project import read_project
 from omyn.desktop import log
 from omyn.desktop.desk import Desk
-from omyn.desktop.first_scene import first_scene
 from omyn.desktop.main import create_application
 from omyn.desktop.page_build import build_if_needed
 from omyn.desktop.window import Window
@@ -180,6 +180,9 @@ class Check:
                 QTest.keyClick(target, key, held)
         self.pause(0.05)
 
+    def marks(self) -> int:
+        return int(self.js("document.querySelectorAll('.mark').length"))
+
     def turn_wheel(self, x: float, y: float, steps: int) -> None:
         target = self.window.view.focusProxy()
         at, buttons, keys = QPointF(x, y), Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier
@@ -242,7 +245,7 @@ def fps(gaps: list[float]) -> float:
 
 def run(photo: str | None, smooth: bool, folder: Path) -> None:
     cities = Cities(Path("немає"))  # лише те, що йде разом із програмою
-    check = Check(BusySession(*first_scene(cities)), cities, folder)
+    check = Check(BusySession(replace(two_drones(), city=KYIV)), cities, folder)
     check.wait("сцену з апаратами", lambda: check.box(".mark[data-id=a1]") and check.box(".profile"))
     print("✓ сцену показано")
     check.wait("карту міста", lambda: check.box(".scene[data-city]"))
@@ -312,6 +315,7 @@ def run(photo: str | None, smooth: bool, folder: Path) -> None:
     build(cities, folder)
     lay(cities, folder)
     travel(cities, folder)
+    show(cities, folder)
     decide(cities, folder)
 
 
@@ -459,6 +463,22 @@ def travel(cities: Cities, folder: Path) -> None:
         check.wait("карту міста", lambda: check.js("document.querySelector('.scene').dataset.city") == "relation/7")
         check.close()
     print("✓ інше місто знаходять, завантажують і відкривають")
+
+
+def show(cities: Cities, folder: Path) -> None:
+    """Кожен готовий сценарій відкривається з меню одним кліком, а «Обгін» доходить до поради."""
+    session = BusySession(Scenario(city=KYIV))
+    check = Check(session, cities, folder)
+    check.wait("порожню сцену", lambda: check.box(".profile"))
+    for demo in (*Demo, Demo.OVERTAKING):
+        check.press(".top-bar .popup button")
+        check.press(f".menu .menu-title ~ button:nth-of-type({5 + [*Demo].index(demo)})")  # перші чотири — про файл
+        check.wait(f"сценарій {demo}", lambda: session.scenario == DEMOS[demo], seconds=5)  # noqa: B023
+        check.wait("апарати", lambda: check.marks() >= len(session.scenario.aircraft), seconds=5)
+    check.press(PLAY)
+    check.wait("пораду", lambda: check.box(BEST), seconds=20)
+    check.close()
+    print("✓ усі готові сценарії відкриваються з меню")
 
 
 def decide(cities: Cities, folder: Path) -> None:

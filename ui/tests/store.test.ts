@@ -128,7 +128,8 @@ test("порожня сцена відкривається в редакторі
   const scene = messages.find((message) => message.type === "scene");
   if (!scene) throw new Error("у зразках немає сцени");
   const empty = { ...scene, scenario: { ...scene.scenario, aircraft: [], obstacles: [] } };
-  const project = (number: number) => ({ type: "project", name: null, scene: number, districts: [] }) as const;
+  const project = (number: number) =>
+    ({ type: "project", name: null, scene: number, districts: [], demo: null }) as const;
   store.receive(project(1));
   store.receive(empty);
   expect(store.state().mode).toBe("edit");

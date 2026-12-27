@@ -8,11 +8,13 @@ from pathlib import Path
 from PySide6.QtCore import QLocale, QStandardPaths
 from PySide6.QtWidgets import QApplication
 
+from omyn.contract import OpenDemo
+from omyn.core.world import Scenario
 from omyn.data.cities import Cities
+from omyn.data.demos import Demo
 from omyn.data.settings import language_of
 from omyn.desktop import log
 from omyn.desktop.desk import Desk
-from omyn.desktop.first_scene import first_scene
 from omyn.desktop.page import register_scheme
 from omyn.desktop.page_build import PageNotBuilt, build_if_needed
 from omyn.desktop.window import TITLE, Window
@@ -48,6 +50,8 @@ def main() -> int:
     signal.signal(signal.SIGINT, signal.SIG_DFL)  # Ctrl+C у терміналі закриває програму
     cities = Cities(folder / "cities")
     language = language_of(QLocale.system().uiLanguages())
-    window = Window(Desk(Session(*first_scene(cities)), cities, folder, language))
+    desk = Desk(Session(Scenario()), cities, folder, language)
+    desk.execute(OpenDemo(Demo.HEAD_ON))  # щоб перший екран не був порожній
+    window = Window(desk)
     window.show()
     return application.exec()

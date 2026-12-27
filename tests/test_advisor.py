@@ -4,7 +4,6 @@ import random
 
 import numpy as np
 import pytest
-from scenarios import CROSSING, DEMOS, DENSE, HEAD_ON, OVERTAKING, TOWER
 
 from omyn.core import config, motion
 from omyn.core.advisor import Criterion, Futures, Rule, advise, candidates, rule_for
@@ -23,6 +22,7 @@ from omyn.core.world import (
     Scenario,
     Waypoint,
 )
+from omyn.data.demos import CROSSING, DEMOS, DENSE, HEAD_ON, OVERTAKING, TOWER
 from omyn.session import Events, Refusal, Refused, Session, Suggestions, Threats
 from omyn.session import commands as do
 
