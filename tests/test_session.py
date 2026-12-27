@@ -4,6 +4,7 @@ import pytest
 
 from omyn.core import config
 from omyn.core.world import (
+    Aircraft,
     AtEnd,
     Control,
     District,
@@ -269,6 +270,36 @@ def test_control_can_be_switched_in_flight_and_undo_does_not_touch_it(session):
     session.execute(do.Stop())
     session.execute(do.Undo())
     assert (session.scenario.control, session.scenario.aircraft[0].speed) == (Control.ACT, 15)
+
+
+def test_there_is_always_something_to_undo(session):
+    """Перемикач повернули в польоті назад. Скасовувати вже нічого, і кнопка про це знає."""
+    speed = session.scenario.aircraft[0].speed
+    session.execute(do.ChangeAircraft("a1", speed=9))
+    session.execute(do.SetControl(Control.ACT))
+    session.execute(do.Start())
+    session.execute(do.SetControl(Control.ADVISE))
+    session.execute(do.Stop())
+    session.execute(do.Undo())
+    assert session.scenario.aircraft[0].speed == speed
+    assert refusal(session, do.Undo()).reason is Refusal.NOTHING_TO_UNDO
+    session.execute(do.Redo())
+    assert session.scenario.aircraft[0].speed == 9
+    assert refusal(session, do.Redo()).reason is Refusal.NOTHING_TO_REDO
+
+
+def test_route_of_a_circling_aircraft_shows_the_lap_it_is_on():
+    square = (Waypoint(100, 0, 60), Waypoint(100, 100, 60), Waypoint(0, 100, 60), Waypoint(0, 0, 60))
+    drone = Aircraft("a1", Kind.QUADCOPTER, 1, Place(0, 0, 60, 90), 20, square, AtEnd.REPEAT)
+    session = Session(Scenario((drone,)))
+    news = session.execute(do.Start()).updates
+    for _ in range(100 * 20):
+        for update in news:
+            if isinstance(update, Routes):
+                ends = update.routes[0].ends
+        time = session.frame().time
+        assert time <= ends < time + 40  # коло триває близько 25 с
+        news = session.advance()
 
 
 # --- перемотка ---

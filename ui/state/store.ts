@@ -65,7 +65,9 @@ export class Store {
   async send(command: Command): Promise<void> {
     if (!this.#link) return;
     const { refused } = await this.#link.send(command);
-    this.#change({ refused });
+    // Команда вдалася — отже, попередня помилка вже позаду. Іншу версію програми це не виправить
+    const { problem } = this.#state;
+    this.#change({ refused, problem: refused || problem === "other_version" ? problem : null });
   }
 
   select(id: string | null): void {

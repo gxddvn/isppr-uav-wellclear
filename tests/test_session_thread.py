@@ -6,8 +6,8 @@ import pytest
 
 from omyn.data import first_scenario
 from omyn.desktop.session_thread import SessionThread
-from omyn.session import Session
-from omyn.session.commands import Start
+from omyn.session import Session, Threats
+from omyn.session.commands import SetRate, Start
 
 
 class Page:
@@ -157,7 +157,7 @@ def test_nonsense_does_not_stop_the_program(open_page):
 def test_error_in_the_program_pauses_the_flight(open_page):
     class Broken(Session):
         def advance(self):
-            if self._flight.step == 3:
+            if self._now.flight.step == 3:
                 raise ZeroDivisionError
             return super().advance()
 
@@ -166,6 +166,34 @@ def test_error_in_the_program_pauses_the_flight(open_page):
     page.wait(lambda message: message.get("code") == "internal")
     page.wait(lambda message: message.get("state") == "paused")
     assert page.send(type="stop")["refused"] is None  # програма жива
+
+
+def test_news_told_before_an_error_is_not_lost(open_page):
+    """На ×8 за раз робимо вісім кроків. Зламався третій — новини перших двох сторінка вже має."""
+
+    class Broken(Session):
+        def advance(self):
+            step = self._now.flight.step
+            if step == 2:
+                raise ZeroDivisionError
+            return [*super().advance(), Threats((), risk=step + 0.5)]
+
+    session = Broken(first_scenario())
+    session.execute(SetRate(8))
+    page = open_page(session)
+    page.send(type="start")
+    page.wait(lambda message: message.get("code") == "internal")
+    assert [message["risk"] for message in page.heard if message["type"] == "threats"][-2:] == [0.5, 1.5]
+
+
+def test_error_while_telling_does_not_stop_the_program(open_page):
+    class Broken(Session):
+        def everything(self):
+            raise ZeroDivisionError
+
+    page = open_page(Broken(first_scenario()))
+    assert page.send(type="open")["refused"] == "internal"
+    assert page.send(type="start")["refused"] is None
 
 
 def test_command_that_broke_the_program_still_gets_its_answer(open_page):

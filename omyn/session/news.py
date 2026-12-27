@@ -6,9 +6,9 @@ from dataclasses import replace
 from omyn.core import motion
 from omyn.core.alerts import Alert, Pair
 from omyn.core.encounter import Apart
-from omyn.core.motion import Route
+from omyn.core.motion import Flying, Route
 from omyn.core.risk import Reason, assess
-from omyn.core.world import Ground, Obstacle
+from omyn.core.world import AtEnd, Ground, Obstacle
 from omyn.session.situation import Proposal, Situation
 from omyn.session.updates import (
     AircraftNow,
@@ -31,7 +31,7 @@ class News:
 
     def __init__(self) -> None:
         self._scene: Scene | None = None
-        self._routes: dict[str, tuple[object, Route]] | None = None  # шлях і з чого його складено
+        self._routes: dict[str, tuple[object, float, Route]] | None = None  # з чого складено шлях, коли і сам шлях
         self._alerts: Mapping[Pair, Alert] | None = None
         self._threats: tuple[Threat, ...] | None = None
         self._proposals: Mapping[str, Proposal] | None = None
@@ -44,7 +44,7 @@ class News:
             self._scene = scene
             news.append(scene)
         if self._lay_out(now, ground, scene.scenario.obstacles):
-            news.append(Routes(tuple(route for _, route in (self._routes or {}).values())))
+            news.append(Routes(tuple(route for *_, route in (self._routes or {}).values())))
         if now.alerts is not self._alerts:  # той самий словник — ті самі тривоги, складати їх заново не треба
             self._alerts = now.alerts
             threats = tuple(map(_threat, sorted(now.alerts.values(), key=_urgency)))
@@ -69,12 +69,18 @@ class News:
         changed = known is None or len(known) != len(now.flight.flying)
         for one in now.flight.flying:
             made_of = one, obstacles, ground
-            route = (known or {}).get(one.aircraft.id)
-            if route is None or route[0] != made_of:
-                route, changed = (made_of, motion.lay_out(one, now.flight.time, ground, obstacles)), True
-            routes[one.aircraft.id] = route
+            time, id = now.flight.time, one.aircraft.id
+            route = (known or {}).get(id)
+            if route is None or route[0] != made_of or _other_lap(one, route[1], time, route[2]):
+                route, changed = (made_of, time, motion.lay_out(one, time, ground, obstacles)), True
+            routes[id] = route
         self._routes = routes
         return changed
+
+
+def _other_lap(one: Flying, made_at: float, time: float, route: Route) -> bool:
+    """Хто літає по колу, для того кінець маршруту — це кінець теперішнього кола."""
+    return one.aircraft.at_end is AtEnd.REPEAT and route.ends is not None and not made_at <= time < route.ends
 
 
 def frame(now: Situation, ground: Ground, state: State, rate: float, since: float, till: float) -> Frame:

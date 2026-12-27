@@ -54,6 +54,18 @@ test("відмову видно, доки не вдасться наступна
   expect(store.state().refused).toBeNull();
 });
 
+test("помилку програми видно, доки не вдасться наступна команда", async () => {
+  const { store, refused, ready } = opened();
+  await ready;
+  store.receive({ type: "problem", code: "internal" });
+  refused.value = "not_flying";
+  await store.send({ type: "pause" });
+  expect(store.state().problem).toBe("internal");
+  refused.value = null;
+  await store.send({ type: "start" });
+  expect(store.state().problem).toBeNull();
+});
+
 test("програма іншої версії — це проблема, а не мовчання", () => {
   const store = new Store();
   store.receive({ type: "hello", contract: 999 });

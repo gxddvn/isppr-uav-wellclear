@@ -56,12 +56,12 @@ class SessionThread(threading.Thread):
         # Не встигаємо — політ іде повільніше, але жодного кроку не пропускаємо
         self._next_frame = max(self._next_frame + steps * STEP_S / self._session.rate, now())
         try:
-            updates = [update for _ in range(steps) for update in self._session.advance()]
+            for _ in range(steps):
+                self._send(*self._session.advance())  # одразу: якщо зламається наступний крок, ці новини вже там
         except Exception:
             self._pause_after_error()
-            self._send(Problem(code=ProblemCode.INTERNAL), self._session.frame())
-        else:
-            self._send(*updates, self._session.frame())
+            self._send(Problem(code=ProblemCode.INTERNAL))
+        self._send(self._session.frame())
 
     @property
     def _steps(self) -> int:
@@ -80,19 +80,18 @@ class SessionThread(threading.Thread):
             self._next_frame = now() + self._steps * STEP_S / self._session.rate
 
     def _execute(self, message: PageMessage) -> None:
-        if isinstance(message.command, Open):
-            self._send(Hello(), *self._session.everything(), Reply(message.number))
-            return
         try:
+            if isinstance(message.command, Open):
+                self._send(Hello(), *self._session.everything(), Reply(message.number))
+                return
             done = self._session.execute(message.command)
+            self._send(*done.updates, Reply(message.number, created=done.created))
         except Refused as refused:
             reply = Reply(message.number, refused=refused.reason, least=refused.least, most=refused.most)
             self._send(reply)
         except Exception:
             self._pause_after_error()
             self._send(self._session.frame(), Reply(message.number, refused=ProblemCode.INTERNAL))
-        else:
-            self._send(*done.updates, Reply(message.number, created=done.created))
 
     def _send(self, *messages: ProgramMessage) -> None:
         for message in messages:

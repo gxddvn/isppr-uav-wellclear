@@ -115,7 +115,7 @@ class Session:
                 self._bring_back(self._edits.can_redo, self._edits.forth, Refusal.NOTHING_TO_REDO)
             case SetControl(control=control) if self.flying:
                 self._scenario = replace(self._scenario, control=control)
-                self._edits.set_control(control)
+                self._edits.set_control(self._scenario)
             case _:
                 created = self._edit(command)
         return Done([*self._news(), self.frame()], created)

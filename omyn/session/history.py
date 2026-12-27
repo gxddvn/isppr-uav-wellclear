@@ -6,7 +6,7 @@ from collections import deque
 from dataclasses import dataclass, replace
 
 from omyn.core import config
-from omyn.core.world import Control, Scenario
+from omyn.core.world import Scenario
 from omyn.session.situation import Situation
 
 SECOND = round(1 / config.STEP_S)  # кроків
@@ -105,7 +105,16 @@ class Edits:
         self._done = [past for past in self._done if not past.only_flight]
         self._undone = [past for past in self._undone if not past.only_flight]
 
-    def set_control(self, control: Control) -> None:
-        """У польоті перемикач — не правка: скасування інших правок не має його перекидати."""
-        self._done = [replace(past, scenario=replace(past.scenario, control=control)) for past in self._done]
-        self._undone = [replace(past, scenario=replace(past.scenario, control=control)) for past in self._undone]
+    def set_control(self, scenario: Scenario) -> None:
+        """
+        У польоті перемикач — не правка: скасування інших правок не має його перекидати. scenario — уже з новим
+        перемикачем. Правок, які міняли лише його, після цього немає: скасувати їх означало б нічого не зробити.
+        """
+        for pasts in (self._done, self._undone):
+            following, kept = scenario, []
+            for past in reversed(pasts):
+                before = replace(past.scenario, control=scenario.control)
+                if before != following:
+                    kept.append(replace(past, scenario=before))
+                following = before
+            pasts[:] = reversed(kept)
