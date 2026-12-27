@@ -4,6 +4,7 @@ import { objectName, text } from "../../texts";
 import { across, EDGE, line, type Plan, up } from "./plan";
 
 const REACH = 13; // точок екрана навколо кружечка, куди ще можна влучити
+const CLICK = 4; // менший рух миші — це клік: рука ледь здригнулася
 const LIFT = 21; // вільне місце над кружечком для стрілки
 
 interface HeightsProps {
@@ -42,7 +43,8 @@ export function Heights({ plan, aircraft, route }: HeightsProps) {
     const { signal } = release;
     let altitude = from;
     const move = ({ clientY }: globalThis.PointerEvent) => {
-      altitude = snapped(from + (press.clientY - clientY) * perPixel, perPixel, { least: 0, most: HIGHEST });
+      const by = press.clientY - clientY;
+      altitude = Math.abs(by) < CLICK ? from : snapped(from + by * perPixel, perPixel, { least: 0, most: HIGHEST });
       setDrag({ point, altitude });
     };
     const drop = async () => {

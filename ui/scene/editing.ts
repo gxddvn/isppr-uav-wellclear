@@ -260,6 +260,7 @@ export class Editing {
 
   #pointGrip(aircraft: Aircraft, point: number, change: (to: Pixel) => PointChange | null): Grip {
     const { id } = aircraft;
+    const before = this.#aircraftBy(id)?.route;
     let route = aircraft.route;
     return this.#hold(
       (to) => {
@@ -268,7 +269,8 @@ export class Editing {
         route = changed(aircraft, point, now);
         return { id, point, change: {}, route };
       },
-      () => this.#store.send({ type: "set_route", id, route }),
+      // Доки тягнули, сцену змінили клавішами, наприклад скасували правку: старий маршрут її стер би
+      async () => (this.#aircraftBy(id)?.route === before ? this.#store.send({ type: "set_route", id, route }) : null),
     );
   }
 
