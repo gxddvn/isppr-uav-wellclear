@@ -23,8 +23,9 @@ GUESSES = (
     Maneuver(Action.CLIMB, config.GUESS_CLIMB),
     Maneuver(Action.DESCEND, config.GUESS_CLIMB),
 )
-ROUGHLY = 4  # швидкий відбір бере кожну четверту мить
-ROUGH_ERROR = 0.75  # на стільки зон він може помилитися, коли обидва круто повертають
+# Швидкий відбір. Наші числа: перевірено, що результат той самий, що й без нього
+ROUGHLY = 4  # бере кожну четверту мить
+ROUGH_ERROR = 0.75  # на стільки зон може помилитися, коли обидва круто повертають
 SWERVE = 2 * np.sin(np.radians(config.GUESS_TURN / 2))  # на яку частку шляху такий поворот відводить убік
 
 Rows = NDArray[np.int64]
@@ -76,6 +77,7 @@ class Futures:
         self._now = np.array([one.track.places(flight.time + self._times) for one in flight.flying])
         self._guessed: dict[int, Numbers] = {}
         self._advised: dict[int, Numbers] = {}
+        self._low, self._high = self._now.min(axis=-1), self._now.max(axis=-1)  # коробка, в якій апарат буде весь час
         self._drones = np.array([one.aircraft.is_drone for one in flight.flying], dtype=bool)
         self._center = np.array([(one.x, one.y, (one.top + one.bottom) / 2) for one in obstacles]).reshape(-1, 3)
         self._size = np.array([(one.radius, (one.top - one.bottom) / 2) for one in obstacles]).reshape(-1, 2)
@@ -90,16 +92,24 @@ class Futures:
 
     def follow(self, id: str, maneuver: Maneuver) -> None:
         """Цьому дронові вже порадили: наступні мають розійтися з ним і тоді, коли він послухає."""
-        self._advised[self._rows[id]] = self._own(self._rows[id], [maneuver])[0]
+        row = self._rows[id]
+        self._advised[row] = path = self._own(row, [maneuver])[0]
+        self._low[row] = np.minimum(self._low[row], path.min(axis=-1))
+        self._high[row] = np.maximum(self._high[row], path.max(axis=-1))
+
+    def stays(self, id: str) -> bool:
+        """Чи апарат висітиме на місці, скільки бачить прогноз."""
+        return id in self._rows and float(np.ptp(self._now[self._rows[id]], axis=-1).max()) <= config.STAYS
 
     def path(self, id: str, maneuver: Maneuver) -> tuple[tuple[float, float, float], ...]:
         """Де він буде щосекунди, якщо зробить цей маневр: x, y, висота."""
         [own] = self._own(self._rows[id], [maneuver])
         return tuple((float(x), float(y), float(z)) for x, y, z in own.T[:: round(1 / config.FORECAST_STEP_S)])
 
-    def try_out(self, id: str, maneuvers: Sequence[Maneuver]) -> Outcome:
+    def try_out(self, id: str, maneuvers: Sequence[Maneuver], after: float = 0.0) -> Outcome:
+        """after — через скільки секунд почати маневр."""
         row = self._rows[id]
-        own = self._own(row, maneuvers)
+        own = self._own(row, maneuvers, after)
         others = self._nearby(row, own)
         closest = self._closest(row, own, others)
         advised = np.array([self._advised.get(other, self._now[other]) for other in others]).reshape(-1, *own.shape[1:])
@@ -141,22 +151,29 @@ class Futures:
         return None
 
     # --- шляхи: рядок, вісь, мить ---
-    def _own(self, row: int, maneuvers: Sequence[Maneuver]) -> Numbers:
+    def _own(self, row: int, maneuvers: Sequence[Maneuver], after: float = 0.0) -> Numbers:
         """Рядок — маневр. «Летіти, як летів» — той самий шлях, яким апарат летить зараз."""
-        now = self._states[row]
-        drawn = iter(self._draw(row, [Order.begin(one, now) for one in maneuvers if one.action is not Action.KEEP]))
+        now = self._flight.flying[row].track.state(self._flight.time + after)
+        orders = [Order.begin(one, now) for one in maneuvers if one.action is not Action.KEEP]
+        drawn = iter(self._draw(row, orders, after))
         return np.array([self._now[row] if one.action is Action.KEEP else next(drawn) for one in maneuvers])
 
-    def _draw(self, row: int, orders: Sequence[Order]) -> Numbers:
-        one, time = self._flight.flying[row], self._flight.time
-        now, aim, until = self._states[row], one.track.aim(time), time + self._seconds
-        tracks = [draw(one.aircraft, now, time, aim, order, self._ground, until) for order in orders]
-        return np.array([track.places(time + self._times) for track in tracks]).reshape(-1, 3, len(self._times))
+    def _draw(self, row: int, orders: Sequence[Order], after: float = 0.0) -> Numbers:
+        track, begin = self._flight.flying[row].track, self._flight.time + after
+        aircraft, until = self._flight.flying[row].aircraft, self._flight.time + self._seconds
+        now, aim, later = track.state(begin), track.aim(begin), self._times >= after
+        paths = np.repeat(self._now[row][None], len(orders), axis=0)  # доки маневр не почався, шлях той самий
+        for path, order in zip(paths, orders, strict=True):
+            drawn = draw(aircraft, now, begin, aim, order, self._ground, until)
+            path[:, later] = drawn.places(self._flight.time + self._times[later])
+        return paths
 
     def _guesses(self, row: int) -> Numbers:
         if row not in self._guessed:
-            now = self._states[row]
-            self._guessed[row] = self._draw(row, [Order.begin(one, now) for one in GUESSES])
+            hangs = self._states[row].speed == 0  # хто висить, той не поверне: полетіти кудись — це вже новий план
+            turns = (Action.LEFT, Action.RIGHT)
+            guesses = [Maneuver(Action.KEEP) if hangs and one.action in turns else one for one in GUESSES]
+            self._guessed[row] = self._own(row, guesses)
         return self._guessed[row]
 
     # --- інші апарати ---
@@ -167,7 +184,7 @@ class Futures:
         speeds = np.array([state.speed for state in self._states])
         aside = config.FAR_AWAY * radius + SWERVE * speeds * self._seconds
         spare = np.stack((aside, aside, config.FAR_AWAY * height + config.GUESS_CLIMB), axis=1)
-        near = ((self._now.min(axis=2) - spare <= high) & (self._now.max(axis=2) + spare >= low)).all(axis=1)
+        near = ((self._low - spare <= high) & (self._high + spare >= low)).all(axis=1)
         near[row] = False
         return np.flatnonzero(near)
 

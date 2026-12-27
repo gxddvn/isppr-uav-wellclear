@@ -11,7 +11,18 @@ from omyn.core.advisor import Criterion, Futures, advise, candidates
 from omyn.core.advisor.criteria import hurwicz, judge, laplace, savage, wald
 from omyn.core.encounter import encounters
 from omyn.core.motion import Action, Maneuver, State
-from omyn.core.world import NO_DISTRICTS, Aircraft, Control, Ground, Kind, Obstacle, ObstacleKind, Place, Scenario
+from omyn.core.world import (
+    NO_DISTRICTS,
+    Aircraft,
+    Control,
+    Ground,
+    Kind,
+    Obstacle,
+    ObstacleKind,
+    Place,
+    Scenario,
+    Waypoint,
+)
 from omyn.session import Events, Refusal, Refused, Session, Suggestions, Threats
 from omyn.session import commands as do
 
@@ -290,6 +301,35 @@ def test_two_drones_part_when_both_listen_and_when_one_does(altitude, bearing):
         assert closest_zones(session, 100) >= 1
 
 
+def test_advised_path_counts_even_far_from_the_usual_one():
+    """Між ними 1800 м, і прямі шляхи не зійдуться ніколи. Але один послухає поради й полетить назустріч."""
+    a = Aircraft("a", Kind.QUADCOPTER, 1, Place(0, 0, 60, 0), 15)
+    b = Aircraft("b", Kind.QUADCOPTER, 2, Place(1800, 0, 60, 0), 15)
+    scenario = Scenario((a, b))
+    ground = Ground(scenario, NO_DISTRICTS)
+    futures = Futures(motion.begin(scenario, ground), (), ground)
+    futures.follow("b", Maneuver(Action.LEFT, 90))
+    [towards] = futures.try_out("a", [Maneuver(Action.RIGHT, 90)]).violated
+    assert (towards[0], towards[-1]) == (False, True)
+
+
+def test_waiting_does_not_move_a_hanging_drone():
+    """Дрон висить на шляху. Зависнути перед ним означало б чекати вічно."""
+    me = Aircraft("me", Kind.QUADCOPTER, 1, Place(0, 0, 60, 0), 14)
+    session, suggestions = until_advised(Scenario((me, Aircraft("h", Kind.QUADCOPTER, 2, Place(0, 900, 60, 0), 0))))
+    offered = {option.maneuver.action for one in suggestions if one.id == "me" for option in one.options}
+    assert Action.LEFT in offered
+    assert not offered & {Action.HOVER, Action.SLOWER}
+
+
+def test_hanging_drone_is_not_expected_to_fly_away():
+    me = Aircraft("me", Kind.QUADCOPTER, 1, Place(0, 0, 60, 0), 14)
+    scenario = Scenario((me, Aircraft("h", Kind.QUADCOPTER, 2, Place(80, 1000, 60, 174), 0)))
+    ground = Ground(scenario, NO_DISTRICTS)
+    outcome = Futures(motion.begin(scenario, ground), (), ground).try_out("me", [Maneuver(Action.KEEP)])
+    assert not outcome.violated.any()  # інакше «трохи поверне» вивело б його просто назустріч
+
+
 def test_second_drone_knows_what_the_first_was_told():
     """Обом «вище на 20» — і вони знову на одній висоті."""
     scenario = two_drones()
@@ -365,6 +405,33 @@ def test_program_waits_for_an_answer():
     [done] = events(session, "maneuver")
     assert (done.time, done.one, done.by) == (suggestion.act_at, "wing", "program")
     assert last(session, Suggestions).suggestions == ()
+
+
+def test_program_has_time_for_everyone():
+    """Двадцять пар летять лоб у лоб, і до порушення лише 13 секунд. Чужі маневри нікого не затримують."""
+    pairs = [
+        Aircraft(f"{name}{n}", Kind.QUADCOPTER, n + 1, Place(n % 10 * 2000, n // 10 * 3000 + y, 70, course), 14)
+        for n in range(20)
+        for name, y, course in (("a", 0, 0), ("b", 400, 180))
+    ]
+    session = Session(Scenario(tuple(pairs), control=Control.ACT))
+    session.execute(do.Start())
+    fly(session, 30)
+    assert len(events(session, "maneuver")) == 20  # відвернув один із пари, другому вже нічого не загрожує
+    assert {event.level for event in events(session, "threat")} <= {"warning", "danger"}
+
+
+def test_program_does_not_wait_until_it_is_too_late():
+    """Єдиний безпечний маневр — ліворуч на 90°, і за дев'ять секунд його вже не буде. Чекати десять не можна."""
+    quad = Aircraft("quad", Kind.QUADCOPTER, 1, Place(823.7, -198.3, 104.76, 285.94), 11.5139)
+    way = (Waypoint(-640.9, -460.5, 100.76), Waypoint(-1381.4, 843.9, 100.76))
+    helicopter = Aircraft("heli", Kind.HELICOPTER, 2, Place(2197.9, 689.6, 100.76, 247.95), 36.6726, way)
+    session, [suggestion] = until_advised(Scenario((quad, helicopter), control=Control.ACT))
+    promised = suggestion.act_at
+    fly(session, 90)
+    [first, *_] = events(session, "maneuver")
+    assert first.time < promised
+    assert {event.level for event in events(session, "threat")} <= {"warning", "danger"}
 
 
 def test_program_does_what_it_advised():

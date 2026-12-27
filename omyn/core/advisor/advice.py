@@ -39,15 +39,29 @@ class Advice:
         return self.options[0].maneuver
 
 
+def can_wait(futures: Futures, advice: Advice, waiting_helps: bool, seconds: float) -> bool:
+    """
+    Чи лишиться за стільки секунд хоч один безпечний маневр. Якщо його немає вже зараз, поспішати нікуди: гірше
+    однаково, а порада ще може змінитися.
+    """
+    if not any(option.safe for option in advice.options):
+        return True
+    outcome = futures.try_out(advice.id, _tried(futures, advice.id, waiting_helps), seconds)
+    return not bool(outcome.violated[:, 0].all())
+
+
+def _tried(futures: Futures, id: str, waiting_helps: bool) -> list[Maneuver]:
+    tried = candidates(*futures.aircraft(id))
+    return [one for one in tried if waiting_helps or one.action not in (Action.HOVER, Action.SLOWER)]
+
+
 def advise(futures: Futures, id: str, risk: float, waiting_helps: bool, before: Maneuver | None = None) -> Advice:
     """
     Порада одному дронові. waiting_helps — чи загроза мине, якщо перечекати: перешкода нікуди не дінеться.
     before — що радили перед цим: доки інше не стало помітно кращим, порада не міняється.
     """
-    aircraft, now, floor = futures.aircraft(id)
-    tried = candidates(aircraft, now, floor)
-    if not waiting_helps:
-        tried = [one for one in tried if one.action not in (Action.HOVER, Action.SLOWER)]
+    _, now, _ = futures.aircraft(id)
+    tried = _tried(futures, id, waiting_helps)
     outcome = futures.try_out(id, tried)
     criterion, scores = judge(outcome.payoff, risk, config.SAFE_PAYOFF)
     scores = scores - np.array([cost(one, now) for one in tried]) * (1 - risk)

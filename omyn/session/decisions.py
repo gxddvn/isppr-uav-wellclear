@@ -9,7 +9,7 @@ from collections.abc import Collection
 from dataclasses import replace
 
 from omyn.core import config, motion
-from omyn.core.advisor import Futures, advise, within_limits
+from omyn.core.advisor import Futures, advise, can_wait, within_limits
 from omyn.core.alerts import Level, level_of
 from omyn.core.encounter import Encounter, Meeting
 from omyn.core.motion import Action, Flight, Flying, Maneuver, Order
@@ -36,20 +36,26 @@ def decide(now: Situation, scenario: Scenario, ground: Ground, all_at_once: bool
     if not threats:
         return now
 
-    turn = threats if all_at_once else _most_urgent(proposals, threats, now.flight.step)
-    futures, flight = Futures(now.flight, scenario.obstacles, ground), now.flight
-    for one in flight.flying:  # по черзі: порада кожному зважає на поради попереднім
+    turn = threats if all_at_once else _most_urgent(now, threats)
+    futures = Futures(now.flight, scenario.obstacles, ground)
+    asked: list[str] = []
+    for one in now.flight.flying:  # по черзі: порада кожному зважає на поради попереднім
         id = one.aircraft.id
-        if id in turn:
-            proposal = _propose(futures, one, now, threats[id], scenario.control)
-            proposals = {**proposals, id: proposal}
-            best = proposal.advice.best
-            if proposal.act_at is not None and proposal.act_at <= flight.time and best.action is not Action.KEEP:
-                # Лише один за раз: решті тепер, може, вже нічого й не загрожує. Якщо ні, вони зроблять своє наступного
-                return _carry_out(replace(now, proposals=proposals), scenario, ground, id, best, By.PROGRAM)
-        if id in proposals:
-            futures.follow(id, proposals[id].advice.best)
-    return replace(now, proposals={id: proposals[id] for id in threats if id in proposals})
+        if id in turn and id in threats:
+            proposal = _propose(futures, one, now, threats, scenario.control)
+            now = replace(now, proposals={**now.proposals, id: proposal})
+            if _overdue(proposal, now.flight.time):
+                now = _carry_out(now, scenario, ground, id, proposal.advice.best, By.PROGRAM)
+                # Він летить інакше: комусь тепер, може, вже нічого не загрожує, а комусь треба інший маневр
+                threats = {id: met for id, met in _threats(now).items() if id not in declined}
+                futures = Futures(now.flight, scenario.obstacles, ground)
+                for before in asked:
+                    if before in now.proposals:
+                        futures.follow(before, now.proposals[before].advice.best)
+        if id in now.proposals:
+            futures.follow(id, now.proposals[id].advice.best)
+            asked.append(id)
+    return now
 
 
 def follow(now: Situation, scenario: Scenario, ground: Ground, id: str, maneuver: Maneuver) -> Situation:
@@ -111,21 +117,35 @@ def _flying_otherwise(now: Situation, ground: Ground, one: Flying, order: Order)
 
 
 def _propose(
-    futures: Futures, one: Flying, now: Situation, threats: Collection[Encounter], control: Control
+    futures: Futures, one: Flying, now: Situation, threats: dict[str, list[Encounter]], control: Control
 ) -> Proposal:
     id, time = one.aircraft.id, now.flight.time
-    before = now.proposals.get(id)
+    mine, before = threats[id], now.proposals.get(id)
     maneuver = before.advice.best if before else KEEP if one.order(time) else None
-    fixed = any(met.meeting in (Meeting.OBSTACLE, Meeting.ZONE) for met in threats)
-    risk = max(assess(met).value for met in threats)
-    advice = advise(futures, id, risk, waiting_helps=not fixed, before=maneuver)
+    waiting_helps = not any(_stays(met, id, futures) for met in mine)
+    risk = max(assess(met).value for met in mine)
+    advice = advise(futures, id, risk, waiting_helps, before=maneuver)
     act_at = None
     if control is Control.ACT:
-        danger = max(level_of(met).rank for met in threats) >= Level.DANGER.rank
+        danger = max(level_of(met).rank for met in mine) >= Level.DANGER.rank
         act_at = time + (config.SILENCE_DANGER_S if danger else config.SILENCE_WARNING_S)
         if before and before.act_at is not None:
             act_at = min(act_at, before.act_at)
+        # Наступного разу черга дійде сюди не одразу, якщо загроза в багатьох
+        again = (len(threats) // config.ADVISE_AT_ONCE + 1) * config.ADVISE_EVERY_S
+        if act_at > time and not can_wait(futures, advice, waiting_helps, again):
+            act_at = time
     return Proposal(advice, futures.path(id, advice.best), now.flight.step, act_at)
+
+
+def _overdue(proposal: Proposal, time: float) -> bool:
+    """Оператор мовчить надто довго, і програма має маневрувати сама."""
+    return proposal.act_at is not None and proposal.act_at <= time and proposal.advice.best.action is not Action.KEEP
+
+
+def _stays(met: Encounter, id: str, futures: Futures) -> bool:
+    """Чи загроза стоїть на місці: перечекати її не вийде."""
+    return met.meeting in (Meeting.OBSTACLE, Meeting.ZONE) or futures.stays(met.other if met.one == id else met.one)
 
 
 def _threats(now: Situation) -> dict[str, list[Encounter]]:
@@ -146,7 +166,17 @@ def _still_declined(now: Situation) -> dict[str, dict[tuple[str, str], Level]]:
     return declined
 
 
-def _most_urgent(proposals: dict[str, Proposal], threats: Collection[str], step: int) -> Collection[str]:
-    """Кому рахувати пораду зараз. Усім одразу довго, тому спершу ті, хто її ще не має, тоді ті, чия найстаріша."""
-    waiting = [id for id in threats if id not in proposals or proposals[id].step < step]
-    return sorted(waiting, key=lambda id: proposals[id].step if id in proposals else -1)[: config.ADVISE_AT_ONCE]
+def _most_urgent(now: Situation, threats: dict[str, list[Encounter]]) -> Collection[str]:
+    """
+    Кому рахувати пораду зараз: усім одразу довго. Спершу ті, хто її ще не має або вже мав би маневрувати, і що
+    ближче порушення, то раніше. Далі ті, чия порада найстаріша.
+    """
+
+    def order(id: str) -> tuple[bool, float]:
+        proposal = now.proposals.get(id)
+        if proposal is None or _overdue(proposal, now.flight.time):
+            return False, min(met.violation_in or 0.0 for met in threats[id])
+        return True, proposal.step
+
+    waiting = [id for id in threats if id not in now.proposals or now.proposals[id].step < now.flight.step]
+    return sorted(waiting, key=order)[: config.ADVISE_AT_ONCE]
