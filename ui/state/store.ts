@@ -67,11 +67,15 @@ export interface PageState {
   readonly camera: { readonly mode: CameraMode; readonly course: number };
   readonly covered: Covered;
   readonly refused: Reply["refused"];
-  readonly problem: ProblemCode | "other_version" | null;
+  readonly problem: ProblemCode | Lasting | null;
 }
 
 // Про ці відмови не кажемо словами: на першу є питання, а другу людина вибрала сама
 const SILENT: readonly Reply["refused"][] = ["unsaved", "not_chosen"];
+
+/** Біди, які не минають після наступної вдалої команди: інша версія сторінки й комп'ютер без 3D-графіки. */
+type Lasting = "other_version" | "no_graphics";
+const LASTING: readonly PageState["problem"][] = ["other_version", "no_graphics"] satisfies Lasting[];
 
 /** Що сцена вміє для панелей. */
 interface Helm {
@@ -137,13 +141,17 @@ export class Store {
     await this.send({ type: "open" });
   }
 
+  /** Сцену намалювати не вдалося. Решта програми працює, тож людина має побачити чому. */
+  cannotDraw(): void {
+    this.#change({ problem: "no_graphics" });
+  }
+
   async send(command: Command): Promise<Reply | null> {
     const reply = await this.ask(command);
     if (!reply) return null;
     const refused = SILENT.includes(reply.refused) ? null : reply.refused;
-    // Команда вдалася — отже, попередня помилка вже позаду. Іншу версію програми це не виправить
-    const { problem } = this.#state;
-    this.#change({ refused, problem: refused || problem === "other_version" ? problem : null });
+    const { problem } = this.#state; // команда вдалася — отже, попередня помилка вже позаду
+    this.#change({ refused, problem: refused || LASTING.includes(problem) ? problem : null });
     return reply;
   }
 

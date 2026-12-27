@@ -1,6 +1,7 @@
 """Запуск програми."""
 
 import logging
+import os
 import signal
 import sys
 from pathlib import Path
@@ -22,8 +23,14 @@ from omyn.session import Session
 
 logger = logging.getLogger(__name__)
 
+CHROMIUM = "QTWEBENGINE_CHROMIUM_FLAGS"
+# Немає відеокарти чи її драйвера — сцену малює процесор: повільно, але видно. Сам Chromium цього не робить, бо для
+# чужих сторінок так небезпечно, а в нас лише своя
+DRAW_WITHOUT_CARD = "--enable-unsafe-swiftshader"
+
 
 def create_application() -> QApplication:
+    os.environ[CHROMIUM] = f"{os.environ.get(CHROMIUM, '')} {DRAW_WITHOUT_CARD}".strip()
     register_scheme()
     application = QApplication(sys.argv[:1])
     application.setApplicationName(TITLE)

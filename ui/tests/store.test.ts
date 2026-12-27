@@ -95,6 +95,14 @@ async function answering(...answers: { refused?: Reply["refused"]; created?: str
   return { store, sent, after: () => sent.slice(1) };
 }
 
+test("3D-графіки немає — людина знає чому, хоч би що натискала", async () => {
+  const { store, ready } = opened();
+  await ready;
+  store.cannotDraw();
+  await store.send({ type: "start" });
+  expect(store.state().problem).toBe("no_graphics");
+});
+
 test("незбережене: зберегти й піти далі", async () => {
   const { store, after } = await answering({ refused: "unsaved" });
   await store.leave({ type: "new_scene" });
