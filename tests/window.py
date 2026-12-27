@@ -11,30 +11,36 @@
 import argparse
 import http.server
 import json
+import logging
 import os
 import sys
 import threading
 import time
 import urllib.request
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import ClassVar
 
-from PySide6.QtCore import QEventLoop, QPoint, Qt, QTimer
+from PySide6.QtCore import QEventLoop, QPoint, QPointF, Qt, QTimer
+from PySide6.QtGui import QWheelEvent
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
+from scenarios import CROSSING
 
+from omyn.data import KYIV
 from omyn.data.cities import Cities
 from omyn.desktop import log
 from omyn.desktop.first_scene import first_scene
 from omyn.desktop.main import create_application
 from omyn.desktop.page_build import build_if_needed
 from omyn.desktop.window import Window
-from omyn.session import Session, Update
+from omyn.session import Session, Suggestions, Update, commands
 
 SIZE = (1024, 740)  # як на GitHub у Windows. Таке вікно майже квадратне, і сцену по боках видно найменше
 BUSY_S = 0.3  # стільки програма рахує без перерви раз на секунду
 MEASURE_S = 4
-LABEL_GAP = 24  # підпис висить на стільки точок нижче за апарат, ui/scene/scene.ts
+PLAY, BEST = ".profile button.main", ".choice.best"
 SMOOTH_FPS = 50
 LONGEST_MS = 100  # довша пауза між кадрами — вже ривок
 
@@ -75,10 +81,24 @@ class BusySession(Session):
         return super().advance()
 
 
-class Check:
+class Complaints(logging.Handler):
+    """Запам'ятовує, на що скаржиться відеокарта: сцену видно й тоді, коли якась лінія не намалювалася."""
+
     def __init__(self) -> None:
-        self.session = BusySession(*first_scene(Cities(Path("немає"))))  # лише те, що йде разом із програмою
-        self.window = Window(self.session)
+        super().__init__()
+        self.heard: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if "WebGL: " in record.getMessage():
+            self.heard.append(record.getMessage())
+
+
+class Check:
+    def __init__(self, session: BusySession, cities: Cities) -> None:
+        self.complaints = Complaints()
+        logging.getLogger("omyn.page").addHandler(self.complaints)
+        self.session = session
+        self.window = Window(self.session, cities)
         self.window.resize(*SIZE)
         self.heard: list[dict] = []
         self.window.program.message.connect(lambda text: self.heard.append(json.loads(text)))
@@ -91,6 +111,19 @@ class Check:
                 return result
             self.pause(0.02)
         raise AssertionError(f"не дочекалися: {what}")
+
+    def told(self, kind: str, part: str) -> bool:
+        """Чи є ці слова в останньому такому повідомленні програми."""
+        said = [message for message in self.heard if message["type"] == kind]
+        return bool(said) and part in json.dumps(said[-1], separators=(",", ":"))
+
+    def close(self) -> None:
+        self.window.close()
+        self.pause(0.2)  # вікно прибирає сторінку вже після закриття
+        problems = [message for message in self.heard if message["type"] == "problem"]
+        assert not problems, problems
+        logging.getLogger("omyn.page").removeHandler(self.complaints)
+        assert not self.complaints.heard, f"відеокарта: {self.complaints.heard[0]}, разів: {len(self.complaints.heard)}"
 
     def frames(self) -> list[dict]:
         return [message for message in self.heard if message["type"] == "frame"]
@@ -110,6 +143,19 @@ class Check:
 
     def click(self, x: float, y: float) -> None:
         QTest.mouseClick(self.window.view.focusProxy(), Qt.MouseButton.LeftButton, pos=QPoint(round(x), round(y)))
+
+    def press(self, selector: str) -> None:
+        """Натиснути мишею посередині кнопки."""
+        box = self.box(selector)
+        assert box, f"немає {selector}"
+        self.click(box["left"] + box["width"] / 2, box["top"] + box["height"] / 2)
+
+    def turn_wheel(self, x: float, y: float, steps: int) -> None:
+        target = self.window.view.focusProxy()
+        at, buttons, keys = QPointF(x, y), Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier
+        phase, delta = Qt.ScrollPhase.NoScrollPhase, QPoint(0, 120 * steps)
+        event = QWheelEvent(at, QPointF(target.mapToGlobal(at)), QPoint(), delta, buttons, keys, phase, False)
+        QApplication.sendEvent(target, event)
 
     def box(self, selector: str) -> dict[str, float] | None:
         found = self.js(
@@ -165,25 +211,45 @@ def fps(gaps: list[float]) -> float:
 
 
 def run(photo: str | None, smooth: bool) -> None:
-    check = Check()
-    check.wait("сцену з апаратами", lambda: check.box(".label[data-aircraft=a1]") and check.box(".panel"))
+    cities = Cities(Path("немає"))  # лише те, що йде разом із програмою
+    check = Check(BusySession(*first_scene(cities)), cities)
+    check.wait("сцену з апаратами", lambda: check.box(".mark[data-id=a1]") and check.box(".profile"))
     print("✓ сцену показано")
+    check.wait("карту міста", lambda: check.box(".scene[data-city]"))
+    print("✓ карту міста завантажено")
 
-    button = check.box("button.main")
-    assert button
-    check.click(button["left"] + button["width"] / 2, button["top"] + button["height"] / 2)
+    check.press(PLAY)
     check.wait("політ після «Старт»", lambda: check.frames()[-1]["time"] >= 1)
     first, last = (json.dumps(message["aircraft"]) for message in (check.frames()[-20], check.frames()[-1]))
     assert first != last, "апарати стоять на місці"
     print("✓ Python рухає апарати, сторінка отримує знімки")
 
     for aircraft in ("a1", "a2"):
-        label = check.box(f".label[data-aircraft={aircraft}]")
-        assert label
-        check.click(label["left"] + label["width"] / 2, label["top"] - LABEL_GAP)
-        chosen = f".label.selected[data-aircraft={aircraft}]"
+        mark = check.box(f".mark[data-id={aircraft}]")  # стоїть просто на апараті
+        assert mark
+        check.click(mark["left"], mark["top"])
+        chosen = f".mark[data-id={aircraft}] .selected"
         check.wait(f"вибраний {aircraft}", lambda selector=chosen: check.box(selector), seconds=5)
     print("✓ клік по апарату вибирає його")
+
+    past = check.frames()[-1]["time"] / 2
+    scale = check.box(".rewinder")
+    assert scale
+    share = past / float(str(check.js("document.querySelector('.rewinder').max")))
+    check.click(scale["left"] + scale["width"] * share, scale["top"] + scale["height"] / 2)
+    check.wait("перемотка", lambda: check.frames()[-1]["state"] == "paused", seconds=5)
+    assert abs(check.frames()[-1]["time"] - past) < 1, "профіль перемотує не туди, куди натиснули"
+    check.press(PLAY)
+    check.wait("політ після перемотки", lambda: check.frames()[-1]["state"] == "flying", seconds=5)
+    print("✓ профіль висоти перемотує політ")
+
+    whole = ".camera button:first-child[aria-pressed=true]"
+    assert check.box(whole), "камера спочатку показує всю сцену"
+    check.turn_wheel(SIZE[0] / 2, SIZE[1] / 2, steps=2)
+    check.wait("наближення колесом", lambda: not check.box(whole), seconds=5)
+    check.press(".camera button:first-child")
+    check.wait("знову всю сцену", lambda: check.box(whole), seconds=5)
+    print("✓ камера слухається колеса й кнопки")
 
     reached = check.reached_from_page()
     assert not reached, f"сторінка дісталася до {reached}"
@@ -205,15 +271,38 @@ def run(photo: str | None, smooth: bool) -> None:
         assert picture.save(photo), f"не записано {photo}"
         print(f"  знімок: {photo}")
     image = picture.toImage()
-    left_half = range(0, image.width() // 2, 3)  # праворуч панель, а нам треба саме сцену
+    left_half = range(0, image.width() // 2, 3)
     colors = {image.pixel(x, y) for x in left_half for y in range(0, image.height(), 3)}
     assert len(colors) >= 10, f"на знімку немає сцени, кольорів лише {len(colors)}"
     print("✓ сцену видно на знімку")
 
-    check.window.close()
-    check.pause(0.2)  # вікно прибирає сторінку вже після закриття
-    problems = [message for message in check.heard if message["type"] == "problem"]
-    assert not problems, problems
+    check.close()
+    decide(cities)
+
+
+def decide(cities: Cities) -> None:
+    """Загроза: режим вибирають мишею, пораду приймають одним кліком, а політ тим часом триває."""
+    session = BusySession(replace(CROSSING, city=KYIV))
+    session.execute(commands.Start())
+    while not any(isinstance(news, Suggestions) and news.suggestions for news in session.advance()):
+        pass
+    session.execute(commands.Pause())
+    check = Check(session, cities)
+    check.wait("пораду", lambda: check.box(BEST))
+    check.press(PLAY)
+    check.wait("політ", lambda: check.frames()[-1]["state"] == "flying", seconds=5)
+    check.press(".decision .segments label:last-child")
+    check.wait("режим «маневрує сама» з відліком", lambda: check.box(".countdown"), seconds=5)
+    check.press(".decision .segments label:first-child")
+    check.wait("режим «лише радить»", lambda: not check.box(".countdown"), seconds=5)
+    print("✓ режим вибирають мишею")
+    check.press(BEST)
+    check.wait("маневр після кліку", lambda: check.told("events", '"by":"operator"'), seconds=5)
+    decided = check.frames()[-1]["time"]
+    check.wait("політ після маневру", lambda: check.frames()[-1]["time"] > decided + 0.5, seconds=5)
+    assert all(frame["state"] == "flying" for frame in check.frames()[-10:]), "політ зупинився сам"
+    print("✓ пораду приймають одним кліком, політ не зупиняється")
+    check.close()
 
 
 def main() -> int:

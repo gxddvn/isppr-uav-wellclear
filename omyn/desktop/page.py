@@ -16,6 +16,7 @@ from PySide6.QtWebEngineCore import (
     QWebEngineUrlSchemeHandler,
 )
 
+from omyn.data.cities import Cities
 from omyn.desktop.page_files import find
 
 logger = logging.getLogger("omyn.page")
@@ -42,10 +43,14 @@ def register_scheme() -> None:
 
 
 class Files(QWebEngineUrlSchemeHandler):
-    """Відповідає на omyn://app/… файлом із теки сторінки."""
+    """Відповідає на omyn://app/… файлом із теки сторінки, а на omyn://app/cities/… — картою міста."""
+
+    def __init__(self, cities: Cities, parent: QObject) -> None:
+        super().__init__(parent)
+        self._cities = cities
 
     def requestStarted(self, job: QWebEngineUrlRequestJob) -> None:
-        found = find(job.requestUrl().path())
+        found = find(job.requestUrl().path(), cities=self._cities)
         if found is None:
             logger.error("Немає файлу сторінки: %s", job.requestUrl().toString())
             job.fail(QWebEngineUrlRequestJob.Error.UrlNotFound)
@@ -66,9 +71,9 @@ class NoInternet(QWebEngineUrlRequestInterceptor):
 
 
 class Page(QWebEnginePage):
-    def __init__(self, program: QObject, parent: QObject) -> None:
+    def __init__(self, program: QObject, cities: Cities, parent: QObject) -> None:
         profile = QWebEngineProfile(parent)  # без імені: між запусками сторінка нічого не зберігає
-        self._files = Files(profile)
+        self._files = Files(cities, profile)
         self._no_internet = NoInternet(profile)
         profile.installUrlSchemeHandler(SCHEME.encode(), self._files)
         profile.setUrlRequestInterceptor(self._no_internet)

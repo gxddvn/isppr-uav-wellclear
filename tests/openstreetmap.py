@@ -59,6 +59,7 @@ TOWN = [
     way(13, (0, 0), (0, 500), highway="residential_link"),
     way(14, (0, -900), (0, 0), railway="rail"),
     way(15, (-900, -900), (900, -900), waterway="river", name="Річка"),
+    way(21, (-900, 0), (0, 0), waterway="river", tunnel="culvert", name="Річка в трубі"),
     way(16, *box(100, 100, 120, 130), building="yes"),
     way(17, *box(200, 100, 220, 130), building="no"),
     way(18, *box(-500, 300, -300, 600), leisure="park", name="Сквер"),

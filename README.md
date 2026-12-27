@@ -8,7 +8,7 @@
 
 Симулятор, який допомагає оператору безпілотника уникати зіткнень: показує політ у 3D, рахує, з ким і коли він зблизиться, і радить маневр.
 
-> **Програму перебудовуємо.** Python уже рахує політ, загрози, поради й карту будь-якого міста, але вікно показує поки що лише два апарати. Карта, панелі й редактор ще попереду.
+> **Програму перебудовуємо.** Уже є карта міста, апарати, загрози на сцені, поради та профіль висоти. Редактор сцени, збереження й вибір міста ще попереду, тож поки що відкривається одна готова сцена.
 >
 > Попередня версія працює, вона лежить за тегом [`v0.9.0`](https://github.com/gxddvn/isppr-uav-wellclear/tree/v0.9.0), там і її опис.
 
@@ -26,7 +26,7 @@ uv run omyn
 
 З іншої теки: `uv run --project <шлях до isppr-uav-wellclear> omyn`.
 
-Натисни «Старт», а потім на будь-який апарат.
+Натисни «Старт», а потім на будь-який апарат. Щоб побачити загрози й поради, відкрий готовий сценарій: `uv run python tests/demo.py dense`.
 
 Вікно перевірено на macOS.
 
@@ -48,7 +48,7 @@ uv run omyn
 
 A simulator that helps a drone operator avoid collisions. It shows a flight in 3D, works out whom the drone will come close to and when, and advises a maneuver.
 
-> **The program is being rebuilt.** Python already works out flights, threats, advice and the map of any city, but the window shows only two aircraft for now. The map, the panels and the editor are still to come.
+> **The program is being rebuilt.** The city map, the aircraft, threats on the scene, advice and the altitude profile are ready. The scene editor, saving and the choice of a city are still to come, so for now the program opens one ready scene.
 >
 > The previous version works. It is kept under the tag [`v0.9.0`](https://github.com/gxddvn/isppr-uav-wellclear/tree/v0.9.0), together with its description.
 
@@ -66,7 +66,7 @@ The first start takes longer: libraries are downloaded and the page is built. Af
 
 From another folder: `uv run --project <path to isppr-uav-wellclear> omyn`.
 
-Press Start, then click any aircraft.
+Press Start, then click any aircraft. To see threats and advice, open a ready scenario: `uv run python tests/demo.py dense`.
 
 The window has been checked on macOS.
 

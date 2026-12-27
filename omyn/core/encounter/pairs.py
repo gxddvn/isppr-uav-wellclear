@@ -29,6 +29,14 @@ class Apart:
 
     horizontal: float
     vertical: float  # плюс — інший вище
+    distance: float  # навпростець
+
+    @staticmethod
+    def of(horizontal: float, vertical: float) -> "Apart":
+        return Apart(horizontal, vertical, math.hypot(horizontal, vertical))
+
+    def rounded(self) -> "Apart":
+        return Apart(round(self.horizontal, 1), round(self.vertical, 1), round(self.distance, 1))
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,8 +121,8 @@ def _with_aircraft(flight: Flight, ahead: Ahead, known: Collection[tuple[str, st
             other=other.aircraft.id,
             meeting=_meeting(then, other.track.state(flight.time + moment)),
             size=config.WELL_CLEAR_DRONES if small[pair] else config.WELL_CLEAR_MANNED,
-            now=Apart(float(np.hypot(x[pair, 0], y[pair, 0])), float(z[pair, 0])),
-            closest=Apart(float(found.horizontal[pair]), float(found.vertical[pair])),
+            now=Apart.of(float(np.hypot(x[pair, 0], y[pair, 0])), float(z[pair, 0])),
+            closest=Apart.of(float(found.horizontal[pair]), float(found.vertical[pair])),
             closest_in=moment,
             then=then,
             zones=float(found.zones[pair]),
@@ -244,7 +252,7 @@ def _sizes(small: NDArray[np.bool_], drones: Zone, manned: Zone) -> tuple[Number
 def _to_edge(obstacle: Obstacle, now: State) -> Apart:
     horizontal = max(math.hypot(obstacle.x - now.x, obstacle.y - now.y) - obstacle.radius, 0.0)
     vertical = max(obstacle.bottom - now.altitude, 0.0) + min(obstacle.top - now.altitude, 0.0)
-    return Apart(horizontal, vertical)
+    return Apart.of(horizontal, vertical)
 
 
 def _meeting(one: State, other: State) -> Meeting:

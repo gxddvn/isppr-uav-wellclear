@@ -44,6 +44,7 @@ def main() -> int:
     folder = program_folder()
     log.write_to_file(folder)
     signal.signal(signal.SIGINT, signal.SIG_DFL)  # Ctrl+C у терміналі закриває програму
-    window = Window(Session(*first_scene(Cities(folder / "cities"))))
+    cities = Cities(folder / "cities")
+    window = Window(Session(*first_scene(cities)), cities)
     window.show()
     return application.exec()

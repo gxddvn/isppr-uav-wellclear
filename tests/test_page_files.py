@@ -4,6 +4,7 @@ import sys
 
 import pytest
 
+from omyn.data.cities import Cities
 from omyn.desktop import page_build
 from omyn.desktop.page_files import find
 
@@ -37,6 +38,15 @@ def test_page_gets_its_files(page):
 )
 def test_page_gets_nothing_else(page, address):
     assert find(address, page) is None
+
+
+def test_page_gets_maps_of_cities_and_nothing_beside_them(tmp_path):
+    (tmp_path / "secret.city.gz").write_bytes(b"")
+    cities = Cities(tmp_path)
+    path, mime = find("/cities/relation-421866.city.gz", cities=cities)
+    assert path.name == "relation-421866.city.gz" and mime == "application/gzip"
+    for wrong in ("relation-1.city.gz", "secret.city.gz", "../secret.city.gz", "relation-421866", ""):
+        assert find(f"/cities/{wrong}", cities=cities) is None
 
 
 @pytest.fixture

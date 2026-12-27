@@ -5,7 +5,9 @@ from typing import Any, Literal
 from pydantic import TypeAdapter
 
 from omyn.contract.messages import CONTRACT_VERSION, PAGE, PROGRAM
-from omyn.core.config import STEP_S
+from omyn.core import config
+from omyn.core.config import Zone
+from omyn.core.world import DRONES, Kind
 
 HEADER = "// Створено з Python: uv run python -m omyn.contract. Руками не правити.\n"
 Schema = dict[str, Any]
@@ -23,13 +25,29 @@ def types() -> str:
         [
             HEADER,
             f"export const CONTRACT_VERSION = {CONTRACT_VERSION};",
-            f"export const STEP_S = {STEP_S};\n",
+            f"export const STEP_S = {config.STEP_S};",
+            f"export const FORECAST_S = {config.FORECAST_S:g};",
+            f"export const RATES = [{', '.join(f'{rate:g}' for rate in config.RATES)}] as const;\n",
+            _zones(),
             *declared,
             f"export type PageMessage = {_object(page)};\n",
             f"export type Command = {_type(page['properties']['command'])};\n",
             f"export type ProgramMessage = {_type(program)};\n",
         ]
     )
+
+
+def _zones() -> str:
+    """Безпечні відстані навколо апаратів і від краю перешкоди, метри."""
+    drone, manned = (config.WELL_CLEAR_DRONES, config.NMAC_DRONES), (config.WELL_CLEAR_MANNED, config.NMAC_MANNED)
+    sizes = {kind.value: drone if kind in DRONES else manned for kind in Kind}
+    sizes["obstacle"] = config.WELL_CLEAR_OBSTACLE, config.NMAC_OBSTACLE
+    rows = [f"  {name}: {{ well_clear: {_zone(big)}, nmac: {_zone(small)} }}," for name, (big, small) in sizes.items()]
+    return "\n".join(["export const SAFE = {", *rows, "} as const;\n"])
+
+
+def _zone(zone: Zone) -> str:
+    return f"{{ radius: {zone.radius:g}, height: {zone.height:g} }}"
 
 
 def _schema(

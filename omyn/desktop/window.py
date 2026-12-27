@@ -5,6 +5,7 @@ from PySide6.QtGui import QCloseEvent
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QMainWindow
 
+from omyn.data.cities import Cities
 from omyn.desktop.page import HOME, Page
 from omyn.desktop.session_thread import SessionThread
 from omyn.session import Session
@@ -36,7 +37,7 @@ class Program(QObject):
 
 
 class Window(QMainWindow):
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session, cities: Cities) -> None:
         super().__init__()
         self.setWindowTitle(TITLE)
         self.resize(*SIZE)
@@ -44,7 +45,7 @@ class Window(QMainWindow):
         self.program = Program(session, self)
         self.view = QWebEngineView(self)
         self.view.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
-        self.page = Page(self.program, self.view)
+        self.page = Page(self.program, cities, self.view)
         self.view.setPage(self.page)
         self.setCentralWidget(self.view)
         self.view.load(HOME)

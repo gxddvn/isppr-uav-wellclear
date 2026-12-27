@@ -1,0 +1,148 @@
+.scene {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+.scene canvas {
+  display: block;
+}
+
+/* Точка на екрані, де стоїть предмет, і його підпис поруч. Місце щокадру ставить сцена */
+.mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+.mark[hidden],
+.label[hidden] {
+  display: none;
+}
+
+.label {
+  position: absolute;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 4px 9px;
+  border-radius: var(--round-small);
+  background: var(--card);
+  color: var(--text);
+  box-shadow: 0 1px 6px var(--shadow);
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.label .number {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.label .number:empty {
+  display: none;
+}
+
+.label.drone {
+  color: var(--main);
+}
+
+.label.selected {
+  background: var(--main);
+  color: var(--on-main);
+}
+
+.label.selected .number {
+  color: inherit;
+}
+
+.label.thing {
+  padding: 2px 6px;
+  box-shadow: none;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.fps {
+  position: absolute;
+  bottom: 4px;
+  left: 8px;
+  font-size: 11px;
+}
+
+.caption {
+  position: absolute;
+  display: flex;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+.caption span {
+  padding: 1px 7px;
+  border-radius: var(--round-small);
+  background: var(--card);
+}
+
+/* Рівень видно не лише кольором: попередження обведено штрихами, небезпеку — суцільно */
+.label.warning {
+  outline: 2px dashed var(--level);
+}
+
+.label:is(.danger, .violation, .critical) {
+  outline: 2px solid var(--level);
+}
+
+.label.alarm {
+  padding: 5px 11px;
+  outline: 0;
+  background: var(--level-fill);
+}
+
+.label.alarm .number {
+  color: var(--on-level);
+  font-size: 13px;
+}
+
+.label.advice,
+.label.advice .number {
+  color: var(--advice);
+}
+
+.label.bare {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.label.bare .number {
+  color: var(--text);
+}
+
+/* Значок на самій точці */
+.mark:is(.waypoint, .meeting)::before {
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.mark.waypoint::before {
+  width: 15px;
+  height: 15px;
+  border: 2.5px solid var(--route);
+  background: var(--card);
+}
+
+.mark.meeting::before {
+  width: 18px;
+  height: 18px;
+  border: 2.5px solid var(--level);
+  background: color-mix(in srgb, var(--level-fill) 45%, transparent);
+}

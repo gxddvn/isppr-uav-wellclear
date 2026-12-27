@@ -66,6 +66,14 @@ test("помилку програми видно, доки не вдасться
   expect(store.state().problem).toBeNull();
 });
 
+test("доки тягнуть повзунок, наступна перемотка чекає на попередню, а проміжні пропускаємо", async () => {
+  const { store, sent, ready } = opened();
+  await ready;
+  await Promise.all([store.rewind(10), store.rewind(20), store.rewind(30)]);
+  await store.rewind(5);
+  expect(sent.slice(1).map((command) => command.type === "rewind" && command.time)).toEqual([10, 30, 5]);
+});
+
 test("програма іншої версії — це проблема, а не мовчання", () => {
   const store = new Store();
   store.receive({ type: "hello", contract: 999 });

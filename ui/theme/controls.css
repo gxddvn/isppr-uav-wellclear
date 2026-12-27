@@ -1,0 +1,186 @@
+/* Кнопки, поля, списки, перемикачі й меню з усіма станами. Панелі лише розставляють їх. */
+
+.icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+:is(button, input, select):focus-visible {
+  outline: 2px solid var(--main);
+  outline-offset: 2px;
+}
+
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: var(--round-small);
+  background: var(--soft);
+  color: var(--text);
+  font: 500 14px / 1.2 var(--font);
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--soft-hover);
+}
+
+button.main {
+  background: var(--main);
+  color: var(--on-main);
+}
+
+button.main:hover {
+  background: var(--main-hover);
+}
+
+button.quiet {
+  background: none;
+}
+
+button.quiet:hover,
+button.quiet[aria-pressed="true"] {
+  background: var(--soft);
+}
+
+button.only-icon {
+  width: 40px;
+  padding: 0;
+}
+
+button:active {
+  transform: translateY(1px);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+  transform: none;
+}
+
+input:not([type="range"], [type="radio"], [type="checkbox"]),
+select {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--edge);
+  border-radius: var(--round-small);
+  background: var(--card);
+  color: var(--text);
+  font: 500 14px / 1.2 var(--font);
+}
+
+input[type="number"],
+input[inputmode="decimal"] {
+  font-family: var(--mono);
+  font-weight: 600;
+  text-align: right;
+}
+
+:is(input, select):hover:not(:disabled) {
+  border-color: var(--main);
+}
+
+:is(input, select):disabled {
+  opacity: 0.45;
+}
+
+input[aria-invalid="true"] {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+input:is([type="range"], [type="radio"], [type="checkbox"]) {
+  accent-color: var(--main);
+}
+
+/* Перемикач: один вибір з кількох, усі на очах */
+.segments {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--round);
+  background: var(--soft);
+}
+
+.segments label {
+  flex: 1;
+  padding: 9px 10px;
+  border-radius: var(--round-small);
+  text-align: center;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.segments label:has(:focus-visible) {
+  outline: 2px solid var(--main);
+  outline-offset: 2px;
+}
+
+.segments label:has(:checked) {
+  background: var(--chosen);
+  color: var(--on-chosen);
+  box-shadow: 0 1px 4px var(--shadow);
+}
+
+.segments label:not(:has(:checked)):hover {
+  background: var(--soft-hover);
+}
+
+.segments input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Меню: список дій або значень, що відкривається над сторінкою */
+.menu {
+  display: grid;
+  gap: 2px;
+  min-width: 180px;
+  padding: 6px;
+}
+
+.menu button {
+  justify-content: flex-start;
+  background: none;
+  text-align: left;
+}
+
+.menu button:hover,
+.menu button[aria-current="true"] {
+  background: var(--soft);
+}
+
+/* Рівень тривоги: значок і слово */
+.level {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--level);
+  font-weight: 600;
+}
+
+.level.filled {
+  padding: 6px 12px 6px 8px;
+  border-radius: var(--round-small);
+  background: var(--level-fill);
+  color: var(--on-level);
+}

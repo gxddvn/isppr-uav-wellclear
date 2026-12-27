@@ -197,7 +197,8 @@ def _line_of(tags: dict[str, str]) -> tuple[str, str] | None:
         return "roads", road
     if tags.get("railway") == "rail":
         return "railways", "rail"
-    if (water := tags.get("waterway")) in ("river", "stream", "canal"):
+    underground = tags.get("tunnel", "no") != "no" or tags.get("location") == "underground"
+    if (water := tags.get("waterway")) in ("river", "stream", "canal") and not underground:
         return "rivers", str(water)
     return None
 

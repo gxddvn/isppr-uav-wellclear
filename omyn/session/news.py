@@ -3,9 +3,8 @@
 from collections.abc import Mapping
 from dataclasses import replace
 
-from omyn.core import motion
+from omyn.core import config, motion
 from omyn.core.alerts import Alert, Pair
-from omyn.core.encounter import Apart
 from omyn.core.motion import Flying, Route
 from omyn.core.risk import Reason, assess
 from omyn.core.world import AtEnd, Ground, Obstacle
@@ -114,8 +113,8 @@ def _threat(alert: Alert) -> Threat:
         other=met.other,
         level=alert.level,
         meeting=met.meeting,
-        now=_rounded(met.now),
-        closest=_rounded(met.closest),
+        now=met.now.rounded(),
+        closest=met.closest.rounded(),
         closest_in=round(met.closest_in, 1),
         x=round(met.x, 1),
         y=round(met.y, 1),
@@ -130,15 +129,12 @@ def _threat(alert: Alert) -> Threat:
 def _suggestion(proposal: Proposal) -> Suggestion:
     advice = proposal.advice
     options = tuple(
-        replace(one, score=round(one.score, 2), closest=one.closest and _rounded(one.closest)) for one in advice.options
+        replace(one, score=round(one.score, 2), closest=one.closest and one.closest.rounded()) for one in advice.options
     )
     path = tuple((round(x, 1), round(y, 1), round(altitude, 1)) for x, y, altitude in proposal.path)
     act_at = None if proposal.act_at is None else round(proposal.act_at, 2)
-    return Suggestion(advice.id, advice.criterion, round(advice.risk, 2), options, path, act_at)
-
-
-def _rounded(apart: Apart) -> Apart:
-    return Apart(round(apart.horizontal, 1), round(apart.vertical, 1))
+    since = round(proposal.step * config.STEP_S, 2)
+    return Suggestion(advice.id, advice.criterion, round(advice.risk, 2), options, path, since, act_at)
 
 
 def _urgency(alert: Alert) -> tuple[float, ...]:

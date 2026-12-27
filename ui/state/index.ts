@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
-import { type PageState, Store } from "./store";
+import { type CameraMode, type CameraWish, type Covered, type PageState, Store } from "./store";
 
 export const StoreContext = createContext(new Store());
 
@@ -9,8 +9,25 @@ export function useStore(): Store {
 
 export function usePageState(): PageState {
   const store = useStore();
-  return useSyncExternalStore(store.subscribe, store.state);
+  return useSyncExternalStore(store.subscribe, store.state, store.state);
 }
 
-export type { Aircraft, AircraftNow, Kind, Scene, State } from "../link";
-export { type PageState, Store };
+export type {
+  Aircraft,
+  AircraftNow,
+  Event,
+  Frame,
+  Kind,
+  Level,
+  Obstacle,
+  Option,
+  Reason,
+  Route,
+  Scene,
+  State,
+  Suggestion,
+  Threat,
+} from "../link";
+export { FORECAST_S, RATES, SAFE } from "../link";
+export { concernOf, declinedOf, focusOf, maneuverOf, objectOf } from "./focus";
+export { type CameraMode, type CameraWish, type Covered, type PageState, Store };
