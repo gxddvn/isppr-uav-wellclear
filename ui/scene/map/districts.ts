@@ -1,7 +1,7 @@
 // Райони, над якими задано мінімальну висоту: нижче за верх цього об'єму летіти не можна.
 
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, LineSegments, Mesh, ShaderMaterial } from "three";
-import { language, text } from "../../texts";
+import { cityName, text } from "../../texts";
 import { colors } from "../../theme";
 import { HAZE, hazeUniforms } from "../backdrop";
 import type { Label } from "../labels";
@@ -56,7 +56,7 @@ export function labelOf({ id, name, english, x, y }: District, altitude: number)
       weight: 1,
       must: false,
       text: {
-        name: (language === "en" && english) || name,
+        name: cityName({ name, name_en: english ?? null }),
         number: text("not_below", { value: altitude.toFixed(0) }),
         look: "thing",
       },

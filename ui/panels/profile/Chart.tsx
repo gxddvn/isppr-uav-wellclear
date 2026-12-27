@@ -1,6 +1,6 @@
 // Малюнок профілю: маршрут, найнижча дозволена висота, перешкоди поруч, місце зближення й порада. Усе приходить готовим.
 
-import { memo, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import {
   type Aircraft,
   type Obstacle,
@@ -117,7 +117,7 @@ function Scale({ plan, heights, route, now }: { plan: Plan; heights: number[]; r
 }
 
 /** Нижче цієї лінії літати не можна. */
-const Floor = memo(function Floor({ plan, route }: { plan: Plan; route: Route }) {
+function Floor({ plan, route }: { plan: Plan; route: Route }) {
   const lowest = steps(route.floor, plan.span);
   const [last] = lowest.slice(-1);
   if (!last) return null;
@@ -136,7 +136,7 @@ const Floor = memo(function Floor({ plan, route }: { plan: Plan; route: Route })
       </text>
     </g>
   );
-});
+}
 
 interface Seen {
   readonly obstacle: Obstacle;

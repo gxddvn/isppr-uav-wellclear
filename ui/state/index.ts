@@ -25,6 +25,7 @@ export type {
   Reason,
   Route,
   Scene,
+  SettingsNow,
   State,
   Suggestion,
   Threat,

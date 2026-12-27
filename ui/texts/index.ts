@@ -1,16 +1,33 @@
-// Усі слова програми. Мову поки бере від системи, перемикач додасть UW-UI-006.
+// Усі слова програми двома мовами. Яка з них зараз, каже програма: вона пам'ятає вибір і знає мову системи.
 
 import en from "./en.json";
 import uk from "./uk.json";
 
 export type TextKey = keyof typeof uk;
 
-const languages: Record<"uk" | "en", Record<TextKey, string>> = { uk, en };
-export const language = navigator.language.startsWith("uk") ? "uk" : "en";
-const number = new Intl.NumberFormat(language, { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+export type Language = "uk" | "en";
+
+const languages: Record<Language, Record<TextKey, string>> = { uk, en };
+let now: Language = "en";
+let number = numbersOf(now);
+
+/** Далі всі слова цією мовою. Панелі треба намалювати знову, а сцену — створити заново. */
+export function speak(language: Language): void {
+  now = language;
+  number = numbersOf(language);
+}
+
+/** Якою мовою говоримо зараз. */
+export function spoken(): Language {
+  return now;
+}
+
+function numbersOf(language: Language): Intl.NumberFormat {
+  return new Intl.NumberFormat(language, { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+}
 
 export function text(key: TextKey, values: Record<string, string> = {}): string {
-  return languages[language][key].replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole);
+  return languages[now][key].replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole);
 }
 
 /** Число з одним знаком після коми, як заведено в мові. */
@@ -67,9 +84,9 @@ interface City {
   readonly name_en?: string | null;
 }
 
-/** Назва міста мовою програми, якщо вона є на карті. */
+/** Назва міста чи району мовою програми, якщо вона є на карті. */
 export function cityName({ name, name_en }: City): string {
-  return (language === "en" && name_en) || name;
+  return (now === "en" && name_en) || name;
 }
 
 /** Час польоту: 1:05. */

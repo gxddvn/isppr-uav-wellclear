@@ -146,5 +146,6 @@
   "cancel": "Cancel",
   "megabytes": "{value} MB",
   "city_in_use": "The scene stands on this map, it can't be deleted",
-  "cannot_write": "Couldn't write to disk"
+  "cannot_write": "Couldn't write to disk",
+  "language": "Language"
 }

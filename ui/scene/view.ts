@@ -11,12 +11,12 @@ import {
   Vector3,
   WebGLRenderer,
 } from "three";
-import type { AircraftNow, CameraWish, Covered, Obstacle, PageState, Store } from "../state";
+import type { AircraftNow, CameraMode, CameraWish, Covered, Obstacle, PageState, Store } from "../state";
 import { colors } from "../theme";
 import { AircraftLayer } from "./aircraft";
 import { place } from "./axes";
 import { grid, haze, land, sky, visibleCell } from "./backdrop";
-import { Camera } from "./camera";
+import { Camera, type Memory } from "./camera";
 import { Caption } from "./caption";
 import { axes, type Eye, FIELD_OF_VIEW, focal, middle, type Pixel, type Point, type Screen, standsAt } from "./eye";
 import { FrameRate } from "./frame_rate";
@@ -57,7 +57,7 @@ export class SceneView {
   readonly #camera: Camera;
   readonly #giveBack: () => void; // віддати камеру
 
-  constructor(container: HTMLElement, store: Store) {
+  constructor(container: HTMLElement, store: Store, memory: Memory | null = null) {
     this.#container = container;
     this.#store = store;
     this.#labels = new Labels(container);
@@ -76,10 +76,11 @@ export class SceneView {
 
     this.#renderer.setPixelRatio(Math.min(window.devicePixelRatio, SHARPEST));
     container.prepend(this.#renderer.domElement);
-    this.#camera = new Camera(this.#renderer.domElement, this.#screen, {
-      clicked: (at) => store.select(this.#under(at)),
-      changed: (mode, course) => store.cameraIs(mode, course),
-    });
+    const wishes = {
+      clicked: (at: Pixel) => store.select(this.#under(at)),
+      changed: (mode: CameraMode, course: number) => store.cameraIs(mode, course),
+    };
+    this.#camera = new Camera(this.#renderer.domElement, this.#screen, wishes, memory);
     this.#giveBack = store.steers((wish) => this.#steer(wish));
     this.#resize = new ResizeObserver(() => this.#fit());
     this.#resize.observe(container);
@@ -89,11 +90,12 @@ export class SceneView {
     this.#renderer.setAnimationLoop((moment) => this.#draw(moment));
   }
 
-  dispose(): void {
+  /** Повертає, звідки дивилася камера. */
+  dispose(): Memory {
     this.#renderer.setAnimationLoop(null);
     this.#unsubscribe();
     this.#giveBack();
-    this.#camera.dispose();
+    const memory = this.#camera.dispose();
     this.#resize.disconnect();
     this.#aircraft.dispose();
     this.#obstacles.dispose();
@@ -104,7 +106,10 @@ export class SceneView {
     this.#caption.dispose();
     this.#frameRate?.dispose();
     this.#renderer.dispose();
+    this.#renderer.forceContextLoss(); // відразу звільнити відеокарту: нову сцену вже створюють
     this.#renderer.domElement.remove();
+    delete this.#container.dataset.city;
+    return memory;
   }
 
   #update(): void {

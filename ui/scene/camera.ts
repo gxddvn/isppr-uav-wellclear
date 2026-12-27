@@ -38,6 +38,14 @@ export interface Subject {
   readonly followed: readonly Point[]; // за ким стежимо; далі ті, хто йому загрожує
 }
 
+/** Звідки дивилися: щоб нова сцена почала з того самого місця. */
+export interface Memory {
+  readonly mode: CameraMode;
+  readonly eye: Eye | null;
+  readonly target: Eye | null;
+  readonly zoom: number;
+}
+
 export interface Wishes {
   clicked(at: Pixel): void;
   changed(mode: CameraMode, course: number): void;
@@ -59,10 +67,17 @@ export class Camera {
   #checkedAt = 0;
   cursor: Pixel | null = null;
 
-  constructor(element: HTMLElement, screen: Screen, wishes: Wishes) {
+  constructor(element: HTMLElement, screen: Screen, wishes: Wishes, memory: Memory | null = null) {
     this.#element = element;
     this.#screen = screen;
     this.#wishes = wishes;
+    if (memory) {
+      this.#mode = memory.mode;
+      this.#eye = memory.eye;
+      this.#target = memory.target;
+      this.#zoom = memory.zoom;
+      this.#askedAt = Number.NEGATIVE_INFINITY; // про «показати все» просили давно: карту вже не крутимо
+    }
     const { signal } = this.#stop;
     element.addEventListener("pointerdown", this.#press, { signal });
     element.addEventListener("pointermove", this.#move, { signal });
@@ -73,8 +88,9 @@ export class Camera {
     element.addEventListener("contextmenu", (event) => event.preventDefault(), { signal });
   }
 
-  dispose(): void {
+  dispose(): Memory {
     this.#stop.abort();
+    return { mode: this.#mode, eye: this.#eye, target: this.#target, zoom: this.#zoom };
   }
 
   get dragging(): boolean {

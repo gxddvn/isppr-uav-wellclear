@@ -5,6 +5,11 @@ import { Button, Segments } from "../../theme";
 import { Popup } from "../Popup";
 import "./settings.css";
 
+const LANGUAGES = [
+  ["uk", "Українська"], // кожна назва своєю мовою: інакше чужої мови не вимкнути
+  ["en", "English"],
+] as const;
+
 /** Те, що стосується всієї програми. Що належить одній сцені, те лежить у файлі проєкту. */
 export function Settings() {
   const store = useStore();
@@ -15,6 +20,16 @@ export function Settings() {
       {() => (
         <>
           <h2>{text("settings")}</h2>
+          <div className="setting">
+            <span>{text("language")}</span>
+            <Segments
+              name="language"
+              label={text("language")}
+              value={settings.language}
+              options={LANGUAGES}
+              onChange={(language) => store.send({ type: "change_settings", language })}
+            />
+          </div>
           <div className="setting">
             <span>{text("new_scene_control")}</span>
             <Segments
