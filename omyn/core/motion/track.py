@@ -15,6 +15,7 @@ from omyn.core.motion.pilot import Heights, Pilot
 from omyn.core.world import Aircraft, Ground
 
 TINY = 1e-6  # секунди
+REMEMBER_S = 240.0  # план висот пам'ятаємо не весь: horizon лишає від польоту до кінця шляху щонайбільше 210 секунд
 LOOK_BEYOND_S = 60.0  # на стільки далі дивимось на райони: підйом перед вищим починається заздалегідь, секунди
 
 
@@ -55,7 +56,7 @@ def draw(
 ) -> Track:
     """Новий шлях від цієї миті. Для прогнозу маневру вистачає короткого, до until."""
     pilot = Pilot(aircraft, Pen(time, now.x, now.y, now.course, now.speed, aircraft.limits, aim), Heights())
-    until = _horizon(time) if until is None else until
+    until = horizon(time) if until is None else until
     if order is None or order.altitude is None:
         pilot.resume()
     if order is not None:
@@ -63,18 +64,24 @@ def draw(
     return _finish(aircraft, pilot, order, until, (np.array([time]), np.array([now.altitude])), (), ground)
 
 
-def extend(track: Track, aircraft: Aircraft, time: float, ground: Ground) -> Track:
-    """Той самий шлях, продовжений так, щоб від цієї миті його вистачало на прогноз."""
-    until = _horizon(time)
+def extend(track: Track, aircraft: Aircraft, until: float, ground: Ground) -> Track:
+    """Той самий шлях, продовжений щонайменше до цієї миті."""
     if until <= track.until:
         return track
     pilot = Pilot(aircraft, Pen(*track._end, aircraft.limits, track._aim), Heights(*map(list, track._wanted)))
     return _finish(aircraft, pilot, track.order, until, track.heights, track.legs, ground)
 
 
-def splice(before: Track, after: Track, time: float) -> Track:
+def climb_anew(track: Track, aircraft: Aircraft, time: float, ground: Ground) -> Track:
+    """Той самий шлях на карті, але від цієї миті в районів інші мінімальні висоти."""
+    before = (np.array([time]), np.array([track.state(time).altitude]))
+    after = _climb(aircraft, track.legs, track._wanted, before, track.until, ground)
+    return splice(track, replace(track, legs=(), heights=after), time, keep_legs=True)
+
+
+def splice(before: Track, after: Track, time: float, keep_legs: bool = False) -> Track:
     """Пройдене — з першого шляху, а від цієї миті — другий."""
-    legs = (*(leg for leg in before.legs if leg.begin < time), *after.legs)
+    legs = before.legs if keep_legs else (*(leg for leg in before.legs if leg.begin < time), *after.legs)
     times, metres = before.heights
     passed = times < time
     if passed.any() and times[passed][-1] < time - TINY:  # висота могла мінятися стрибком: пересунули на паузі
@@ -104,24 +111,36 @@ def _finish(
         pilot.follow(until + LOOK_BEYOND_S)
     legs = (*legs, *pen.legs)
 
-    began, altitude = float(heights[0][-1]), float(heights[1][-1])
-    times = grid(began, until + LOOK_BEYOND_S, [*pilot.heights.times, until])
-    wanted = np.interp(times, pilot.heights.times, pilot.heights.metres)
-    floor = np.zeros(len(times))
-    if aircraft.is_drone:
-        floor = ground.min_altitude(*_places(legs, times)) + config.MIN_ALTITUDE_MARGIN
-    metres = climb(altitude, times, wanted, floor, aircraft.limits)
-    ready = times <= until
-    new = corners(times[ready], metres[ready])
-    heights = (np.concatenate((heights[0], new[0][1:])), np.concatenate((heights[1], new[1][1:])))
-    end = (pen.time, pen.x, pen.y, pen.course, pen.speed)
-    pilot.heights.forget(until)
     planned = (tuple(pilot.heights.times), tuple(pilot.heights.metres))
+    heights = _climb(aircraft, legs, planned, heights, until, ground)
+    pilot.heights.forget(until - REMEMBER_S)
+    planned = (tuple(pilot.heights.times), tuple(pilot.heights.metres))
+    end = (pen.time, pen.x, pen.y, pen.course, pen.speed)
     return Track(legs, heights, until, order, end, pen.aim, planned)
 
 
-def _horizon(time: float) -> float:
-    """Шляхи продовжуємо не щокроку, а раз на хвилину польоту."""
+def _climb(
+    aircraft: Aircraft,
+    legs: tuple[Leg, ...],
+    planned: tuple[tuple[float, ...], tuple[float, ...]],
+    before: tuple[Numbers, Numbers],
+    until: float,
+    ground: Ground,
+) -> tuple[Numbers, Numbers]:
+    """Висота вздовж шляху: те, що вже є, і далі до until."""
+    began, altitude = float(before[0][-1]), float(before[1][-1])
+    times = grid(began, until + LOOK_BEYOND_S, [*planned[0], until])
+    floor = np.zeros(len(times))
+    if aircraft.is_drone:
+        floor = ground.min_altitude(*_places(legs, times)) + config.MIN_ALTITUDE_MARGIN
+    metres = climb(altitude, times, np.interp(times, *planned), floor, aircraft.limits)
+    ready = times <= until
+    new = corners(times[ready], metres[ready])
+    return np.concatenate((before[0], new[0][1:])), np.concatenate((before[1], new[1][1:]))
+
+
+def horizon(time: float) -> float:
+    """До якої миті має бути готовий шлях. Продовжуємо його не щокроку, а раз на хвилину польоту."""
     return (math.floor(time / 60) + 2) * 60 + config.FORECAST_S
 
 

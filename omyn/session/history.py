@@ -1,0 +1,107 @@
+"""Пам'ять сесії: знімки польоту для перемотки й попередні сцени для «Скасувати»."""
+
+import math
+from bisect import bisect_right
+from collections import deque
+from dataclasses import dataclass, replace
+
+from omyn.core import config
+from omyn.core.motion import Flight
+from omyn.core.world import Control, Scenario
+
+SECOND = round(1 / config.STEP_S)  # кроків
+
+
+@dataclass(frozen=True, slots=True)
+class Moment:
+    """Мить польоту разом зі сценарієм, який тоді був: після неї його могли змінити."""
+
+    flight: Flight
+    scenario: Scenario
+
+
+class Record:
+    """Записаний політ: по знімку на кожну секунду. Самі шляхи в знімках спільні, тому пам'яті треба мало."""
+
+    def __init__(self) -> None:
+        self._moments: deque[Moment] = deque()
+
+    def add(self, moment: Moment) -> None:
+        """Записати мить. Те, що було записано далі за неї, забувається: політ пішов іншим шляхом."""
+        self.forget_after(moment.flight.step)
+        if self._moments and self._moments[-1].flight.step == moment.flight.step:
+            self._moments.pop()
+        self._moments.append(moment)
+        while self._moments[0].flight.step < moment.flight.step - config.REMEMBERED_S * SECOND:
+            self._moments.popleft()
+
+    def forget_after(self, step: int) -> None:
+        while self._moments and self._moments[-1].flight.step > step:
+            self._moments.pop()
+
+    def at(self, time: float) -> Moment | None:
+        """Остання записана мить, не пізніша за цю."""
+        if not self._moments or not math.isfinite(time):
+            return None
+        step = round(time / config.STEP_S)
+        if not self._moments[0].flight.step <= step <= self._moments[-1].flight.step:
+            return None
+        return self._moments[bisect_right(self._moments, step, key=lambda moment: moment.flight.step) - 1]
+
+    @property
+    def range(self) -> tuple[float, float]:
+        """Від якої й до якої секунди можна перемотати."""
+        if not self._moments:
+            return 0.0, 0.0
+        return self._moments[0].flight.time, self._moments[-1].flight.time
+
+
+@dataclass(frozen=True, slots=True)
+class Past:
+    """Якою була сцена до правки."""
+
+    scenario: Scenario
+    flight: Flight
+    pause: int  # на якій зупинці це було: коли політ пішов далі, повернути можна лише сценарій
+    only_flight: bool  # правка не чіпала сценарію: пересунули апарат на паузі
+
+
+class Edits:
+    """Правки, які можна скасувати й повернути."""
+
+    def __init__(self) -> None:
+        self._done: list[Past] = []
+        self._undone: list[Past] = []
+
+    @property
+    def can_undo(self) -> bool:
+        return bool(self._done)
+
+    @property
+    def can_redo(self) -> bool:
+        return bool(self._undone)
+
+    def add(self, past: Past) -> None:
+        self._done.append(past)
+        self._undone.clear()
+
+    def back(self, scenario: Scenario, flight: Flight, pause: int) -> Past:
+        """Що повернути. Теперішня сцена стає тією, яку поверне «Повернути»."""
+        past = self._done.pop()
+        self._undone.append(Past(scenario, flight, pause, past.only_flight))
+        return past
+
+    def forth(self, scenario: Scenario, flight: Flight, pause: int) -> Past:
+        past = self._undone.pop()
+        self._done.append(Past(scenario, flight, pause, past.only_flight))
+        return past
+
+    def fly_on(self) -> None:
+        """Політ пішов далі: пересунутий на паузі апарат тепер повертає лише «Стоп» або перемотка."""
+        self._done = [past for past in self._done if not past.only_flight]
+        self._undone = [past for past in self._undone if not past.only_flight]
+
+    def set_control(self, control: Control) -> None:
+        """У польоті перемикач — не правка: скасування інших правок не має його перекидати."""
+        self._done = [replace(past, scenario=replace(past.scenario, control=control)) for past in self._done]
+        self._undone = [replace(past, scenario=replace(past.scenario, control=control)) for past in self._undone]

@@ -23,8 +23,9 @@ test("кожна команда отримує саме свою відпові�
   const { conversation, news } = talk();
   const first = conversation.send({ type: "pause" });
   const second = conversation.send({ type: "start" });
-  conversation.receive({ type: "reply", number: 2, refused: null });
-  conversation.receive({ type: "reply", number: 1, refused: "not_flying" });
+  const nothing = { least: null, most: null, created: null };
+  conversation.receive({ type: "reply", number: 2, refused: null, ...nothing });
+  conversation.receive({ type: "reply", number: 1, refused: "not_flying", ...nothing });
   expect((await first).refused).toBe("not_flying");
   expect((await second).refused).toBeNull();
   expect(news).toEqual([]);

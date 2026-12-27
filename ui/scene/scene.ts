@@ -87,7 +87,7 @@ export class SceneView {
 
   #update(): void {
     const { scene, selected } = this.#store.state();
-    const aircraft = scene?.aircraft ?? [];
+    const aircraft = scene?.scenario.aircraft ?? [];
     if (aircraft !== this.#aircraft) this.#replace(aircraft);
     for (const [id, { body, label }] of this.#shown) {
       body.material.color.set(id === selected ? colors.main : colors.text);

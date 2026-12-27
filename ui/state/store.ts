@@ -6,25 +6,25 @@ import {
   type Command,
   type Frame,
   type Link,
-  type Marked,
   type News,
   type ProblemCode,
   type Reply,
+  type Routes,
   type Scene,
 } from "../link";
 import { Smooth } from "./smooth";
 
 export interface PageState {
   readonly scene: Scene | null;
+  readonly routes: Routes["routes"];
   readonly frame: Frame | null;
   readonly selected: string | null;
-  readonly marked: Marked | null;
   readonly refused: Reply["refused"];
   readonly problem: ProblemCode | "other_version" | null;
 }
 
 export class Store {
-  #state: PageState = { scene: null, frame: null, selected: null, marked: null, refused: null, problem: null };
+  #state: PageState = { scene: null, routes: [], frame: null, selected: null, refused: null, problem: null };
   #link: Link | null = null;
   readonly #smooth = new Smooth();
   readonly #listeners = new Set<() => void>();
@@ -54,7 +54,6 @@ export class Store {
 
   select(id: string | null): void {
     this.#change({ selected: id });
-    if (id) void this.send({ type: "mark", aircraft: id });
   }
 
   readonly receive = (news: News): void => {
@@ -63,20 +62,26 @@ export class Store {
         if (news.contract !== CONTRACT_VERSION) this.#change({ problem: "other_version" });
         break;
       case "scene":
-        this.#change({ scene: news, selected: null, marked: null });
+        this.#change({ scene: news, selected: this.#stillThere(news) });
+        break;
+      case "routes":
+        this.#change({ routes: news.routes });
         break;
       case "frame":
         this.#smooth.add(news, performance.now());
         this.#change({ frame: news });
-        break;
-      case "marked":
-        this.#change({ marked: news });
         break;
       case "problem":
         this.#change({ problem: news.code });
         break;
     }
   };
+
+  /** Вибраний об'єкт, якщо після зміни сцени він на ній лишився. */
+  #stillThere({ scenario }: Scene): string | null {
+    const { selected } = this.#state;
+    return [...scenario.aircraft, ...scenario.obstacles].some(({ id }) => id === selected) ? selected : null;
+  }
 
   #change(part: Partial<PageState>): void {
     this.#state = { ...this.#state, ...part };

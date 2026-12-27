@@ -37,7 +37,7 @@ def test_samples_show_every_message():
         "{}",
         "не json",
         '{"number": 1, "command": {"type": "explode"}}',
-        '{"number": 1, "command": {"type": "mark"}}',
+        '{"number": 1, "command": {"type": "remove"}}',
         '{"command": {"type": "start"}}',
     ],
 )

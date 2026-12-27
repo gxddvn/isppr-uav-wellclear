@@ -1,10 +1,11 @@
-"""Що сесія розповідає про себе: сцена, знімок політу, події."""
+"""Що сесія розповідає про себе: сцена, розраховані шляхи, знімок польоту."""
 
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal
 
-from omyn.core.world import Aircraft
+from omyn.core.motion import Route
+from omyn.core.world import Scenario
 
 
 class State(StrEnum):
@@ -15,10 +16,21 @@ class State(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class Scene:
-    """Що стоїть на сцені. Приходить, коли змінився сценарій."""
+    """Що стоїть на сцені. Приходить, коли щось із цього змінилося."""
 
-    aircraft: tuple[Aircraft, ...]
+    scenario: Scenario
+    can_undo: bool
+    can_redo: bool
+    unsaved: bool
     type: Literal["scene"] = "scene"
+
+
+@dataclass(frozen=True, slots=True)
+class Routes:
+    """Шляхи всіх апаратів. Приходять, коли хтось летітиме інакше або шлях продовжено."""
+
+    routes: tuple[Route, ...]
+    type: Literal["routes"] = "routes"
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,17 +49,11 @@ class Frame:
 
     time: float
     state: State
+    rate: float  # у скільки разів швидше за справжній час
+    since: float  # від цієї секунди
+    till: float  # до цієї політ можна перемотати
     aircraft: tuple[AircraftNow, ...]
     type: Literal["frame"] = "frame"
 
 
-@dataclass(frozen=True, slots=True)
-class Marked:
-    """Програма почула клік по апарату. Тимчасове, як і команда Mark."""
-
-    aircraft: str
-    time: float
-    type: Literal["marked"] = "marked"
-
-
-Update = Scene | Frame | Marked
+Update = Scene | Routes | Frame

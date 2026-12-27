@@ -8,32 +8,61 @@
 from omyn.contract.messages import PAGE, Hello, Open, PageMessage, Problem, ProblemCode, ProgramMessage, Reply
 from omyn.contract.messages import write_program as write
 from omyn.contract.typescript import HEADER
+from omyn.core.world import AtEnd, Control, FaultCode, Kind, ObstacleKind, Waypoint
 from omyn.data import first_scenario
-from omyn.session import Command, Mark, Pause, Refusal, Session, Start, Stop
+from omyn.session import Command, Frame, Refusal, Session
+from omyn.session import commands as do
 
 STEPS = 100  # 5 секунд польоту
 
 
 def commands() -> list[PageMessage]:
-    asked: list[Open | Command] = [Open(), Start(), Mark(aircraft="a1"), Pause(), Stop()]
+    asked: list[Open | Command] = [
+        Open(),
+        do.Start(),
+        do.Pause(),
+        do.Step(),
+        do.SetRate(rate=2),
+        do.Rewind(time=1),
+        do.Stop(),
+        do.AddAircraft(kind=Kind.PLANE, x=900, y=-400, course=270),
+        do.AddObstacle(kind=ObstacleKind.TOWER, x=-120, y=130),
+        do.MoveAircraft(id="a1", x=-260, y=10, altitude=70),
+        do.ChangeAircraft(id="a1", speed=12, at_end=AtEnd.HOVER, name="Розвідник"),
+        do.SetRoute(id="a1", route=(Waypoint(0, 250, 80), Waypoint(200, 0, 60, speed=8))),
+        do.ChangeObstacle(id="o4", top=120, radius=8),
+        do.Copy(id="a2"),
+        do.Remove(id="a2"),
+        do.SetMinAltitude(altitude=40),
+        do.SetControl(control=Control.ACT),
+        do.Undo(),
+        do.Redo(),
+    ]
     return [PageMessage(number=number, command=command) for number, command in enumerate(asked, start=1)]
 
 
-def flight() -> list[ProgramMessage]:
+def flight() -> list[Frame]:
     """Знімки одного польоту, від старту."""
     session = Session(first_scenario())
-    return [*session.execute(Start()), *(session.advance() for _ in range(STEPS))]
+    session.execute(do.Start())
+    frames = [session.frame()]
+    for _ in range(STEPS):
+        session.advance()
+        frames.append(session.frame())
+    return frames
 
 
 def others() -> list[ProgramMessage]:
-    """Решта повідомлень, по одному кожного виду."""
+    """Решта повідомлень, хоча б по одному кожного виду."""
     session = Session(first_scenario())
+    updates = session.everything()
     return [
         Hello(),
-        session.scene(),
-        *session.execute(Mark(aircraft="a1")),
+        *(update for update in updates if not isinstance(update, Frame)),
         Reply(number=1),
         Reply(number=2, refused=Refusal.NOT_FLYING),
+        Reply(number=3, refused=FaultCode.BAD_SPEED, least=0, most=21),
+        Reply(number=4, created="a3"),
         Problem(code=ProblemCode.INTERNAL),
     ]
 

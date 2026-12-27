@@ -6,8 +6,8 @@ from omyn.core.config import STEP_S
 from omyn.core.motion.legs import Aim, State
 from omyn.core.motion.maneuver import Order
 from omyn.core.motion.pilot import direction
-from omyn.core.motion.track import Track, draw, extend, splice
-from omyn.core.world import Aircraft, Ground, Scenario
+from omyn.core.motion.track import Track, climb_anew, draw, extend, horizon, splice
+from omyn.core.world import Aircraft, AtEnd, Ground, Scenario, Waypoint
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,8 +38,14 @@ class Flight:
         return tuple(one.track.state(self.time) for one in self.flying)
 
 
-def begin(scenario: Scenario, ground: Ground) -> Flight:
-    return Flight(step=0, flying=tuple(take_off(aircraft, ground) for aircraft in scenario.aircraft))
+def begin(scenario: Scenario, ground: Ground, known: Flight | None = None) -> Flight:
+    """Усі на своїх стартах. known — політ із тими самими висотами, який ще не почався: з нього беремо готові шляхи."""
+    ready = {one.aircraft.id: one for one in known.flying} if known and known.step == 0 else {}
+    flying = []
+    for aircraft in scenario.aircraft:
+        one = ready.get(aircraft.id)
+        flying.append(one if one and one.aircraft == aircraft else take_off(aircraft, ground))
+    return Flight(0, tuple(flying))
 
 
 def advance(flight: Flight, ground: Ground) -> Flight:
@@ -47,7 +53,7 @@ def advance(flight: Flight, ground: Ground) -> Flight:
     step = flight.step + 1
     flying = []
     for one in flight.flying:
-        track = extend(one.track, one.aircraft, step * STEP_S, ground)
+        track = extend(one.track, one.aircraft, horizon(step * STEP_S), ground)
         flying.append(one if track is one.track else replace(one, track=track))
     return Flight(step, tuple(flying))
 
@@ -76,14 +82,63 @@ def replan(
     Без order він повертається до плану. Усе, що вже пройдено, лишається.
     """
     aircraft = aircraft or one.aircraft
-    state, aim = now or one.track.state(time), one.track.aim(time)
-    if now or aircraft.route != one.aircraft.route:
-        goal = min(aim.goal, len(aircraft.route))  # пройдені точки лишаються пройденими
-        course = (
-            direction(state.x, state.y, aircraft.route[goal], state.course)
-            if goal < len(aircraft.route)
-            else state.course
-        )
-        aim = Aim(goal, state.x, state.y, state.altitude, course)
+    state, aim = now or one.track.state(time), _same_goal(one, aircraft, one.track.aim(time))
+    if now or aircraft.route != one.aircraft.route or (not aircraft.route and aircraft.speed == 0 < one.aircraft.speed):
+        course = state.course
+        if aim.goal < len(aircraft.route):
+            course = direction(state.x, state.y, aircraft.route[aim.goal], course)
+        aim = Aim(aim.goal, state.x, state.y, state.altitude, course)
     track = draw(aircraft, state, time, aim, order, ground)
     return Flying(aircraft, splice(one.track, track, time))
+
+
+def _same_goal(one: Flying, aircraft: Aircraft, aim: Aim) -> Aim:
+    """
+    Та сама точка попереду, хоч її номер у новому маршруті й інший. Пройдені точки лишаються пройденими, а нова точка
+    перед самою ціллю — ще ні.
+    """
+    before, after, goal = one.aircraft.route, aircraft.route, aim.goal
+    same = _common(before, after)
+    if goal > same:
+        rest = _common(before[same:][::-1], after[same:][::-1])  # стільки точок однакові від кінця
+        goal = goal + len(after) - len(before) if goal >= len(before) - rest else min(goal, len(after) - rest)
+    if goal > len(after) and aircraft.at_end is AtEnd.REPEAT:  # уже відпочивав на старті
+        goal = 0
+    return replace(aim, goal=goal)
+
+
+def _common(some: tuple[Waypoint, ...], others: tuple[Waypoint, ...]) -> int:
+    """Скільки точок від початку однакові."""
+    return next((n for n, (a, b) in enumerate(zip(some, others, strict=False)) if a != b), min(len(some), len(others)))
+
+
+def adapt(flight: Flight, before: Scenario, after: Scenario, ground: Ground) -> Flight:
+    """
+    Та сама мить польоту після правки сценарію. Новий апарат стартує зі свого місця, прибраний зникає,
+    а решта від цієї миті летить за новим планом. ground — уже нові мінімальні висоти.
+    """
+    known = {one.aircraft.id: one for one in flight.flying}
+    same_heights = Ground.same(before, after)
+    flying = []
+    for aircraft in after.aircraft:
+        one = known.get(aircraft.id)
+        if one is None:
+            one = take_off(aircraft, ground, flight.time)
+        elif not _same_plan(one.aircraft, aircraft):
+            one = replan(one, flight.time, ground, one.order(flight.time), aircraft)
+        elif not same_heights and aircraft.is_drone:
+            one = Flying(aircraft, climb_anew(one.track, aircraft, flight.time, ground))
+        elif one.aircraft != aircraft:
+            one = Flying(aircraft, one.track)
+        flying.append(one)
+    return Flight(flight.step, tuple(flying))
+
+
+def _same_plan(one: Aircraft, other: Aircraft) -> bool:
+    """Чи летітимуть обидва однаково від тієї самої миті. Старт важить, лише коли апарат до нього повертається."""
+
+    def plan(aircraft: Aircraft) -> tuple[object, ...]:
+        returns = aircraft.route and aircraft.at_end in (AtEnd.BACK, AtEnd.REPEAT)
+        return aircraft.speed, aircraft.route, aircraft.route and aircraft.at_end, returns and aircraft.start
+
+    return plan(one) == plan(other)

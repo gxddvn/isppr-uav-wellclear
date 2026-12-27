@@ -70,6 +70,9 @@ class Districts:
         return float(west), float(south), cells
 
 
+NO_DISTRICTS = Districts()
+
+
 class Ground:
     """Мінімальні висоти одного сценарію."""
 
@@ -78,6 +81,11 @@ class Ground:
         heights = [scenario.districts.get(district.id, scenario.min_altitude) for district in districts.all]
         self._heights = np.array([*heights, scenario.min_altitude], dtype=float)  # останнє — для NOWHERE, бо це -1
         self._flat = len(set(self._heights.tolist())) == 1
+
+    @staticmethod
+    def same(one: Scenario, other: Scenario) -> bool:
+        """Чи однакові в обох сценаріях мінімальні висоти."""
+        return (one.min_altitude, one.districts) == (other.min_altitude, other.districts)
 
     def min_altitude(self, x: Numbers, y: Numbers) -> Numbers:
         if self._flat:

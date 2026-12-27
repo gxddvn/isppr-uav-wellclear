@@ -57,8 +57,12 @@ class Leg:
             rate = math.radians(self.turn)
             radius, after = self.speed / rate, course + rate * t
             return self.x + radius * (math.cos(course) - cos(after)), self.y + radius * (sin(after) - math.sin(course))
-        distance = self.speed * t + self.push * t * t / 2
+        distance = self.distance(t)
         return self.x + distance * math.sin(course), self.y + distance * math.cos(course)
+
+    def distance[T: (float, Numbers)](self, seconds: T) -> T:
+        """Скільки метрів пройдено за стільки секунд від початку відрізка."""
+        return self.speed * seconds + self.push * seconds * seconds / 2
 
     def place(self, time: float) -> tuple[float, float]:
         return self.moved(time, math.sin, math.cos)

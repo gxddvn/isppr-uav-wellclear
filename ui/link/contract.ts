@@ -3,6 +3,23 @@
 export const CONTRACT_VERSION = 1;
 export const STEP_S = 0.05;
 
+export interface AddAircraft {
+  readonly kind: Kind;
+  readonly x: number;
+  readonly y: number;
+  readonly altitude?: number | null;
+  readonly course?: number;
+  readonly speed?: number | null;
+  readonly type: "add_aircraft";
+}
+
+export interface AddObstacle {
+  readonly kind: ObstacleKind;
+  readonly x: number;
+  readonly y: number;
+  readonly type: "add_obstacle";
+}
+
 export interface Aircraft {
   readonly id: string;
   readonly kind: Kind;
@@ -25,9 +42,51 @@ export interface AircraftNow {
 
 export type AtEnd = "hover" | "repeat" | "back" | "ahead";
 
+export interface ChangeAircraft {
+  readonly id: string;
+  readonly speed?: number | null;
+  readonly at_end?: AtEnd | null;
+  readonly name?: string | null;
+  readonly type: "change_aircraft";
+}
+
+export interface ChangeObstacle {
+  readonly id: string;
+  readonly x?: number | null;
+  readonly y?: number | null;
+  readonly bottom?: number | null;
+  readonly top?: number | null;
+  readonly radius?: number | null;
+  readonly name?: string | null;
+  readonly type: "change_obstacle";
+}
+
+export interface City {
+  readonly id: string;
+  readonly name: string;
+  readonly center: readonly [number, number];
+}
+
+export type Control = "advise" | "act";
+
+export interface Copy {
+  readonly id: string;
+  readonly type: "copy";
+}
+
+export type FaultCode = "bad_place" | "bad_altitude" | "bad_speed" | "bad_size" | "cannot_hover" | "same_id" | "too_many";
+
+export interface Floor {
+  readonly time: number;
+  readonly altitude: number;
+}
+
 export interface Frame {
   readonly time: number;
   readonly state: State;
+  readonly rate: number;
+  readonly since: number;
+  readonly till: number;
   readonly aircraft: readonly AircraftNow[];
   readonly type: "frame";
 }
@@ -39,19 +98,51 @@ export interface Hello {
 
 export type Kind = "quadcopter" | "fpv" | "wing" | "plane" | "helicopter";
 
-export interface Mark {
-  readonly aircraft: string;
-  readonly type: "mark";
+export interface MoveAircraft {
+  readonly id: string;
+  readonly x?: number | null;
+  readonly y?: number | null;
+  readonly altitude?: number | null;
+  readonly course?: number | null;
+  readonly type: "move_aircraft";
 }
 
-export interface Marked {
-  readonly aircraft: string;
+export interface Nearby {
+  readonly obstacle: string;
   readonly time: number;
-  readonly type: "marked";
+  readonly distance: number;
+  readonly away: number;
 }
+
+export interface Obstacle {
+  readonly id: string;
+  readonly kind: ObstacleKind;
+  readonly number: number;
+  readonly x: number;
+  readonly y: number;
+  readonly top: number;
+  readonly radius: number;
+  readonly bottom: number;
+  readonly name: string | null;
+}
+
+export type ObstacleKind = "tower" | "mast" | "crane" | "zone" | "cylinder" | "sphere";
 
 export interface Open {
   readonly type: "open";
+}
+
+export interface Passing {
+  readonly point: number;
+  readonly time: number;
+}
+
+export interface PathPoint {
+  readonly time: number;
+  readonly distance: number;
+  readonly x: number;
+  readonly y: number;
+  readonly altitude: number;
 }
 
 export interface Pause {
@@ -72,17 +163,83 @@ export interface Problem {
 
 export type ProblemCode = "bad_message" | "internal";
 
-export type Refusal = "already_flying" | "not_flying" | "no_such_aircraft";
+export interface Redo {
+  readonly type: "redo";
+}
+
+export type Refusal = "already_flying" | "not_flying" | "pause_first" | "no_such_object" | "no_such_moment" | "no_such_rate" | "nothing_to_undo" | "nothing_to_redo";
+
+export interface Remove {
+  readonly id: string;
+  readonly type: "remove";
+}
 
 export interface Reply {
   readonly number: number;
-  readonly refused: Refusal | ProblemCode | null;
+  readonly refused: Refusal | FaultCode | ProblemCode | null;
+  readonly least: number | null;
+  readonly most: number | null;
+  readonly created: string | null;
   readonly type: "reply";
 }
 
-export interface Scene {
+export interface Rewind {
+  readonly time: number;
+  readonly type: "rewind";
+}
+
+export interface Route {
+  readonly aircraft: string;
+  readonly points: readonly PathPoint[];
+  readonly floor: readonly Floor[];
+  readonly passed: readonly Passing[];
+  readonly nearby: readonly Nearby[];
+  readonly ends: number | null;
+  readonly length: number | null;
+}
+
+export interface Routes {
+  readonly routes: readonly Route[];
+  readonly type: "routes";
+}
+
+export interface Scenario {
   readonly aircraft: readonly Aircraft[];
+  readonly obstacles: readonly Obstacle[];
+  readonly city: City | null;
+  readonly min_altitude: number;
+  readonly districts: Readonly<Record<string, number>>;
+  readonly control: Control;
+}
+
+export interface Scene {
+  readonly scenario: Scenario;
+  readonly can_undo: boolean;
+  readonly can_redo: boolean;
+  readonly unsaved: boolean;
   readonly type: "scene";
+}
+
+export interface SetControl {
+  readonly control: Control;
+  readonly type: "set_control";
+}
+
+export interface SetMinAltitude {
+  readonly district?: string | null;
+  readonly altitude?: number | null;
+  readonly type: "set_min_altitude";
+}
+
+export interface SetRate {
+  readonly rate: number;
+  readonly type: "set_rate";
+}
+
+export interface SetRoute {
+  readonly id: string;
+  readonly route: readonly Waypoint[];
+  readonly type: "set_route";
 }
 
 export interface Start {
@@ -91,8 +248,16 @@ export interface Start {
 
 export type State = "stopped" | "flying" | "paused";
 
+export interface Step {
+  readonly type: "step";
+}
+
 export interface Stop {
   readonly type: "stop";
+}
+
+export interface Undo {
+  readonly type: "undo";
 }
 
 export interface Waypoint {
@@ -104,9 +269,9 @@ export interface Waypoint {
 
 export type PageMessage = {
   readonly number: number;
-  readonly command: Open | Start | Pause | Stop | Mark;
+  readonly command: Open | Start | Pause | Stop | Step | SetRate | Rewind | AddAircraft | AddObstacle | MoveAircraft | ChangeAircraft | SetRoute | ChangeObstacle | Copy | Remove | SetMinAltitude | SetControl | Undo | Redo;
 };
 
-export type Command = Open | Start | Pause | Stop | Mark;
+export type Command = Open | Start | Pause | Stop | Step | SetRate | Rewind | AddAircraft | AddObstacle | MoveAircraft | ChangeAircraft | SetRoute | ChangeObstacle | Copy | Remove | SetMinAltitude | SetControl | Undo | Redo;
 
-export type ProgramMessage = Hello | Scene | Frame | Marked | Reply | Problem;
+export type ProgramMessage = Hello | Scene | Routes | Frame | Reply | Problem;

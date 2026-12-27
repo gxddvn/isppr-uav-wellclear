@@ -1,4 +1,4 @@
-// Панель каркаса: чи йде політ і чи дійшов клік до програми. Справжні панелі робить UW-UI-003.
+// Панель каркаса: чи йде політ і кого вибрано. Справжні панелі робить UW-UI-003.
 
 import { type PageState, usePageState, useStore } from "../state";
 import { decimal, text } from "../texts";
@@ -27,15 +27,14 @@ export function FlightPanel() {
           {text("stop")}
         </button>
       </div>
-      <p>{answer(state)}</p>
+      <p>{chosen(state)}</p>
       {refused && <p className="problem">{text(refused)}</p>}
       {problem && <p className="problem">{text(problem)}</p>}
     </section>
   );
 }
 
-function answer({ marked, scene }: PageState): string {
-  const aircraft = scene?.aircraft.find(({ id }) => id === marked?.aircraft);
-  if (!marked || !aircraft) return text("click_hint");
-  return text("marked", { name: `${text(aircraft.kind)} ${aircraft.number}`, time: decimal(marked.time) });
+function chosen({ selected, scene }: PageState): string {
+  const aircraft = scene?.scenario.aircraft.find(({ id }) => id === selected);
+  return aircraft ? `${text(aircraft.kind)} ${aircraft.number}` : text("click_hint");
 }

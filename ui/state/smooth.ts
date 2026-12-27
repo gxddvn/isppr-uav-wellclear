@@ -1,19 +1,19 @@
 // Програма дає знімок 20 разів за секунду, а екран малює 60 і більше. Між знімками рухаємо апарати самі,
 // тому сцена відстає від розрахунку рівно на один знімок.
 
-import { type AircraftNow, type Frame, STEP_S } from "../link";
-
-const FRAME_MS = STEP_S * 1000;
+import type { AircraftNow, Frame } from "../link";
 
 export class Smooth {
   #before: Frame | null = null;
   #now: Frame | null = null;
   #arrived = 0;
+  #lasts = 0; // мілісекунди до наступного знімка: на ×0,5 знімки йдуть удвічі рідше
 
   add(frame: Frame, at: number): void {
-    // «Стоп» і перемотка — стрибок, а не рух: між такими знімками нічого не домальовуємо
-    const continues = this.#now !== null && frame.time > this.#now.time;
-    this.#before = continues ? this.#now : null;
+    // «Стоп», перемотка, пауза й крок уперед — стрибок, а не рух: між такими знімками нічого не домальовуємо
+    const passed = this.#now ? frame.time - this.#now.time : 0;
+    this.#before = passed > 0 && frame.state === "flying" ? this.#now : null;
+    this.#lasts = (passed / frame.rate) * 1000;
     this.#now = frame;
     this.#arrived = at;
   }
@@ -21,7 +21,7 @@ export class Smooth {
   at(moment: number): readonly AircraftNow[] {
     if (!this.#now) return [];
     const { aircraft } = this.#now;
-    const part = (moment - this.#arrived) / FRAME_MS;
+    const part = (moment - this.#arrived) / this.#lasts;
     if (!this.#before || part >= 1) return aircraft;
     const before = new Map(this.#before.aircraft.map((one) => [one.id, one]));
     return aircraft.map((after) => between(before.get(after.id) ?? after, after, Math.max(part, 0)));
