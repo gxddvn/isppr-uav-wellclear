@@ -204,6 +204,7 @@
   stroke-dasharray: 2 4;
 }
 
+.heights text,
 .flight-line > text {
   fill: var(--text);
 }
@@ -245,4 +246,34 @@
   .flight .buttons button {
     min-height: 38px;
   }
+}
+
+/* Висоти точок у редакторі. Лежать поверх повзунка, тому клік повз них дістається йому */
+.chart .heights {
+  pointer-events: none;
+}
+
+.heights .dot {
+  fill: var(--card);
+  stroke: var(--route);
+  stroke-width: 2.5;
+}
+
+.heights .chosen .dot {
+  fill: var(--route);
+}
+
+.heights .reach {
+  fill: transparent;
+  cursor: ns-resize;
+  pointer-events: all;
+}
+
+.heights polyline,
+.heights path {
+  fill: none;
+  stroke: var(--route);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }

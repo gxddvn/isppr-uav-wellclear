@@ -15,6 +15,7 @@ import { Button } from "../../theme";
 import { useChange } from "./change";
 import "./editor.css";
 import { Amount } from "./Amount";
+import { RoutePoints } from "./RoutePoints";
 import { SceneCard } from "./SceneCard";
 
 export function Properties() {
@@ -74,8 +75,10 @@ interface AircraftProps {
   readonly paused: boolean;
 }
 
-function AircraftNumbers({ aircraft: { id, speed, route: points }, now, route, paused }: AircraftProps) {
+function AircraftNumbers({ aircraft, now, route, paused }: AircraftProps) {
   const change = useChange();
+  const { id, speed } = aircraft;
+  const inRoute = aircraft.route.length > 0 && !paused; // висота старту — у списку точок, а дивиться він на першу з них
   return (
     <>
       <p className="muted">
@@ -90,13 +93,16 @@ function AircraftNumbers({ aircraft: { id, speed, route: points }, now, route, p
           value={speed}
           onCommit={(value) => change({ type: "change_aircraft", id, speed: value })}
         />
-        <Amount
-          name="altitude"
-          unit="m"
-          value={now.altitude}
-          onCommit={(value) => change({ type: "move_aircraft", id, altitude: value })}
-        />
-        {points.length && !paused ? null : (
+        {inRoute ? null : (
+          <Amount
+            name="altitude"
+            unit="m"
+            step={5}
+            value={now.altitude}
+            onCommit={(value) => change({ type: "move_aircraft", id, altitude: value })}
+          />
+        )}
+        {inRoute ? null : (
           <Amount
             name="course"
             unit="deg"
@@ -107,6 +113,7 @@ function AircraftNumbers({ aircraft: { id, speed, route: points }, now, route, p
         )}
       </div>
       {paused && <p className="muted hint">{text("only_this_flight")}</p>}
+      <RoutePoints aircraft={aircraft} paused={paused} />
     </>
   );
 }

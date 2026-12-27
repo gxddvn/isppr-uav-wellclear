@@ -1,11 +1,10 @@
 // Маршрути й прогноз: пройдене — суцільно, попереду — штрихами. Шлях приходить готовим, сцена лише малює його.
 
 import type { Object3D } from "three";
-import { type Aircraft, FORECAST_S, type Kind, type Route } from "../state";
+import { type Aircraft, FORECAST_S, type Route } from "../state";
 import { colors } from "../theme";
 import { ORDER } from "./backdrop";
-import type { Label } from "./labels";
-import { Path } from "./path";
+import { Path, type PathPoint } from "./path";
 
 const TRAIL_S = 25; // хто летить без маршруту, того слід коротший: лінії не заплутуються
 const FADE_S = 25; // а прогноз удалині тане: що далі, то він приблизніший
@@ -21,6 +20,7 @@ interface Shown {
   readonly route: Route;
   readonly line: Path;
   readonly shadow: Path; // на землі: видно, над чим проходить маршрут
+  readonly stems: readonly Path[]; // від точок маршруту до землі: видно, як вони високо
 }
 
 export class RouteLayer {
@@ -41,37 +41,29 @@ export class RouteLayer {
     this.#routes = routes;
     this.#aircraft = aircraft;
     for (const route of routes) {
-      const kind = aircraft.find(({ id }) => id === route.aircraft)?.kind;
-      if (kind) this.#shown.set(route.aircraft, this.#create(route, kind));
+      const one = aircraft.find(({ id }) => id === route.aircraft);
+      if (one) this.#shown.set(route.aircraft, this.#create(route, one));
     }
   }
 
   /** moving — кого зараз тягнуть мишею: його старий шлях уже неправда. */
-  draw(
-    now: number,
-    { selected, moving }: { readonly selected: string | null; readonly moving: string | null },
-    alarms: ReadonlyMap<string, Alarm>,
-    labels: Map<string, Label>,
-  ): void {
-    for (const [id, { route, line, shadow }] of this.#shown) {
-      line.object.visible = shadow.object.visible = id !== moving;
+  draw(now: number, moving: string | null, alarms: ReadonlyMap<string, Alarm>): void {
+    for (const [id, { route, line, shadow, stems }] of this.#shown) {
+      for (const path of [line, shadow, ...stems]) path.object.visible = id !== moving;
       const endless = route.ends === null;
       const seen = endless ? { since: now - TRAIL_S, till: now + FORECAST_S, fade: FADE_S } : {};
       line.see({ ...seen, now, alarm: alarms.get(id) ?? null });
       shadow.see(seen);
-      if (id === selected || this.#shown.size === 1 || !endless) this.#mark(id, labels);
     }
   }
 
   dispose(): void {
-    for (const { line, shadow } of this.#shown.values()) {
-      line.dispose();
-      shadow.dispose();
-    }
+    for (const { line, shadow, stems } of this.#shown.values())
+      for (const path of [line, shadow, ...stems]) path.dispose();
     this.#shown.clear();
   }
 
-  #create(route: Route, kind: Kind): Shown {
+  #create(route: Route, { kind, route: stops }: Aircraft): Shown {
     const drone = kind !== "plane" && kind !== "helicopter";
     const line = new Path(route.points, {
       color: drone ? colors().route : colors().other,
@@ -83,22 +75,16 @@ export class RouteLayer {
       this.#ground,
     );
     shadow.object.material.depthTest = false;
-    return { route, line, shadow };
-  }
-
-  /** Точки маршруту з номерами. Старт — перша. */
-  #mark(id: string, labels: Map<string, Label>): void {
-    const aircraft = this.#aircraft.find((one) => one.id === id);
-    if (!aircraft?.route.length) return;
-    for (const [index, at] of [aircraft.start, ...aircraft.route].entries())
-      labels.set(`${id} point ${index}`, {
-        at,
-        gap: 9,
-        body: 7,
-        weight: 3,
-        must: false,
-        spot: "waypoint",
-        text: { name: "", number: `${index + 1}`, look: "bare" },
+    const stems = stops.map(({ x, y, altitude }) => {
+      const [top, bottom] = [altitude, 0].map((at) => ({ x, y, altitude: at, distance: altitude - at, time: 0 }));
+      return new Path([top, bottom] as PathPoint[], {
+        color: colors().ground,
+        width: 1.5,
+        dash: [4, 4],
+        strength: 0.5,
       });
+    });
+    for (const stem of stems) stem.addTo(this.#world);
+    return { route, line, shadow, stems };
   }
 }

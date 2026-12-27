@@ -198,5 +198,20 @@
   "lowest_altitude": "Fly no lower than",
   "districts": "Altitude for separate districts",
   "districts_hint": "An empty field means the same altitude as everywhere.",
-  "nobody_yet": "Put an aircraft on the map to see its altitude and time here."
+  "nobody_yet": "Put an aircraft on the map to see its altitude and time here.",
+  "route_points": "Route points",
+  "point_start": "start",
+  "point_turn": "turn",
+  "point_last": "end",
+  "add_point": "Add a point",
+  "enough_points": "Done",
+  "add_point_hint": "Each click on the map adds a point. Press Esc to finish.",
+  "point_hint": "Drag a point's altitude on the profile below, or type a number.",
+  "point_altitude": "Altitude of point {number}",
+  "remove_point": "Remove the point",
+  "at_end": "At the end",
+  "end_hover": "hover",
+  "end_repeat": "repeat the route",
+  "end_back": "return to the start",
+  "end_ahead": "fly straight on"
 }

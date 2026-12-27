@@ -14,6 +14,7 @@ export const SAFE = {
   obstacle: { well_clear: { radius: 30, height: 15 }, nmac: { radius: 15, height: 4.6 } },
 } as const;
 
+export const CANNOT_HOVER: readonly Kind[] = ["wing", "plane"];
 export const NEW_ALTITUDE = { quadcopter: 60, fpv: 60, wing: 60, plane: 300, helicopter: 150 } as const;
 export const NEW_SIZE = { tower: { top: 100, radius: 5 }, mast: { top: 60, radius: 2 }, crane: { top: 90, radius: 40 }, zone: { top: 170, radius: 250 }, cylinder: { top: 80, radius: 20 }, sphere: { top: 40, radius: 20 } } as const;
 export const HIGHEST = 10000;

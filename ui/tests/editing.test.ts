@@ -116,7 +116,7 @@ test("апарат із маршрутом до старту не крутимо
 const ZONE = { id: "o1", kind: "zone", number: 1, x: 0, y: 0, bottom: 0, top: 100, radius: 200, name: null } as const;
 
 test("велику зону спершу вибирають: доти під курсором карта", async () => {
-  const { editing, store, sent, draw } = await opened({ obstacles: [ZONE] });
+  const { editing, store, sent, draw } = await opened({ aircraft: [], obstacles: [ZONE] });
   const middleOf = onScreen({ x: 0, y: 0, altitude: 0 });
   expect(editing.grab(middleOf, "o1")).toBeNull();
   store.select("o1");
@@ -160,4 +160,72 @@ test("новий апарат під курсором уже на своїй в�
   see(cursor);
   expect(editing.places([])).toMatchObject([groundUnder(cursor, EYE, SCREEN, 300)]);
   expect(editing.aircraft([]).map(({ kind }) => kind)).toEqual(["plane"]);
+});
+
+const POINTS = [
+  { x: 300, y: 0, altitude: 60, speed: null },
+  { x: 300, y: 400, altitude: 80, speed: 8 },
+] as const;
+
+async function withRoute() {
+  const [one] = SCENE.scenario.aircraft;
+  if (!one) throw new Error("у зразках немає апаратів");
+  const all = await opened({ aircraft: [{ ...one, id: at.id, route: POINTS }], obstacles: [] });
+  all.store.receive({ type: "routes", routes: [] }); // шлях іще не прийшов: середина відрізка — на прямій
+  all.store.select(at.id);
+  all.draw();
+  all.sent.length = 0;
+  return all;
+}
+
+function routeIn([command]: readonly Command[]): readonly Point[] {
+  if (command?.type !== "set_route") throw new Error("маршруту не надіслано");
+  return command.route;
+}
+
+test("точку маршруту пересувають, а решта маршруту лишається", async () => {
+  const { editing, sent, store } = await withRoute();
+  const from = onScreen(POINTS[0]);
+  const grip = editing.grab(from, null);
+  grip?.move(by(from, 60, 0));
+  expect(store.state().point).toBe(1);
+  expect(sent).toEqual([]);
+  await grip?.drop();
+  expect(sent).toMatchObject([{ type: "set_route", id: at.id, route: [{ y: 0, altitude: 60 }, POINTS[1]] }]);
+  expect(routeIn(sent)[0]?.x).toBeGreaterThan(330);
+});
+
+test("за середину відрізка тягнуть нову точку", async () => {
+  const { editing, sent } = await withRoute();
+  const from = onScreen({ x: 300, y: 200, altitude: 70 });
+  const grip = editing.grab(from, null);
+  grip?.move(by(from, 50, 0));
+  await grip?.drop();
+  expect(routeIn(sent)).toMatchObject([POINTS[0], { altitude: 70, speed: null }, POINTS[1]]);
+});
+
+test("ручка над вибраною точкою міняє лише її висоту", async () => {
+  const { editing, sent, store, draw } = await withRoute();
+  store.select(at.id, 2);
+  const shift = draw().get("handle height")?.shift;
+  const spot = by(onScreen(POINTS[1]), shift?.x ?? 0, shift?.y ?? 0);
+  const grip = editing.grab(spot, null);
+  grip?.move(by(spot, 0, -30));
+  await grip?.drop();
+  const route = routeIn(sent);
+  expect(route[0]).toEqual(POINTS[0]);
+  expect(route[1]).toMatchObject({ x: 300, y: 400, speed: 8 });
+  expect(route[1]?.altitude).toBeGreaterThan(80);
+});
+
+test("доки ставлять точки, клік додає їх у кінець, а клік по точці вибирає її", async () => {
+  const { editing, sent, store } = await withRoute();
+  const free = onScreen({ x: -200, y: -200, altitude: 80 });
+  expect(editing.click(free)).toBe(false); // точок ще не ставлять: клік знімає вибір
+  store.addPoints(true);
+  expect(editing.click(free)).toBe(true);
+  const route = routeIn(sent);
+  expect(route).toMatchObject([...POINTS, { x: -200, y: -200, altitude: 80, speed: null }]);
+  expect(editing.click(onScreen(POINTS[0]))).toBe(true);
+  expect(store.state().point).toBe(1);
 });

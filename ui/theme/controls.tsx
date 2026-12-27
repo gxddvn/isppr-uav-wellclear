@@ -36,6 +36,7 @@ interface NumberFieldProps {
   readonly unit: string;
   readonly value: number | null; // null — своєї немає, діє та, що в placeholder
   readonly placeholder?: string | undefined;
+  readonly quiet?: boolean; // підпис уже є поруч, тут він лише для читача екрана
   readonly step?: number | undefined; // на скільки міняють стрілки вгору й униз
   /** Каже, чому число не підійшло. null — підійшло. */
   readonly onCommit: (value: number) => Promise<string | null>;
@@ -44,7 +45,7 @@ interface NumberFieldProps {
 
 /** Число, яке можна вписати. Enter або вихід із поля — готово, Esc — як було. */
 export function NumberField(props: NumberFieldProps) {
-  const { label, name, unit, value, placeholder, step = 1, onCommit, onClear } = props;
+  const { label, name, unit, value, placeholder, quiet, step = 1, onCommit, onClear } = props;
   const [typed, setTyped] = useState<string | null>(null); // null — ніхто не пише
   const [wrong, setWrong] = useState<string | null>(null);
   const known = value === null ? "" : written(value);
@@ -78,9 +79,10 @@ export function NumberField(props: NumberFieldProps) {
     }
   };
   return (
-    <label className="number-field">
-      <span>{label}</span>
+    <label className={quiet ? "number-field quiet" : "number-field"}>
+      {!quiet && <span>{label}</span>}
       <input
+        aria-label={quiet ? label : undefined}
         inputMode="decimal"
         name={name}
         value={shown}

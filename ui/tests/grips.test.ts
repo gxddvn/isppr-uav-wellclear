@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { Eye, Screen } from "../scene/eye";
-import { ahead, awayFrom, courseTo, perPixel, risePerPixel, snapped } from "../scene/grips";
+import { ahead, awayFrom, courseTo, perPixel, risePerPixel } from "../scene/grips";
+import { snapped } from "../state";
 
 const SCREEN: Screen = { width: 1280, height: 720, free: { left: 0, top: 0, right: 1280, bottom: 720 } };
 const EYE: Eye = { x: 0, y: 0, distance: 1000, course: 0, pitch: 38 };

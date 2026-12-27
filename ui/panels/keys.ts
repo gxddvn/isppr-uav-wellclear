@@ -44,7 +44,7 @@ function withCommand(store: Store, { code, shiftKey, altKey }: KeyboardEvent): D
 }
 
 function alone(store: Store, { code, target }: KeyboardEvent): Doing {
-  const { selected, mode, carried, frame, scene } = store.state();
+  const { selected, point, adding, mode, carried, frame, scene } = store.state();
   switch (code) {
     case "Space": {
       // Кнопку, на яку перейшли клавішею Tab, пробіл натискає сам
@@ -54,8 +54,12 @@ function alone(store: Store, { code, target }: KeyboardEvent): Doing {
     }
     case "Delete":
     case "Backspace":
-      return selected && mode === "edit" ? () => store.send({ type: "remove", id: selected }) : null;
+      if (!selected || mode !== "edit") return null;
+      return point ? () => store.removePoint(point) : () => store.send({ type: "remove", id: selected });
+    case "Enter":
+      return adding && !(target as Element | null)?.matches?.("button") ? () => store.addPoints(false) : null;
     case "Escape":
+      if (adding) return () => store.addPoints(false);
       return carried ? () => store.carry(null) : selected ? () => store.select(null) : null;
     default:
       return null;

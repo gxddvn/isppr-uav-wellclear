@@ -113,3 +113,108 @@
     padding: 12px;
   }
 }
+
+/* Точки маршруту */
+.route {
+  display: grid;
+  gap: 8px;
+}
+
+.route h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.route ol {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.route li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 0 10px 0 0;
+  border-radius: var(--round-small);
+  background: var(--soft);
+}
+
+.route .stop {
+  justify-content: start;
+  gap: 14px;
+  min-height: 38px;
+  padding: 4px 12px;
+  background: none;
+  color: inherit;
+}
+
+.route .number-field.quiet input {
+  min-height: 30px;
+  padding: 4px 8px;
+  border-color: transparent;
+  background: none;
+}
+
+.route .number-field.quiet input:is(:hover, :focus) {
+  border-color: var(--edge);
+  background: var(--card);
+  color: var(--text);
+}
+
+.route .still {
+  padding: 0 8px;
+  font-size: 14px;
+}
+
+.route li.chosen {
+  background: var(--main);
+  color: var(--on-main);
+}
+
+.route li.chosen .quiet :is(input, .muted) {
+  color: inherit;
+}
+
+.route .more {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 4px;
+  align-items: center;
+  margin: 0 -8px 2px 2px;
+  padding: 4px 4px 4px 10px;
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--text);
+}
+
+.route .more .number-field {
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 68px 50px;
+}
+
+.route .more button {
+  width: 34px;
+  min-height: 34px;
+}
+
+.add-point {
+  border: 1.5px dashed var(--main);
+  background: none;
+  color: var(--main);
+  font-weight: 600;
+}
+
+.add-point[aria-pressed="true"] {
+  border-style: solid;
+  background: var(--main);
+  color: var(--on-main);
+}
+
+.at-end {
+  display: grid;
+  gap: 4px;
+}

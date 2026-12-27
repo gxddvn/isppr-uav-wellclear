@@ -30,8 +30,11 @@ export type {
   State,
   Suggestion,
   Threat,
+  Waypoint,
 } from "../link";
-export { FORECAST_S, HIGHEST, NEW_ALTITUDE, NEW_SIZE, RATES, SAFE, WIDEST } from "../link";
+export { CANNOT_HOVER, FORECAST_S, HIGHEST, NEW_ALTITUDE, NEW_SIZE, RATES, SAFE, WIDEST } from "../link";
 export { concernOf, declinedOf, focusOf, maneuverOf, objectOf } from "./focus";
+export { changed, changing, inserted, type PointChange, type Stop, stopsOf } from "./route";
+export { snapped } from "./snap";
 export { isAircraft, LISTED, type Thing } from "./things";
 export { type CameraMode, type CameraWish, type Covered, type PageMode, type PageState, Store };

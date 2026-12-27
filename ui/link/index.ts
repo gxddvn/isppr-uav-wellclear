@@ -8,6 +8,7 @@ export async function connect(listener: Listener): Promise<Link> {
 
 export type * from "./contract";
 export {
+  CANNOT_HOVER,
   CONTRACT_VERSION,
   FORECAST_S,
   HIGHEST,

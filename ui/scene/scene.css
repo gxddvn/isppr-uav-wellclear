@@ -140,6 +140,51 @@
   background: var(--card);
 }
 
+.mark.waypoint.chosen::before {
+  width: 19px;
+  height: 19px;
+  background: var(--route);
+  box-shadow: 0 0 0 7px color-mix(in srgb, var(--route) 22%, transparent);
+}
+
+/* Посеред відрізка: потягни або клацни, і тут стане нова точка */
+.mark.between::before,
+.mark.between::after {
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.mark.between::before {
+  border: 1.5px solid var(--route);
+  background: var(--card);
+}
+
+.mark.between::after {
+  width: 7px;
+  height: 7px;
+  border-radius: 0;
+  background: var(--route);
+  clip-path: polygon(
+    40% 0,
+    60% 0,
+    60% 40%,
+    100% 40%,
+    100% 60%,
+    60% 60%,
+    60% 100%,
+    40% 100%,
+    40% 60%,
+    0 60%,
+    0 40%,
+    40% 40%
+  );
+}
+
 /* Ручки вибраного: за них тягнуть мишею. Стрілку вирізано з квадрата */
 .mark.handle::before,
 .mark.handle::after {

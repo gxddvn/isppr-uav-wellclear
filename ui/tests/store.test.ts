@@ -162,3 +162,31 @@ test("щойно поставлене й копія стають вибрани�
   await store.copy("a7");
   expect(store.state().selected).toBe("a8");
 });
+
+test("точки маршруту додають, міняють і прибирають, а вибір іде за ними", async () => {
+  const { store, after } = await answering();
+  const scene = messages.find((message) => message.type === "scene");
+  const aircraft = scene?.scenario.aircraft.find(({ route }) => route.length);
+  if (!scene || !aircraft) throw new Error("у зразках немає маршруту");
+  store.receive(scene);
+  store.select(aircraft.id);
+  store.addPoints(true);
+  await store.addPoint({ x: 10.4, y: 20.6 });
+  const { route, start, id } = aircraft;
+  const altitude = route.at(-1)?.altitude;
+  const added = { x: 10, y: 21, altitude, speed: null };
+  expect(after()).toEqual([{ type: "set_route", id, route: [...route, added] }]);
+  expect(store.state()).toMatchObject({ point: route.length + 1, adding: true });
+  await store.changePoint(1, { altitude: 90 });
+  expect(after().at(-1)).toMatchObject({
+    type: "set_route",
+    route: [{ altitude: 90, x: route[0]?.x }, ...route.slice(1)],
+  });
+  await store.changePoint(0, { altitude: start.altitude + 5 }); // старт пересувають разом з апаратом
+  expect(after().at(-1)).toEqual({ type: "move_aircraft", id, altitude: start.altitude + 5 });
+  await store.removePoint(1);
+  expect(after().at(-1)).toEqual({ type: "set_route", id, route: route.slice(1) });
+  expect(store.state().point).toBe(0);
+  store.select(null);
+  expect(store.state().adding).toBe(false);
+});

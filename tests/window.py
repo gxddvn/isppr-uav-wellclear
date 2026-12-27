@@ -29,7 +29,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 from scenarios import CROSSING
 
-from omyn.core.world import Aircraft, Scenario
+from omyn.core.world import Aircraft, Scenario, Waypoint
 from omyn.data import KYIV
 from omyn.data.cities import Cities
 from omyn.data.project import read_project
@@ -188,7 +188,7 @@ class Check:
 
     def box(self, selector: str) -> dict[str, float] | None:
         found = self.js(
-            f"(() => {{ const e = document.querySelector('{selector}'); if (!e) return ''; "
+            f"(() => {{ const e = document.querySelector({json.dumps(selector)}); if (!e) return ''; "
             "const { left, top, width, height } = e.getBoundingClientRect(); "
             "return JSON.stringify({ left, top, width, height }) })()"
         )
@@ -309,6 +309,7 @@ def run(photo: str | None, smooth: bool, folder: Path) -> None:
 
     check.close()
     build(cities, folder)
+    lay(cities, folder)
     decide(cities, folder)
 
 
@@ -391,6 +392,38 @@ def build(cities: Cities, folder: Path) -> None:
     check.wait("закрите вікно", lambda: not check.window.isVisible(), seconds=5)
     assert read_project(file, ()).scenario == session.scenario, "у файлі не та сцена"
     print("✓ незбережену сцену без питання не закрити")
+    check.close()
+
+
+def lay(cities: Cities, folder: Path) -> None:
+    """Маршрут: п'ять точок клацають на карті, потім міняють висоту на профілі, вставляють і прибирають точку."""
+    session = BusySession(Scenario(city=KYIV))
+    check = Check(session, cities, folder)
+    check.wait("список моделей", lambda: check.box(".model img"))
+    width, height = SIZE
+
+    def route() -> tuple[Waypoint, ...]:
+        return session.scenario.aircraft[0].route if session.scenario.aircraft else ()
+
+    check.drag(".model[data-kind=wing]", width * 0.35, height * 0.6)
+    check.wait("дрон-крило", lambda: check.box(".add-point"), seconds=5)
+    check.press(".add-point")
+    for count, (x, y) in enumerate(((0.45, 0.4), (0.55, 0.6), (0.6, 0.3), (0.45, 0.25), (0.35, 0.35)), start=1):
+        check.click(width * x, height * y)
+        check.wait(f"точку {count}", lambda count=count: len(route()) == count, seconds=5)
+    check.type(Qt.Key.Key_Escape)
+    check.wait("довжину маршруту", lambda: check.told("routes", '"length":'), seconds=5)
+    print("✓ маршрут із п'яти точок клацають на карті")
+
+    left, top = check.middle(".heights [data-point='3']")
+    check.drag(".heights [data-point='3']", left, top - 40)
+    check.wait("вищу точку", lambda: route()[2].altitude > route()[1].altitude, seconds=5)
+    check.drag(".mark[data-id$=' between 2']", width * 0.48, height * 0.55)
+    check.wait("вставлену точку", lambda: len(route()) == 6, seconds=5)
+    check.type(Qt.Key.Key_Delete)
+    check.wait("маршрут без вставленої точки", lambda: len(route()) == 5, seconds=5)
+    assert len(session.scenario.aircraft) == 1, "разом із точкою зник апарат"
+    print("✓ точки піднімають на профілі, вставляють і прибирають")
     check.close()
 
 

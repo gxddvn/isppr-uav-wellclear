@@ -1,6 +1,7 @@
 // Стан сторінки: останнє, що сказала програма, і вибраний апарат. Більше сторінка нічого не знає.
 
 import {
+  type Aircraft,
   type AircraftNow,
   type CitiesNow,
   CONTRACT_VERSION,
@@ -18,6 +19,7 @@ import {
   type Suggestions,
   type Threats,
 } from "../link";
+import { changing, inserted, type PointChange, type Stop, stopsOf, without } from "./route";
 import { Smooth } from "./smooth";
 import { isAircraft, type Thing } from "./things";
 
@@ -50,6 +52,8 @@ export interface PageState {
   readonly events: Events["events"];
   readonly frame: Frame | null;
   readonly selected: string | null;
+  readonly point: number; // яка точка маршруту вибраного. 0 — він сам, далі від першої
+  readonly adding: boolean; // кожен клік на карті додає вибраному точку
   readonly mode: PageMode;
   readonly carried: { readonly kind: Thing; readonly pressed: boolean } | null; // що несуть зі списку на карту
   readonly pictures: Partial<Record<Thing, string>>; // малюнки моделей для списку: їх робить сцена
@@ -82,6 +86,8 @@ export class Store {
     events: [],
     frame: null,
     selected: null,
+    point: 0,
+    adding: false,
     mode: "fly",
     carried: null,
     pictures: {},
@@ -154,7 +160,7 @@ export class Store {
   /** Редактор або політ. Правити можна лише те, що стоїть, тому в редакторі політ зупиняється. */
   async show(mode: PageMode): Promise<void> {
     if (mode === "edit" && this.#state.frame?.state === "flying") await this.send({ type: "pause" });
-    this.#change({ mode, carried: null });
+    this.#change({ mode, carried: null, adding: false });
   }
 
   async copy(id: string): Promise<void> {
@@ -165,7 +171,7 @@ export class Store {
   /** Узяти модель зі списку. pressed — кнопку миші ще не відпустили. */
   carry(kind: Thing | null, pressed = false): void {
     const { carried } = this.#state;
-    if (kind || carried) this.#change({ carried: kind && { kind, pressed } });
+    if (kind || carried) this.#change({ carried: kind && { kind, pressed }, adding: false });
   }
 
   /** Поставити на сцену те, що несли, й вибрати його. */
@@ -180,6 +186,44 @@ export class Store {
   /** Те саме посеред екрана: для тих, хто працює з клавіатури. */
   async putInMiddle(kind: Thing): Promise<void> {
     await this.put(kind, this.#helm?.middle() ?? { x: 0, y: 0 });
+  }
+
+  /** Почати чи закінчити ставити точки маршруту. */
+  addPoints(adding: boolean): void {
+    this.#change({ adding, carried: null });
+  }
+
+  /** Нова точка маршруту. Без номера вона остання. Висота без вказаної — як у попередньої. */
+  async addPoint(at: Omit<Stop, "altitude"> & Partial<Stop>, number?: number): Promise<void> {
+    const aircraft = this.#selectedAircraft();
+    if (!aircraft) return;
+    const stops = stopsOf(aircraft);
+    const point = number ?? stops.length;
+    const altitude = at.altitude ?? stops[point - 1]?.altitude ?? aircraft.start.altitude;
+    const place = { x: Math.round(at.x), y: Math.round(at.y), altitude };
+    const reply = await this.send({
+      type: "set_route",
+      id: aircraft.id,
+      route: inserted(aircraft, point, place),
+    });
+    if (reply && !reply.refused) this.#change({ point });
+  }
+
+  async addPointInMiddle(): Promise<void> {
+    await this.addPoint(this.#helm?.middle() ?? { x: 0, y: 0 });
+  }
+
+  /** Змінити точку вибраного апарата. Про відмову каже той, хто питав. */
+  async changePoint(point: number, change: PointChange): Promise<Reply | null> {
+    const aircraft = this.#selectedAircraft();
+    return aircraft ? this.ask(changing(aircraft, point, change)) : null;
+  }
+
+  async removePoint(point: number): Promise<void> {
+    const aircraft = this.#selectedAircraft();
+    if (!aircraft || !point) return;
+    await this.send({ type: "set_route", id: aircraft.id, route: without(aircraft, point) });
+    this.#change({ point: point - 1 });
   }
 
   paint(pictures: PageState["pictures"]): void {
@@ -198,8 +242,9 @@ export class Store {
     }
   }
 
-  select(id: string | null): void {
-    this.#change({ selected: id });
+  select(id: string | null, point = 0): void {
+    const { selected, adding } = this.#state;
+    this.#change({ selected: id, point, adding: adding && id === selected });
   }
 
   hold(id: string | null): void {
@@ -246,7 +291,7 @@ export class Store {
         break;
       case "project": {
         this.#fresh = this.#state.project?.scene !== news.scene;
-        const start = { selected: null, held: null, carried: null };
+        const start = { selected: null, point: 0, held: null, carried: null, adding: false };
         this.#change({ project: news, ...(this.#fresh ? start : {}) });
         break;
       }
@@ -256,7 +301,7 @@ export class Store {
       case "scene": {
         const { aircraft, obstacles } = news.scenario;
         const mode = aircraft.length || obstacles.length ? "fly" : "edit"; // у порожній сцені дивитися нема на що
-        this.#change({ scene: news, selected: this.#stillThere(news), ...(this.#fresh ? { mode } : {}) });
+        this.#change({ scene: news, ...this.#stillThere(news), ...(this.#fresh ? { mode } : {}) });
         if (this.#fresh) this.look("whole");
         this.#fresh = false;
         break;
@@ -275,7 +320,10 @@ export class Store {
         break;
       case "frame":
         this.#smooth.add(news, performance.now());
-        this.#change({ frame: news, ...(news.state === "flying" ? { mode: "fly", carried: null } : {}) });
+        this.#change({
+          frame: news,
+          ...(news.state === "flying" ? { mode: "fly", carried: null, adding: false } : {}),
+        });
         break;
       case "problem":
         this.#change({ problem: news.code });
@@ -283,10 +331,17 @@ export class Store {
     }
   };
 
-  /** Вибраний об'єкт, якщо після зміни сцени він на ній лишився. */
-  #stillThere({ scenario }: Scene): string | null {
-    const { selected } = this.#state;
-    return [...scenario.aircraft, ...scenario.obstacles].some(({ id }) => id === selected) ? selected : null;
+  /** Вибраний об'єкт і його точка, якщо після зміни сцени вони на ній лишилися. */
+  #stillThere({ scenario }: Scene): Pick<PageState, "selected" | "point"> {
+    const { selected, point } = this.#state;
+    const aircraft = scenario.aircraft.find(({ id }) => id === selected);
+    if (aircraft) return { selected, point: Math.min(point, aircraft.route.length) };
+    return { selected: scenario.obstacles.some(({ id }) => id === selected) ? selected : null, point: 0 };
+  }
+
+  #selectedAircraft(): Aircraft | null {
+    const { scene, selected } = this.#state;
+    return scene?.scenario.aircraft.find(({ id }) => id === selected) ?? null;
   }
 
   #change(part: Partial<PageState>): void {

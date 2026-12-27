@@ -107,6 +107,10 @@ input[aria-invalid="true"] {
   align-items: center;
 }
 
+.number-field.quiet {
+  grid-template-columns: 68px auto;
+}
+
 .number-field input {
   width: 100%;
   min-width: 0;

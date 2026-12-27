@@ -86,7 +86,7 @@ export class SceneView {
     this.#renderer.setPixelRatio(Math.min(window.devicePixelRatio, SHARPEST));
     container.prepend(this.#renderer.domElement);
     const wishes = {
-      clicked: (at: Pixel) => this.#editing.put(at) || store.select(this.#under(at)),
+      clicked: (at: Pixel) => this.#editing.put(at) || this.#editing.click(at) || store.select(this.#under(at)),
       taken: (at: Pixel) => this.#editing.grab(at, this.#under(at)),
       dropped: (at: Pixel) => this.#editing.put(at) || store.carry(null), // над небом ставити нікуди
       changed: (mode: CameraMode, course: number) => store.cameraIs(mode, course),
@@ -200,7 +200,7 @@ export class SceneView {
     this.#threats.replace({ aircraft: all, obstacles }, suggestions);
     const time = this.#store.timeAt(moment);
     const alarms = this.#threats.draw(time, aircraft, threats, labels);
-    this.#routes.draw(time, { selected, moving: this.#editing.moving }, alarms, labels);
+    this.#routes.draw(time, this.#editing.moving, alarms);
     this.#aircraft.draw(aircraft, { selected, perPixel: this.#perPixel }, labels);
     this.#obstacles.draw(selected, labels);
     this.#editing.draw(aircraft, obstacles, labels);

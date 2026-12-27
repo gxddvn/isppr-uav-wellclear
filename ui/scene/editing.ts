@@ -7,26 +7,41 @@ import type { Object3D } from "three";
 import {
   type Aircraft,
   type AircraftNow,
+  changed,
   HIGHEST,
+  inserted,
   isAircraft,
   NEW_ALTITUDE,
   NEW_SIZE,
   type Obstacle,
   objectOf,
+  type PointChange,
+  type Reply,
   type Store,
+  snapped,
+  stopsOf,
+  type Waypoint,
   WIDEST,
 } from "../state";
 import { text } from "../texts";
 import { colors } from "../theme";
 import { ORDER } from "./backdrop";
 import { type Eye, near, type Pixel, type Point, type Screen } from "./eye";
-import { ahead, courseTo, perPixel, risePerPixel, snapped } from "./grips";
+import { ahead, courseTo, perPixel, risePerPixel } from "./grips";
 import type { Label } from "./labels";
 import { Path, type PathPoint } from "./path";
+import { drawSpots, type Spot, spotsOf } from "./points";
 
 const GHOST = "ghost"; // те, що несуть зі списку: на сцені його ще немає
 const REACH = 18; // точок екрана навколо ручки, куди ще можна влучити
-const HANDLE = { height: { x: 0, y: -64 }, beside: { x: -52, y: -46 }, top: { x: 0, y: -34 }, course: 78 }; // точок екрана від предмета
+const SPOT = 12; // а навколо точки маршруту — стільки
+const HANDLE = {
+  height: { x: 0, y: -64 },
+  point: { x: 0, y: -40 },
+  beside: { x: -52, y: -46 },
+  top: { x: 0, y: -34 },
+  course: 78,
+}; // точок екрана від предмета
 const TIGHT = 34; // ближче дві ручки закривали б одна одну
 const NEAR_EDGE = 60; // ближче до правого краю стоять кнопки камери, точок екрана
 const RING = 44; // коло під тим, що несуть: не менше за стільки точок екрана
@@ -49,10 +64,15 @@ export interface Sight {
 
 type Change = Partial<Record<"x" | "y" | "altitude" | "course" | "top" | "radius", number>>;
 
+/** Те, що тягнуть, доки програма про це не знає: сам предмет або весь маршрут з однією зміненою точкою. */
 interface Draft {
   readonly id: string;
+  readonly point: number; // 0 — сам предмет
   readonly change: Change;
+  readonly route?: readonly Waypoint[];
 }
+
+type Told = Reply | null;
 
 interface Handle {
   readonly kind: "height" | "course" | "size";
@@ -67,6 +87,7 @@ export class Editing {
   readonly #ring: Path;
   #draft: Draft | null = null;
   #handles: readonly Handle[] = [];
+  #spots: readonly Spot[] = [];
   #sight: Sight | null = null;
   #aircraft: Made<Aircraft> = { from: [], with: null, all: [] };
   #obstacles: Made<Obstacle> = { from: [], with: null, all: [] };
@@ -118,7 +139,8 @@ export class Editing {
   places(now: readonly AircraftNow[]): readonly AircraftNow[] {
     const { carried } = this.#store.state();
     const draft = this.#draft;
-    const placed = draft ? now.map((one) => (one.id === draft.id ? { ...one, ...draft.change } : one)) : now;
+    const held = draft?.route ? null : draft; // тягнуть точку маршруту, а сам апарат стоїть
+    const placed = held ? now.map((one) => (one.id === held.id ? { ...one, ...held.change } : one)) : now;
     const at = this.#carriedAt();
     if (!at || !carried || !isAircraft(carried.kind)) return placed;
     const ghost = { id: GHOST, ...at, min_altitude: 0, course: 0, speed: 0, level: "calm" as const };
@@ -140,8 +162,13 @@ export class Editing {
     return this.#obstacles.all;
   }
 
-  /** Ручки біля вибраного, коло під тим, що несуть, і лінія за тим, що тягнуть. */
+  /** Точки маршрутів, ручки біля вибраного, коло під тим, що несуть, і лінія за тим, що тягнуть. */
   draw(now: readonly AircraftNow[], obstacles: readonly Obstacle[], labels: Map<string, Label>): void {
+    const { scene, selected, point, frame, routes } = this.#store.state();
+    const path = this.#draft ? null : (routes.find(({ aircraft }) => aircraft === selected) ?? null);
+    const chosen = { selected, point, path, editing: this.active, stopped: frame?.state === "stopped" };
+    this.#spots = spotsOf((scene?.scenario.aircraft ?? []).map(this.#drafted), chosen);
+    drawSpots(this.#spots, chosen, labels);
     this.#handles = this.active ? this.#handlesOf(now, obstacles) : [];
     for (const { kind, at, shift } of this.#handles)
       labels.set(`handle ${kind}`, {
@@ -159,7 +186,21 @@ export class Editing {
     const handle = this.#handles.find(({ pixel }) => apart(pixel, at) <= REACH);
     const { selected } = this.#store.state();
     if (handle && selected) return this.#byHandle(selected, handle, at);
+    const spot = this.#spotAt(at);
+    if (spot) return this.#bySpot(spot, at);
     return under ? this.#byBody(under, at) : null;
+  }
+
+  /** Клацнули: поставити чи вибрати точку маршруту. Каже, чи клік був для маршруту. */
+  click(at: Pixel): boolean {
+    if (!this.active) return false;
+    const spot = this.#spotAt(at);
+    if (spot?.between) this.#store.addPoint(spot.at, spot.point);
+    else if (spot) this.#store.select(spot.id, spot.point);
+    if (spot) return true;
+    const place = this.#store.state().adding ? this.#under(at, this.#lastStop()?.altitude ?? 0) : null;
+    if (place) this.#store.addPoint(place);
+    return place !== null;
   }
 
   /** Відпустили або клацнули над картою, а в руках щось зі списку. Каже, чи було що ставити. */
@@ -174,8 +215,11 @@ export class Editing {
   /** Який курсор показати над цією точкою. null — вирішує сцена. */
   cursorAt(at: Pixel): string | null {
     const handle = this.#handles.find(({ pixel }) => apart(pixel, at) <= REACH);
-    if (this.#store.state().carried) return "copy";
-    return handle ? { height: "ns-resize", course: "crosshair", size: "ew-resize" }[handle.kind] : null;
+    const { carried, adding } = this.#store.state();
+    if (carried) return "copy";
+    if (handle) return { height: "ns-resize", course: "crosshair", size: "ew-resize" }[handle.kind];
+    const spot = this.active ? this.#spotAt(at) : null;
+    return spot ? (spot.between ? "copy" : "move") : adding ? "crosshair" : null;
   }
 
   dispose(): void {
@@ -199,6 +243,35 @@ export class Editing {
     });
   }
 
+  /** Точка маршруту. Узялися посеред відрізка — там з'явиться нова. Старт — це сам апарат. */
+  #bySpot({ id, point, between, at: start }: Spot, at: Pixel): Grip | null {
+    const from = this.#under(at, start.altitude);
+    const aircraft = this.#aircraftBy(id);
+    if (!from || !aircraft || !point) return null;
+    return this.#pointGrip(
+      between ? { ...aircraft, route: inserted(aircraft, point, start) } : aircraft,
+      point,
+      (to) => {
+        const now = this.#under(to, start.altitude);
+        return now && { x: Math.round(start.x + now.x - from.x), y: Math.round(start.y + now.y - from.y) };
+      },
+    );
+  }
+
+  #pointGrip(aircraft: Aircraft, point: number, change: (to: Pixel) => PointChange | null): Grip {
+    const { id } = aircraft;
+    let route = aircraft.route;
+    return this.#hold(
+      (to) => {
+        const now = change(to);
+        if (!now) return null;
+        route = changed(aircraft, point, now);
+        return { id, point, change: {}, route };
+      },
+      () => this.#store.send({ type: "set_route", id, route }),
+    );
+  }
+
   #byHandle(id: string, { kind }: Handle, at: Pixel): Grip | null {
     const object = objectOf(this.#store.state(), id);
     const sight = this.#sight;
@@ -210,10 +283,14 @@ export class Editing {
         return now && { course: courseTo(start, now) };
       });
     if ("start" in object) {
-      const rise = risePerPixel(start, sight.eye, sight.screen);
-      return this.#grip(id, (to) => ({
-        altitude: snapped(start.altitude + (at.y - to.y) * rise, rise, { least: 0, most: HIGHEST }),
-      }));
+      const { point } = this.#store.state();
+      const from = stopsOf(object)[point];
+      const own = point && from ? from : start;
+      const rise = risePerPixel(own, sight.eye, sight.screen);
+      const higher = (to: Pixel) => ({
+        altitude: snapped(own.altitude + (at.y - to.y) * rise, rise, { least: 0, most: HIGHEST }),
+      });
+      return point ? this.#pointGrip(object, point, higher) : this.#grip(id, higher);
     }
     const { top, bottom, radius } = object;
     if (kind === "size")
@@ -229,27 +306,65 @@ export class Editing {
     }));
   }
 
-  #grip(id: string, changed: (to: Pixel) => Change | null): Grip {
+  #grip(id: string, change: (to: Pixel) => Change | null): Grip {
+    let last: Change = {};
+    return this.#hold(
+      (to) => {
+        const now = change(to);
+        if (now) last = now;
+        return now && { id, point: 0, change: now };
+      },
+      () => {
+        const type = this.#aircraftBy(id) ? "move_aircraft" : "change_obstacle";
+        return this.#store.send({ type, id, ...last });
+      },
+    );
+  }
+
+  #hold(draft: (to: Pixel) => Draft | null, send: () => Promise<Told>): Grip {
     let mine: Draft | null = null;
     const forget = () => {
       if (this.#draft === mine) this.#draft = null;
     };
     return {
       move: (to) => {
-        const change = changed(to);
-        if (!change) return;
-        if (!mine) this.#store.select(id);
-        this.#draft = mine = { id, change };
+        const now = draft(to);
+        if (!now) return;
+        if (!mine) this.#store.select(now.id, now.point);
+        this.#draft = mine = now;
       },
       drop: async () => {
         if (!mine) return;
-        const object = objectOf(this.#store.state(), id);
-        const type = object && "start" in object ? "move_aircraft" : "change_obstacle";
-        await this.#store.send({ type, id, ...mine.change });
+        await send();
         forget(); // лише тепер: доки програма відповідає, на екрані вже нове місце
       },
       cancel: forget,
     };
+  }
+
+  #aircraftBy(id: string | null): Aircraft | null {
+    return this.#store.state().scene?.scenario.aircraft.find((one) => one.id === id) ?? null;
+  }
+
+  /** Апарат із маршрутом чи стартом, які зараз тягнуть. На паузі сам старт стоїть, де був. */
+  readonly #drafted = (aircraft: Aircraft): Aircraft => {
+    const draft = this.#draft?.id === aircraft.id ? this.#draft : null;
+    if (draft?.route) return { ...aircraft, route: draft.route };
+    const moved = draft && this.#store.state().frame?.state === "stopped";
+    return moved ? { ...aircraft, start: { ...aircraft.start, ...draft.change } } : aircraft;
+  };
+
+  /** Звідки піде наступний відрізок маршруту, доки ставлять точки. */
+  #lastStop(): Point | null {
+    const aircraft = this.#aircraftBy(this.#store.state().selected);
+    if (!aircraft) return null;
+    return aircraft.route.at(-1) ?? this.#placeOf(aircraft);
+  }
+
+  #spotAt(at: Pixel): Spot | null {
+    const near = this.#spots.map((spot) => ({ spot, away: apart(this.#sight?.onScreen(spot.at) ?? null, at) }));
+    const [first] = near.filter(({ away }) => away <= SPOT).sort((one, other) => one.away - other.away);
+    return first?.spot ?? null;
   }
 
   #placeOf(object: Aircraft | Obstacle): Point {
@@ -270,7 +385,7 @@ export class Editing {
 
   // --- що показати ---
   #handlesOf(now: readonly AircraftNow[], obstacles: readonly Obstacle[]): Handle[] {
-    const { selected, frame, scene } = this.#store.state();
+    const { selected, point, frame, scene } = this.#store.state();
     const sight = this.#sight;
     if (!sight || !selected) return [];
     const handle = (kind: Handle["kind"], at: Point, shift: Pixel = { x: 0, y: 0 }): Handle => {
@@ -279,7 +394,10 @@ export class Editing {
     };
     const flying = now.find(({ id }) => id === selected);
     if (flying) {
-      const route = scene?.scenario.aircraft.find(({ id }) => id === selected)?.route ?? [];
+      const one = scene?.scenario.aircraft.find(({ id }) => id === selected);
+      const route = one ? this.#drafted(one).route : [];
+      const chosen = route[point - 1];
+      if (chosen) return [handle("height", chosen, HANDLE.point)];
       const height = handle("height", flying, HANDLE.height);
       // На старті апарат із маршрутом дивиться на свою першу точку, крутити його нема куди
       if (route.length && frame?.state === "stopped") return [height];
@@ -300,6 +418,7 @@ export class Editing {
 
   /** Число біля ручки, за яку тягнуть. */
   #told(kind: Handle["kind"]): string {
+    if (this.#draft?.route) return ""; // висоту точки вже видно в її підписі
     const { altitude, top, course, radius } = this.#draft?.change ?? {};
     const metres = kind === "height" ? (altitude ?? top) : kind === "size" ? radius : undefined;
     if (metres !== undefined) return text("metres", { value: metres.toFixed(0) });
@@ -323,16 +442,31 @@ export class Editing {
       });
   }
 
-  /** Доки тягнуть апарат, шлях лише приблизний: прямі від точки до точки. */
+  /** Доки тягнуть апарат чи точку, шлях лише приблизний: прямі від точки до точки. */
   #drawLine(now: readonly AircraftNow[]): void {
-    const { scene, frame } = this.#store.state();
-    const aircraft = scene?.scenario.aircraft.find(({ id }) => id === this.#draft?.id);
+    this.#line.follow(measured(this.#draft ? this.#draftLine(now) : this.#nextLeg()));
+  }
+
+  #draftLine(now: readonly AircraftNow[]): readonly Point[] {
+    const { frame, routes } = this.#store.state();
+    const aircraft = this.#aircraftBy(this.#draft?.id ?? null);
     const at = now.find(({ id }) => id === aircraft?.id);
-    const stopped = frame?.state === "stopped";
-    const route = stopped ? (aircraft?.route ?? []) : [];
-    const points =
-      !aircraft || !at ? [] : route.length ? [at, ...route] : [at, ahead(at, at.course, at.speed * AHEAD_S)];
-    this.#line.follow(measured(points));
+    if (!aircraft || !at) return [];
+    const { route } = this.#drafted(aircraft);
+    if (this.#draft?.route) return frame?.state === "stopped" ? [at, ...route] : [aircraft.start, ...route];
+    // На паузі частину точок уже пройдено
+    const passed = routes.find((one) => one.aircraft === aircraft.id)?.passed ?? [];
+    const behind = passed.filter(({ time }) => time <= (frame?.time ?? 0)).map(({ point }) => point);
+    const rest = route.slice(Math.max(-1, ...behind) + 1);
+    return [at, ...(rest.length ? rest : [ahead(at, at.course, at.speed * AHEAD_S)])];
+  }
+
+  /** Ставлять точки маршруту: від останньої лінія тягнеться за курсором. */
+  #nextLeg(): readonly Point[] {
+    const last = this.active && this.#store.state().adding ? this.#lastStop() : null;
+    const cursor = this.#sight?.cursor;
+    const next = last && cursor ? this.#under(cursor, last.altitude) : null;
+    return last && next ? [last, next] : [];
   }
 }
 

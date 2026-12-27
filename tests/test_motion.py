@@ -134,6 +134,22 @@ def test_every_point_of_the_route_is_visited(kind):
         assert nearest.altitude == pytest.approx(point.altitude, abs=1)
 
 
+@pytest.mark.parametrize("kind", Kind)
+def test_sharp_turns_are_flown_by_every_kind(kind):
+    """Пилка й розвороти майже назад: кожен тип проходить усі точки по черзі, хай і великою дугою."""
+    far = 40 * LIMITS[kind].usual
+    corners = [(0, 1), (0.15, 0), (0.3, 1), (0.35, 0.1), (1, 0.1), (0.2, 0.15)]
+    route = tuple(Waypoint(x * far, y * far, 100 + 20 * (number % 2)) for number, (x, y) in enumerate(corners))
+    end = AtEnd.AHEAD if LIMITS[kind].slowest else AtEnd.HOVER
+    one = take_off(aircraft(kind, start=Place(0, 0, 100, 0), route=route, at_end=end))
+    laid = motion.lay_out(one, 0, ground(), ())
+    assert [passing.point for passing in laid.passed] == list(range(len(route)))
+    for passing in laid.passed:
+        point = route[passing.point]
+        near = min(laid.points, key=lambda at: abs(at.time - passing.time))  # саме тоді, коли обіцяно
+        assert math.dist((near.x, near.y), (point.x, point.y)) < 2
+
+
 def test_point_inside_the_turning_circle_is_reached_too():
     one = aircraft(Kind.WING, route=(Waypoint(0, 300, 60), Waypoint(40, 300, 60)))
     path = states(take_off(one).track, 120)

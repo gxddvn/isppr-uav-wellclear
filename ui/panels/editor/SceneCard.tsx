@@ -1,7 +1,6 @@
 import { usePageState } from "../../state";
-import { cityName, plain, text } from "../../texts";
-import { NumberField } from "../../theme";
-import { Amount, refusal } from "./Amount";
+import { cityName, text } from "../../texts";
+import { Amount } from "./Amount";
 import { useChange } from "./change";
 
 /** Нічого не вибрано: підказка й найнижча дозволена висота, спільна та окремих районів. */
@@ -32,18 +31,16 @@ export function SceneCard() {
           <p className="muted hint">{text("districts_hint")}</p>
           <div className="numbers">
             {named.map(({ id, name }) => (
-              <NumberField
+              <Amount
                 key={id}
+                name="districts"
                 label={name}
-                name="district"
-                unit={text("m")}
+                unit="m"
                 step={5}
                 value={districts[id] ?? null}
-                placeholder={plain(min_altitude)}
-                onCommit={async (altitude) =>
-                  refusal(await change({ type: "set_min_altitude", district: id, altitude }), 1, "m")
-                }
-                onClear={async () => refusal(await change({ type: "set_min_altitude", district: id }), 1, "m")}
+                usual={min_altitude}
+                onCommit={(altitude) => change({ type: "set_min_altitude", district: id, altitude })}
+                onClear={() => change({ type: "set_min_altitude", district: id })}
               />
             ))}
           </div>
