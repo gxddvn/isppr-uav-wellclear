@@ -4,11 +4,11 @@ import type { CameraMode } from "../state";
 import {
   allowed,
   between,
-  centered,
   dragged,
   type Eye,
   fitAll,
   fitBest,
+  lookingAt,
   PITCH,
   type Pixel,
   type Point,
@@ -128,7 +128,7 @@ export class Camera {
 
   /** Апарат посередині, а коли до нього хтось летить, то видно обох. */
   #follow(target: Eye, followed: readonly Point[]): Eye {
-    const close = allowed(centered({ ...target, distance: this.#zoom }, followed[0] as Point));
+    const close = allowed(lookingAt(followed[0] as Point, this.#zoom, target));
     if (followed.length === 1 || seesAll(close, followed, this.#screen, MARGIN)) return close;
     const wide = fitAll(followed, target, this.#screen, MARGIN);
     return wide.distance > close.distance ? wide : { ...wide, distance: close.distance };

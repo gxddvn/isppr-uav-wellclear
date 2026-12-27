@@ -193,10 +193,11 @@ export function turned(eye: Eye, dx: number, dy: number): Eye {
   return allowed({ ...eye, course: eye.course + dx * TURN, pitch: eye.pitch + dy * TURN });
 }
 
-/** Той самий погляд, але посередині — ця точка неба, а не землі. */
-export function centered(eye: Eye, { x, y, altitude }: Point): Eye {
-  const { ahead } = axes(eye);
-  return { ...eye, x: x - (ahead[0] / ahead[2]) * altitude, y: y - (ahead[1] / ahead[2]) * altitude };
+/** Дивимося в той самий бік на точку неба: вона посередині екрана, за away метрів від камери. */
+export function lookingAt({ x, y, altitude }: Point, away: number, look: Pick<Eye, "course" | "pitch">): Eye {
+  const { ahead } = axes(look);
+  const below = altitude / -ahead[2]; // від точки до землі вздовж погляду
+  return { ...look, x: x + ahead[0] * below, y: y + ahead[1] * below, distance: away + below };
 }
 
 /** Чи видно всі точки: кожна у вільній частині вікна, не ближче до краю, ніж margin. */

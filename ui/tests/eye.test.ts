@@ -3,7 +3,6 @@ import {
   allowed,
   axes,
   between,
-  centered,
   DISTANCE,
   dragged,
   type Eye,
@@ -11,6 +10,7 @@ import {
   fitBest,
   focal,
   groundUnder,
+  lookingAt,
   middle,
   PITCH,
   type Point,
@@ -142,9 +142,14 @@ test("апарат, за яким стежимо, посередині віль�
   for (const screen of SCREENS)
     for (const eye of EYES) {
       const drone = { x: 2000, y: 900, altitude: 120 };
-      const { x, y } = pixel(drone, centered(eye, drone), screen);
+      const near = lookingAt(drone, DISTANCE.least, eye);
+      const { x, y } = pixel(drone, near, screen);
       expect(x).toBeCloseTo(middle(screen).x, 3);
       expect(y).toBeCloseTo(middle(screen).y, 3);
+      // Камера впритул до апарата, а не між ним і землею: тоді він був би позаду
+      expect(seesAll(near, [drone], screen)).toBe(true);
+      const { x: east, y: north, altitude } = standsAt(near);
+      expect(Math.hypot(east - drone.x, north - drone.y, altitude - drone.altitude)).toBeCloseTo(DISTANCE.least, 3);
     }
 });
 
