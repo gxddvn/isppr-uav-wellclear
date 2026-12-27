@@ -29,6 +29,7 @@ from omyn.desktop.page_build import build_if_needed
 from omyn.desktop.window import Window
 from omyn.session import Session, Update
 
+SIZE = (1024, 740)  # як на GitHub у Windows. Таке вікно майже квадратне, і сцену по боках видно найменше
 BUSY_S = 0.3  # стільки програма рахує без перерви раз на секунду
 MEASURE_S = 4
 LABEL_GAP = 24  # підпис висить на стільки точок нижче за апарат, ui/scene/scene.ts
@@ -70,6 +71,7 @@ class Check:
     def __init__(self) -> None:
         self.session = BusySession(*first_scene(Cities(Path("немає"))))  # лише те, що йде разом із програмою
         self.window = Window(self.session)
+        self.window.resize(*SIZE)
         self.heard: list[dict] = []
         self.window.program.message.connect(lambda text: self.heard.append(json.loads(text)))
         self.window.show()
@@ -124,7 +126,9 @@ class Check:
     def frame_gaps(self) -> list[float]:
         self.js(COUNT_FRAMES)
         self.pause(MEASURE_S)
-        return json.loads(str(self.js("(() => { const all = JSON.stringify(gaps); gaps = null; return all })()")))
+        gaps = json.loads(str(self.js("(() => { const all = JSON.stringify(gaps); gaps = null; return all })()")))
+        assert gaps, "сторінка не малює: мабуть, вікно сховане або його закрило інше"
+        return gaps
 
 
 class Server(http.server.BaseHTTPRequestHandler):
