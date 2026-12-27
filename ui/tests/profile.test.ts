@@ -23,6 +23,10 @@ test("маршрут видно від старту до кінця, хоч як
   expect(spanOf(route({}), 29)).toEqual({ from: 0, to: 30 });
 });
 
+test("апарат долетів до кінця маршруту й летить далі: нинішню мить усе одно видно", () => {
+  expect(spanOf(route({}), 42)).toEqual({ from: 0, to: 42 });
+});
+
 test("політ без кінця пливе разом із часом, і весь прогноз видно", () => {
   const endless = route({ ends: null });
   expect(spanOf(endless, 10)).toEqual({ from: 0, to: 135 });

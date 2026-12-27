@@ -12,10 +12,13 @@ export interface Span {
   readonly to: number;
 }
 
-/** Відрізок часу на профілі, секунди польоту. Маршрут видно цілий, а політ без кінця пливе разом із часом. */
+/**
+ * Відрізок часу на профілі, секунди польоту. Маршрут видно цілий, і те, що після нього, теж. Політ без кінця пливе
+ * разом із часом.
+ */
 export function spanOf({ points, ends }: Route, now: number): Span {
   const start = points[0]?.time ?? 0;
-  if (ends !== null) return { from: start, to: Math.max(ends, start + 1) };
+  if (ends !== null) return { from: start, to: Math.max(ends, now, start + 1) };
   const from = Math.max(now - BEHIND_S, start);
   return { from, to: from + BEHIND_S + FORECAST_S };
 }

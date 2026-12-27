@@ -66,7 +66,9 @@ function Time({ frame: { time, state, rate }, route }: { frame: Frame; route: Ro
   const now = clock(time);
   return (
     <div className="time">
-      <span className="number">{route?.ends ? text("of_time", { now, end: clock(route.ends) }) : now}</span>
+      <span className="number">
+        {route?.ends && time <= route.ends ? text("of_time", { now, end: clock(route.ends) }) : now}
+      </span>
       <span className="muted">{text(state)}</span>
       <label className="muted">
         {text("rate")}
