@@ -71,3 +71,19 @@
   left: 8px;
   font-size: 11px;
 }
+
+.caption {
+  position: absolute;
+  display: flex;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+.caption span {
+  padding: 1px 7px;
+  border-radius: var(--round-small);
+  background: var(--card);
+}

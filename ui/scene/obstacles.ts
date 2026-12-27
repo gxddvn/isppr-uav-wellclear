@@ -17,8 +17,8 @@ import {
 import type { Obstacle } from "../state";
 import { objectName, text } from "../texts";
 import { colors } from "../theme";
-import { discard } from "./aircraft";
 import { place } from "./axes";
+import { discard } from "./discard";
 import type { Label } from "./labels";
 
 const SEEN_THROUGH = { side: 0.14, top: 0.24 };

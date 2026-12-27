@@ -6,7 +6,7 @@ import uk from "./uk.json";
 export type TextKey = keyof typeof uk;
 
 const languages: Record<"uk" | "en", Record<TextKey, string>> = { uk, en };
-const language = navigator.language.startsWith("uk") ? "uk" : "en";
+export const language = navigator.language.startsWith("uk") ? "uk" : "en";
 const number = new Intl.NumberFormat(language, { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 
 export function text(key: TextKey, values: Record<string, string> = {}): string {

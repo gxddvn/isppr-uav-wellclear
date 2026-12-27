@@ -96,7 +96,7 @@ export function grid(): Mesh {
     }
     void main() {
       vec3 found = vec3(${lines});
-      float strength = max(found.x * 0.55, max(found.y * 0.75, found.z * 0.75));
+      float strength = max(found.x * 0.45, max(found.y * 0.55, found.z * 0.7));
       gl_FragColor = vec4(color, strength * (1.0 - smoothstep(hazeFrom, hazeTo, away)));
       #include <colorspace_fragment>
     }`;

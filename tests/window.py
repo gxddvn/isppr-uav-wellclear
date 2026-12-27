@@ -76,8 +76,9 @@ class BusySession(Session):
 
 class Check:
     def __init__(self) -> None:
-        self.session = BusySession(*first_scene(Cities(Path("немає"))))  # лише те, що йде разом із програмою
-        self.window = Window(self.session)
+        cities = Cities(Path("немає"))  # лише те, що йде разом із програмою
+        self.session = BusySession(*first_scene(cities))
+        self.window = Window(self.session, cities)
         self.window.resize(*SIZE)
         self.heard: list[dict] = []
         self.window.program.message.connect(lambda text: self.heard.append(json.loads(text)))
@@ -167,6 +168,8 @@ def run(photo: str | None, smooth: bool) -> None:
     check = Check()
     check.wait("сцену з апаратами", lambda: check.box(".mark[data-id=a1]") and check.box(".panel"))
     print("✓ сцену показано")
+    check.wait("карту міста", lambda: check.box(".scene[data-city]"))
+    print("✓ карту міста завантажено")
 
     button = check.box("button.main")
     assert button

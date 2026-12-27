@@ -15,6 +15,7 @@ import type { Aircraft, AircraftNow, Kind } from "../state";
 import { objectName, text } from "../texts";
 import { colors } from "../theme";
 import { heading, place } from "./axes";
+import { discard } from "./discard";
 import type { Label } from "./labels";
 import { aircraftModel, SIZE } from "./models";
 import { shadowMaterial, shadowOf } from "./shadow";
@@ -128,13 +129,4 @@ export class AircraftLayer {
     }
     this.#shown.clear();
   }
-}
-
-/** Звільнити пам'ять відеокарти: сама вона не звільняється. */
-export function discard(object: Object3D): void {
-  object.traverse((part) => {
-    const { geometry, material } = part as Partial<Mesh>;
-    geometry?.dispose();
-    for (const one of [material ?? []].flat()) one.dispose();
-  });
 }

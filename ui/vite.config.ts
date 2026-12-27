@@ -1,9 +1,21 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vitest/config";
+import { defineConfig, type Plugin } from "vitest/config";
+
+/** Карти міст віддає програма, а під час npm run dev — ця заміна. */
+const cities: Plugin = {
+  name: "cities",
+  configureServer({ middlewares, config }) {
+    middlewares.use("/cities", (request, response) => {
+      const { url } = request as { url?: string }; // типів Node.js у проєкті немає
+      response.writeHead(302, { Location: `/@fs${config.root}/../omyn/assets/cities${url}` }).end();
+    });
+  },
+};
 
 export default defineConfig({
   base: "./",
-  plugins: [react()],
+  plugins: [react(), cities],
+  server: { fs: { allow: [".."] } },
   build: {
     outDir: "../omyn/assets/page", // звідси сторінку бере omyn/desktop/page_files.py
     emptyOutDir: true,

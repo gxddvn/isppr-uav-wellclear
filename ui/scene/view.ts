@@ -15,10 +15,13 @@ import type { Obstacle, Store } from "../state";
 import { colors } from "../theme";
 import { AircraftLayer } from "./aircraft";
 import { place } from "./axes";
-import { grid, haze, land, sky } from "./backdrop";
+import { grid, haze, land, sky, visibleCell } from "./backdrop";
+import { Caption } from "./caption";
 import { axes, type Eye, FIELD_OF_VIEW, fitBest, focal, middle, PITCH, type Point, type Screen, standsAt } from "./eye";
 import { FrameRate } from "./frame_rate";
 import { type Label, Labels } from "./labels";
+import { MapLayer, setSharpness } from "./map";
+import type { View } from "./map/names";
 import { ObstacleLayer } from "./obstacles";
 
 const CLICK_PIXELS = 5; // більший рух миші між натисканням і відпусканням — уже не клік
@@ -36,7 +39,9 @@ export class SceneView {
   readonly #camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 1, 5000);
   readonly #aircraft = new AircraftLayer(this.#world, this.#ground);
   readonly #obstacles = new ObstacleLayer(this.#world);
+  readonly #map: MapLayer;
   readonly #labels: Labels;
+  readonly #caption: Caption;
   readonly #frameRate: FrameRate | null;
   readonly #resize: ResizeObserver;
   readonly #unsubscribe: () => void;
@@ -49,6 +54,10 @@ export class SceneView {
     this.#container = container;
     this.#store = store;
     this.#labels = new Labels(container);
+    this.#caption = new Caption(container);
+    this.#map = new MapLayer(this.#ground, this.#world, (city) => {
+      container.dataset.city = city; // за цим перевірки бачать, що карту намальовано
+    });
     this.#frameRate = import.meta.env.DEV ? new FrameRate(container, this.#renderer) : null;
     haze.value.set(colors().haze);
     const sun = new DirectionalLight("white", 2.4);
@@ -75,7 +84,9 @@ export class SceneView {
     this.#resize.disconnect();
     this.#aircraft.dispose();
     this.#obstacles.dispose();
+    this.#map.dispose();
     this.#labels.dispose();
+    this.#caption.dispose();
     this.#frameRate?.dispose();
     this.#renderer.dispose();
     this.#renderer.domElement.remove();
@@ -86,6 +97,7 @@ export class SceneView {
     if (!scene || !frame) return;
     this.#aircraft.replace(scene.scenario.aircraft);
     this.#obstacles.replace(scene.scenario.obstacles);
+    this.#map.replace(scene.scenario);
     if (!this.#eye) this.#eye = fitBest(this.#everything(), PITCH.usual, this.#screen, MARGIN);
   }
 
@@ -107,11 +119,18 @@ export class SceneView {
     const { selected } = this.#store.state();
     this.#aircraft.draw(this.#store.aircraftAt(moment), { selected, perPixel: this.#perPixel }, labels);
     this.#obstacles.draw(labels);
+    this.#map.draw(moment, this.#view(), labels);
     this.#labels.draw(labels, this.#onScreen, this.#screen);
+    this.#caption.draw(visibleCell(this.#eye.distance / focal(this.#screen)));
     this.#renderer.clear();
     this.#renderer.render(this.#ground, this.#camera);
     this.#renderer.render(this.#world, this.#camera);
     this.#frameRate?.tick(moment);
+  }
+
+  #view(): View {
+    const { width, height } = this.#screen;
+    return { width, height, camera: this.#camera.position, perPixel: this.#perPixel, onScreen: this.#onScreen };
   }
 
   /** Поставити камеру three.js туди, звідки дивиться eye. */
@@ -152,6 +171,8 @@ export class SceneView {
     if (!width || !height) return;
     this.#screen = { width, height, free: { left: 0, top: 0, right: width, bottom: height } };
     this.#renderer.setSize(width, height);
+    this.#caption.place(this.#screen);
+    setSharpness(focal(this.#screen));
   }
 
   readonly #press = (event: PointerEvent): void => {

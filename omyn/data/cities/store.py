@@ -50,6 +50,11 @@ class Cities:
         paths = [folder / _file_name(id) for folder in (self._folder, self._shipped)]
         return next((city for path in paths if path.is_file() and (city := self._read(path))), None)
 
+    def file(self, name: str) -> Path | None:
+        """Файл міста за назвою, якою його просить сторінка: relation-421866.city.gz."""
+        city = self.find(name.removesuffix(ENDING).replace("-", "/", 1)) if name.endswith(ENDING) else None
+        return city.path if city else None
+
     def download(self, place: Place, services: Services, watch: Watch, today: date) -> SavedCity:
         """
         Завантажує місто й кладе на диск. Триває від секунди до кількох хвилин, тому не в потоці вікна чи сесії.
