@@ -1,3 +1,7 @@
+.menu {
+  width: max-content; /* інакше довгі назви переносяться: місця під кнопкою меню мало */
+}
+
 .project-name,
 .menu-title {
   max-width: 240px;
