@@ -147,6 +147,14 @@ class Check:
         self.wait(f"відповідь сторінки на {code[:40]}", lambda: answers, seconds=10)
         return answers[0]
 
+    def settle(self) -> None:
+        """
+        Дочекатися, доки сторінка намалює все, що вже почула. Без відеокарти це 10 кадрів за секунду: програма давно
+        знає про новий апарат, а на екрані ще попередній. Людина такого не натисне, тож і перевірка не має.
+        """
+        self.js("window.drawn = 0; requestAnimationFrame(() => requestAnimationFrame(() => { drawn = 1 })); 0")
+        self.wait("наступний кадр", lambda: self.js("drawn"), seconds=10)
+
     def click(self, x: float, y: float) -> None:
         QTest.mouseClick(self.window.view.focusProxy(), Qt.MouseButton.LeftButton, pos=QPoint(round(x), round(y)))
 
@@ -155,8 +163,15 @@ class Check:
         self.click(*self.middle(selector))
 
     def middle(self, selector: str) -> tuple[float, float]:
-        box = self.box(selector)
-        assert box, f"немає {selector}"
+        """Де воно, коли вже намалювалося й стало на місце. Апарат у польоті не спиняється: беремо, де він зараз."""
+        box = self.wait(f"на екрані {selector}", lambda: self.box(selector), seconds=5)
+        for _ in range(5):
+            before = box
+            self.settle()
+            box = self.box(selector)
+            if box == before:
+                break
+        assert box, f"зникло {selector}"
         return box["left"] + box["width"] / 2, box["top"] + box["height"] / 2
 
     def drag(self, selector: str, x: float, y: float) -> None:
@@ -173,6 +188,7 @@ class Check:
     def type(self, *keys: Qt.Key | str, control: bool = False) -> None:
         """Натиснути клавіші. control — разом із Ctrl, на Mac це Cmd."""
         target = self.window.view.focusProxy()
+        self.settle()
         for key in keys:
             if isinstance(key, str):
                 QTest.keyClicks(target, key)
@@ -353,7 +369,8 @@ def build(cities: Cities, folder: Path) -> None:
     check.wait("квадрокоптер на сцені", lambda: len(aircraft()) == 1, seconds=5)
     check.drag(".model[data-kind=plane]", left + 150, top - 60)
     check.wait("літак на сцені", lambda: len(aircraft()) == 2, seconds=5)
-    check.wait("ручку курсу", lambda: check.box(".mark.course"), seconds=5)
+    speed = "document.querySelector('input[name=speed]')?.value"
+    check.wait("поля літака", lambda: check.js(speed) == f"{aircraft()[1].speed * 3.6:.0f}", seconds=5)
     check.drag(".mark.course", left, top)
     check.wait("новий курс", lambda: 180 < aircraft()[1].start.course < 360, seconds=5)
     place = aircraft()[1].start
@@ -370,7 +387,7 @@ def build(cities: Cities, folder: Path) -> None:
     check.wait("пояснення біля поля", lambda: check.box(".number-field [role=alert]"), seconds=5)
     assert len(aircraft()) == 2 and aircraft()[1].speed == 50 and check.frames()[-1]["state"] == "stopped"
     check.press(".mark[data-id=a1]")  # недописане лишається з літаком, а не переходить до сусіда
-    check.wait("поля квадрокоптера", lambda: check.js("document.querySelector('input[name=speed]').value") == "54")
+    check.wait("поля квадрокоптера", lambda: check.js(speed) == "54")
     assert not check.box(".number-field [role=alert]") and aircraft()[1].speed == 50
     print("✓ точне число вписують, а неможливе пояснюють")
 
