@@ -18,4 +18,5 @@ test("у назві маневру є його розмір, якщо він є"
   expect(maneuverName({ action: "right", amount: 30 })).toMatch(/30°$/);
   expect(maneuverName({ action: "climb", amount: 20 })).toMatch(/20\s/);
   expect(maneuverName({ action: "hover", amount: 0 })).not.toMatch(/\d/);
+  expect(maneuverName({ action: "left", amount: 90, speed: 21 })).toMatch(/90°, .*21\s/);
 });

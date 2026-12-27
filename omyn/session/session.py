@@ -160,7 +160,7 @@ class Session:
         if isinstance(command, Decline):
             self._now = decline(self._now, command.id)
         else:
-            maneuver = Maneuver(command.action, command.amount)
+            maneuver = Maneuver(command.action, command.amount, command.speed)
             self._now = follow(self._now, self._scenario, self._ground, command.id, maneuver)
         if self._state is State.PAUSED:
             self._remember()  # записане далі вже не станеться

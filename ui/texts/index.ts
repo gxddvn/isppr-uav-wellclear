@@ -39,10 +39,11 @@ export function apart(metres: number): string {
 interface Maneuver {
   readonly action: "keep" | "climb" | "descend" | "left" | "right" | "slower" | "faster" | "hover";
   readonly amount: number;
+  readonly speed?: number | null;
 }
 
-/** «Вправо 30°», «Підйом 20 м». */
-export function maneuverName({ action, amount }: Maneuver): string {
+/** «Вправо 30°», «Підйом 20 м», «Вліво 90°, до 21 м/с». */
+export function maneuverName({ action, amount, speed }: Maneuver): string {
   const unit = {
     climb: "metres",
     descend: "metres",
@@ -52,7 +53,8 @@ export function maneuverName({ action, amount }: Maneuver): string {
     faster: "speed",
   } as const;
   if (action === "keep" || action === "hover") return text(action);
-  return `${text(action)} ${text(unit[action], { value: amount.toFixed(0) })}`;
+  const name = `${text(action)} ${text(unit[action], { value: amount.toFixed(0) })}`;
+  return speed ? `${name}, ${text("speed", { value: speed.toFixed(0) })}` : name;
 }
 
 /** Час польоту: 1:05. */

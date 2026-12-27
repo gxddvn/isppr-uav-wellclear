@@ -21,6 +21,7 @@ class Action(StrEnum):
 class Maneuver:
     action: Action
     amount: float = 0.0  # на скільки метрів вище чи нижче, на скільки градусів убік або до якої швидкості, м/с
+    speed: float | None = None  # поворот разом із розгоном: з якою швидкістю летіти далі, м/с
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,9 +46,13 @@ class Order:
             case Action.DESCEND:
                 return cls(maneuver, until, altitude=now.altitude - maneuver.amount)
             case Action.LEFT:
-                return cls(maneuver, until, course=now.course - maneuver.amount, altitude=now.altitude)
+                return cls(
+                    maneuver, until, course=now.course - maneuver.amount, altitude=now.altitude, speed=maneuver.speed
+                )
             case Action.RIGHT:
-                return cls(maneuver, until, course=now.course + maneuver.amount, altitude=now.altitude)
+                return cls(
+                    maneuver, until, course=now.course + maneuver.amount, altitude=now.altitude, speed=maneuver.speed
+                )
             case Action.SLOWER | Action.FASTER:
                 return cls(maneuver, until, speed=maneuver.amount)
             case Action.HOVER:

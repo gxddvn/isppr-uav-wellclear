@@ -131,5 +131,9 @@
   "now_lower": "They are {apart} apart now, the other is {vertical} m lower.",
   "now_level": "They are {apart} apart now at the same altitude.",
   "advices_wait": "Advice waiting: {count}",
-  "reason_violated": "the safe distance is already broken"
+  "reason_violated": "the safe distance is already broken",
+  "rule_head_on": "The rules of the air: head-on, turn right.",
+  "rule_overtake": "The rules of the air: overtake on the right.",
+  "rule_give_way_right": "The rules of the air: give way to whoever comes from the right and do not pass ahead of it.",
+  "rule_give_way_left": "A drone always gives way to crewed aircraft and does not pass ahead of them."
 }

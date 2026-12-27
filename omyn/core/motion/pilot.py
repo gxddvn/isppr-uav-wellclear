@@ -123,7 +123,7 @@ class Pilot:
             side = -1 if order.maneuver.action is Action.LEFT else 1
             angle = side * (order.course - pen.course) % 360
             pen.turn_by(side * (angle if angle < 360 - 1e-6 else 0.0))
-            pen.straight(math.inf, pen.speed or self._speed)
+            pen.straight(math.inf, order.speed or pen.speed or self._speed)
         elif order.maneuver.action is Action.HOVER:
             pen.wait()
         else:

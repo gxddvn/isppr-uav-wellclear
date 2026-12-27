@@ -3,11 +3,11 @@ import { text } from "../../texts";
 
 interface WhyProps {
   readonly threat: Threat;
-  readonly criterion: Suggestion["criterion"] | undefined;
+  readonly suggestion: Pick<Suggestion, "criterion" | "rule"> | undefined;
 }
 
 /** Чому це небезпечно і як вибрано маневр. Складові — від найважливішої, головну видно одразу. */
-export function Why({ threat: { risk, reasons, violation_in }, criterion }: WhyProps) {
+export function Why({ threat: { risk, reasons, violation_in }, suggestion }: WhyProps) {
   const [main, ...rest] = reasons.map(({ code, value }) =>
     text(code === "time" ? timeReason(violation_in) : `reason_${code}`, {
       value: code === "time" ? `${Math.ceil(value)}` : Math.abs(value).toFixed(0),
@@ -17,7 +17,8 @@ export function Why({ threat: { risk, reasons, violation_in }, criterion }: WhyP
     <details className="why">
       <summary>{text("why", { reason: main ?? "" })}</summary>
       <p>{[text("risk", { value: (risk * 100).toFixed(0) }), ...rest].join(", ")}.</p>
-      {criterion && <p>{text(criterion)}</p>}
+      {suggestion && <p>{text(suggestion.criterion)}</p>}
+      {suggestion?.rule && <p>{text(`rule_${suggestion.rule}`)}</p>}
     </details>
   );
 }

@@ -9,7 +9,7 @@ from collections.abc import Collection
 from dataclasses import replace
 
 from omyn.core import config, motion
-from omyn.core.advisor import Futures, advise, can_wait, within_limits
+from omyn.core.advisor import Futures, Rule, advise, can_wait, rule_for, within_limits
 from omyn.core.alerts import Level, level_of
 from omyn.core.encounter import Encounter, Meeting
 from omyn.core.motion import Action, Flight, Flying, Maneuver, Order
@@ -39,10 +39,13 @@ def decide(now: Situation, scenario: Scenario, ground: Ground, all_at_once: bool
     turn = threats if all_at_once else _most_urgent(now, threats)
     futures = Futures(now.flight, scenario.obstacles, ground)
     asked: list[str] = []
-    for one in now.flight.flying:  # по черзі: порада кожному зважає на поради попереднім
+    rules = {id: _rule(now, id, met) for id, met in threats.items()}
+    # По черзі: порада кожному зважає на поради попереднім. Перші — ті, хто за правилами поступається: коли вони
+    # відвернуть, іншим, може, вже нічого не загрожуватиме
+    for one in sorted(now.flight.flying, key=lambda one: rules.get(one.aircraft.id) is None):
         id = one.aircraft.id
         if id in turn and id in threats:
-            proposal = _propose(futures, one, now, threats, scenario.control)
+            proposal = _propose(futures, one, now, threats, scenario.control, rules[id])
             now = replace(now, proposals={**now.proposals, id: proposal})
             if _overdue(proposal, now.flight.time):
                 now = _carry_out(now, scenario, ground, id, proposal.advice.best, By.PROGRAM)
@@ -117,14 +120,19 @@ def _flying_otherwise(now: Situation, ground: Ground, one: Flying, order: Order)
 
 
 def _propose(
-    futures: Futures, one: Flying, now: Situation, threats: dict[str, list[Encounter]], control: Control
+    futures: Futures,
+    one: Flying,
+    now: Situation,
+    threats: dict[str, list[Encounter]],
+    control: Control,
+    rule: Rule | None,
 ) -> Proposal:
     id, time = one.aircraft.id, now.flight.time
     mine, before = threats[id], now.proposals.get(id)
     maneuver = before.advice.best if before else KEEP if one.order(time) else None
     waiting_helps = not any(_stays(met, id, futures) for met in mine)
     risk = max(assess(met).value for met in mine)
-    advice = advise(futures, id, risk, waiting_helps, before=maneuver)
+    advice = advise(futures, id, risk, waiting_helps, maneuver, rule)
     act_at = None
     if control is Control.ACT:
         danger = max(level_of(met).rank for met in mine) >= Level.DANGER.rank
@@ -136,6 +144,17 @@ def _propose(
         if act_at > time and not can_wait(futures, advice, waiting_helps, again):
             act_at = time
     return Proposal(advice, futures.path(id, advice.best), now.flight.step, act_at)
+
+
+def _rule(now: Situation, id: str, threats: list[Encounter]) -> Rule | None:
+    """Чого правила польотів вимагають від дрона щодо найближчої з його загроз."""
+    met = min(threats, key=lambda met: met.violation_in or 0.0)
+    flying = {one.aircraft.id: one for one in now.flight.flying}
+    other = flying.get(met.other if met.one == id else met.one)
+    if other is None:
+        return None
+    then = now.flight.time + met.closest_in
+    return rule_for(met.meeting, flying[id].track.state(then), other.track.state(then), not other.aircraft.is_drone)
 
 
 def _overdue(proposal: Proposal, time: float) -> bool:

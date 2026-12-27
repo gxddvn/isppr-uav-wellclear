@@ -1,6 +1,7 @@
 """Які маневри взагалі можливі для цього дрона просто зараз."""
 
 import math
+from dataclasses import replace
 
 from omyn.core import config
 from omyn.core.motion import Action, Maneuver, State
@@ -20,12 +21,28 @@ def candidates(aircraft: Aircraft, now: State, floor: float) -> list[Maneuver]:
     if now.speed > 0:
         found += [Maneuver(action, angle) for angle in config.TURNS for action in (Action.RIGHT, Action.LEFT)]
         speeds = {round(min(max(now.speed * part, limits.slowest), limits.fastest), 1) for part in config.SPEEDS}
+        speeds.add(limits.fastest)
         for speed in sorted(speeds):
             if speed > 0 and abs(speed - now.speed) >= config.SMALLEST_CHANGE:
                 found.append(Maneuver(Action.SLOWER if speed < now.speed else Action.FASTER, speed))
         if aircraft.can_hover:
             found.append(Maneuver(Action.HOVER))
     return found
+
+
+def escapes(aircraft: Aircraft, now: State) -> list[Maneuver]:
+    """Повернути крутіше й заразом розігнатися: коли простіші маневри вже не рятують."""
+    if now.speed == 0:
+        return []
+    fastest = aircraft.limits.fastest
+    speeds = (None, fastest) if fastest - now.speed >= config.SMALLEST_CHANGE else (None,)
+    turns = [
+        Maneuver(action, angle, speed)
+        for angle in config.ESCAPE_TURNS
+        for action in (Action.RIGHT, Action.LEFT)
+        for speed in speeds
+    ]
+    return [one for one in turns if one.speed or one.amount not in config.TURNS]
 
 
 def within_limits(maneuver: Maneuver, aircraft: Aircraft, now: State, floor: float) -> Maneuver | None:
@@ -43,17 +60,24 @@ def within_limits(maneuver: Maneuver, aircraft: Aircraft, now: State, floor: flo
             possible = min(amount, room) >= config.SMALLEST_CHANGE
             return Maneuver(action, min(amount, room)) if possible else None
         case Action.LEFT | Action.RIGHT:
-            return maneuver if 0 < amount <= config.LARGEST_TURN and now.speed > 0 else None
+            can = maneuver.speed is None or _can_fly(aircraft, maneuver.speed)
+            return maneuver if 0 < amount <= config.LARGEST_TURN and now.speed > 0 and can else None
         case Action.SLOWER | Action.FASTER:
-            return maneuver if 0 < amount and aircraft.limits.slowest <= amount <= aircraft.limits.fastest else None
+            return maneuver if _can_fly(aircraft, amount) else None
         case Action.HOVER:
             return maneuver if aircraft.can_hover else None
         case Action.KEEP:
             return maneuver
 
 
+def _can_fly(aircraft: Aircraft, speed: float) -> bool:
+    return 0 < speed and aircraft.limits.slowest <= speed <= aircraft.limits.fastest
+
+
 def cost(maneuver: Maneuver, now: State) -> float:
     """Наскільки маневр заважає польоту. Менша за різницю між «розійшлися» й «порушили»."""
+    if maneuver.speed is not None:
+        return cost(replace(maneuver, speed=None), now) + config.COST_SPEED * abs(maneuver.speed / now.speed - 1)
     match maneuver.action:
         case Action.DESCEND:
             return config.COST_CLIMB * maneuver.amount

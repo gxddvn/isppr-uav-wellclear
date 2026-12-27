@@ -7,9 +7,9 @@ import pytest
 from scenarios import CROSSING, DEMOS, DENSE, HEAD_ON, OVERTAKING, TOWER
 
 from omyn.core import config, motion
-from omyn.core.advisor import Criterion, Futures, advise, candidates
+from omyn.core.advisor import Criterion, Futures, Rule, advise, candidates, rule_for
 from omyn.core.advisor.criteria import hurwicz, judge, laplace, savage, wald
-from omyn.core.encounter import encounters
+from omyn.core.encounter import Meeting, encounters
 from omyn.core.motion import Action, Maneuver, State
 from omyn.core.world import (
     NO_DISTRICTS,
@@ -107,7 +107,7 @@ def last(session, kind):
 
 def follow(session, suggestion, number=0):
     maneuver = suggestion.options[number].maneuver
-    return session.execute(do.Follow(suggestion.id, maneuver.action, maneuver.amount))
+    return session.execute(do.Follow(suggestion.id, maneuver.action, maneuver.amount, maneuver.speed))
 
 
 def fly(session, seconds):
@@ -121,7 +121,7 @@ def events(session, code):
     return [event for event in last(session, Events).events if event.code == code]
 
 
-def obedient(scenario, seconds=200):
+def obedient(scenario, seconds=240):
     """Оператор одразу погоджується з кожною порадою."""
     session = Session(scenario)
     session.execute(do.Start())
@@ -167,7 +167,8 @@ def test_criterion_and_scores_are_in_the_result(name):
         assert len(actions) == len(set(actions)) >= 4
         best, *others = suggestion.options
         assert best.safe and best.other and best.closest
-        assert all(best.score >= option.score - config.CLEARLY_BETTER for option in others if option.safe)
+        lawful = [option for option in others if not suggestion.rule or suggestion.rule.allows(option.maneuver.action)]
+        assert all(best.score >= option.score - config.CLEARLY_BETTER for option in lawful if option.safe)
         [keep] = [option for option in suggestion.options if option.maneuver.action is Action.KEEP]
         assert not keep.safe
         assert len({option.score for option in suggestion.options}) > 1  # помилка UW-FIX-005: усі були однакові
@@ -212,11 +213,99 @@ def test_known_ways_out_of_demo_scenarios():
         return {option.maneuver.action for option in found.options if option.safe}
 
     assert {Action.DESCEND, Action.LEFT, Action.RIGHT} <= safe(HEAD_ON, "wing")
-    assert {Action.DESCEND, Action.CLIMB, Action.LEFT, Action.RIGHT} <= safe(OVERTAKING, "quad")
+    assert {Action.DESCEND, Action.CLIMB, Action.LEFT, Action.RIGHT} <= safe(OVERTAKING, "wing")
     assert {Action.HOVER, Action.DESCEND, Action.LEFT, Action.RIGHT} <= safe(CROSSING, "quad")
     assert {Action.LEFT, Action.CLIMB} <= safe(TOWER, "quad")
 
 
+# --- правила польотів ---
+@pytest.mark.parametrize(
+    ("meeting", "course", "speed", "manned", "rule"),
+    [
+        (Meeting.HEAD_ON, 175, 20, False, Rule.HEAD_ON),
+        (Meeting.OVERTAKING, 10, 8, True, Rule.OVERTAKE),
+        (Meeting.OVERTAKING, 10, 25, True, None),  # обганяють його
+        (Meeting.CROSSING, 270, 20, False, Rule.GIVE_WAY_RIGHT),
+        (Meeting.CROSSING, 270, 20, True, Rule.GIVE_WAY_RIGHT),
+        (Meeting.CROSSING, 90, 20, False, None),  # інший дрон ліворуч, поступається він
+        (Meeting.CROSSING, 90, 20, True, Rule.GIVE_WAY_LEFT),
+        (Meeting.CROSSING, 270, 0, True, None),
+        (Meeting.ZONE, 270, 20, False, None),
+    ],
+)
+def test_who_gives_way(meeting, course, speed, manned, rule):
+    assert rule_for(meeting, State(0, 0, 60, 0, 15), State(0, 0, 60, course, speed), manned) is rule
+
+
+def test_advice_follows_the_rules_of_the_air():
+    """Поворот ліворуч теж безпечний, а в «лоб у лоб» навіть меншої ціни, але за правилами — праворуч."""
+    for scenario, id, rule in (
+        (HEAD_ON, "wing", Rule.HEAD_ON),
+        (OVERTAKING, "wing", Rule.OVERTAKE),
+        (CROSSING, "quad", Rule.GIVE_WAY_RIGHT),
+    ):
+        _, [suggestion, *_] = until_advised(scenario)
+        assert (suggestion.id, suggestion.rule) == (id, rule)
+        assert suggestion.options[0].maneuver.action is Action.RIGHT
+        assert any(one.safe for one in suggestion.options if one.maneuver.action is Action.LEFT)
+
+
+def test_head_on_turns_right_even_when_it_is_close():
+    """Знімок flight-danger: на 50-й секунді програма радила ліворуч."""
+    session, _ = until_advised(HEAD_ON)
+    fly(session, 38)
+    [suggestion] = last(session, Suggestions).suggestions
+    assert suggestion.options[0].maneuver.action is Action.RIGHT
+
+
+def test_safety_is_more_important_than_the_rules():
+    """Праворуч стоїть заборонена зона: з літаком дрон розминеться ліворуч, і правило тут ні до чого."""
+    zone = Obstacle("zone", ObstacleKind.ZONE, 1, 900, 600, top=500, radius=800)
+    _, [suggestion, *_] = until_advised(dataclasses.replace(HEAD_ON, obstacles=(zone,)))
+    best = suggestion.options[0]
+    assert best.safe and best.maneuver.action is not Action.RIGHT
+    assert suggestion.rule is None
+
+
+def test_drone_that_gives_way_is_the_one_to_maneuver():
+    """Обидва дрони бачать загрозу водночас. Відвертає той, у кого інший праворуч, хоч у списку він і другий."""
+    first = Aircraft("first", Kind.QUADCOPTER, 1, Place(1000, 1000, 60, 270), 14)
+    second = Aircraft("second", Kind.QUADCOPTER, 2, Place(0, 0, 60, 0), 14)
+    session = Session(Scenario((first, second), control=Control.ACT))
+    session.execute(do.Start())
+    fly(session, 120)
+    assert [event.one for event in events(session, "maneuver")] == ["second"]
+
+
+# --- коли звичайних маневрів мало ---
+def test_slow_drone_speeds_up_out_of_the_way():
+    """Літак і повільний квадрокоптер: на півтора швидше замало, а на повній швидкості він встигає (сцена 242)."""
+    way = Waypoint(-644, 153, 81), Waypoint(-2142, 224, 81)
+    plane = Aircraft("plane", Kind.PLANE, 1, Place(2460.5, -1830.4, 80.6, 302.6), 38.9, way)
+    quad = Aircraft("quad", Kind.QUADCOPTER, 1, Place(-632.2, -161, 80.2, 73.2), 9.4)
+    session, [suggestion] = until_advised(Scenario((quad, plane), control=Control.ACT))
+    assert Maneuver(Action.FASTER, 21) in [one.maneuver for one in suggestion.options if one.safe]
+    fly(session, 100)
+    assert {event.level for event in events(session, "threat")} == {"warning"}
+
+
+def test_turn_and_speed_together_when_nothing_else_helps():
+    """Два літаки, і дрон на 9 м/с посередині: ні поворот, ні швидкість окремо не рятують (сцена 256)."""
+    fpv = Aircraft("fpv", Kind.FPV, 1, Place(-475.7, 477.7, 80.8, 135), 8.8)
+    way = Waypoint(-3311, 156, 96), Waypoint(-4811, 140, 96)
+    planes = (
+        Aircraft("a", Kind.PLANE, 1, Place(4841.2, -1141.9, 96.1, 279), 58.2, way),
+        Aircraft("b", Kind.PLANE, 2, Place(-4393.4, 3051.2, 80.1, 125), 61.4),
+    )
+    session, [suggestion] = until_advised(Scenario((fpv, *planes)))
+    best = suggestion.options[0]
+    assert best.safe and best.maneuver.speed == config.FPV.fastest
+    follow(session, suggestion)
+    fly(session, 100)
+    assert {event.level for event in events(session, "threat")} == {"warning"}
+
+
+# --- перешкоди ---
 def around_tower(*maneuvers):
     ground = Ground(TOWER, NO_DISTRICTS)
     flight = motion.begin(TOWER, ground)
@@ -513,6 +602,7 @@ def test_answer_can_be_impossible():
         (Action.SLOWER, 1),
     ):
         assert refused(do.Follow("wing", action, amount)) is Refusal.CANNOT_MANEUVER
+    assert refused(do.Follow("wing", Action.LEFT, 90, speed=99)) is Refusal.CANNOT_MANEUVER
     assert refused(do.Follow("plane", Action.LEFT, 30)) is Refusal.NO_ADVICE  # пілотованим не радимо
     assert not events(session, "maneuver")
 

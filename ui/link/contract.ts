@@ -132,6 +132,7 @@ export interface Follow {
   readonly id: string;
   readonly action: Action;
   readonly amount?: number;
+  readonly speed?: number | null;
   readonly type: "follow";
 }
 
@@ -157,6 +158,7 @@ export type Level = "calm" | "warning" | "danger" | "violation" | "critical";
 export interface Maneuver {
   readonly action: Action;
   readonly amount: number;
+  readonly speed: number | null;
 }
 
 export type Meeting = "head_on" | "overtaking" | "crossing" | "obstacle" | "zone";
@@ -282,6 +284,8 @@ export interface Routes {
   readonly type: "routes";
 }
 
+export type Rule = "head_on" | "overtake" | "give_way_right" | "give_way_left";
+
 export interface Scenario {
   readonly aircraft: readonly Aircraft[];
   readonly obstacles: readonly Obstacle[];
@@ -343,6 +347,7 @@ export interface Suggestion {
   readonly path: readonly (readonly [number, number, number])[];
   readonly since: number;
   readonly act_at: number | null;
+  readonly rule: Rule | null;
 }
 
 export interface Suggestions {
