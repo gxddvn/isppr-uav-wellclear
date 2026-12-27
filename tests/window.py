@@ -68,6 +68,18 @@ window.gaps = []; (function count(last) {
 })(0)
 """
 
+# Скільки програм малювання створено за весь час і скільки буферів та картинок зараз у пам'яті відеокарти
+COUNT_GRAPHICS = """
+window.graphics = { programs: 0, kept: 0 }; (() => {
+  const card = WebGL2RenderingContext.prototype;
+  for (const [name, part, step] of [["createProgram", "programs", 1], ["createBuffer", "kept", 1],
+    ["deleteBuffer", "kept", -1], ["createTexture", "kept", 1], ["deleteTexture", "kept", -1]]) {
+    const own = card[name];
+    card[name] = function (...rest) { graphics[part] += step; return own.apply(this, rest); };
+  }
+})(); 0
+"""
+
 NO_GRAPHICS = "HTMLCanvasElement.prototype.getContext = () => null"
 
 ASK_SERVER = """
@@ -309,6 +321,7 @@ def run(photo: str | None, smooth: bool, folder: Path) -> None:
     print("✓ камера слухається колеса й кнопки")
 
     restyle(check)
+    repaint(check)
     refer(check)
 
     reached = check.reached_from_page()
@@ -362,6 +375,39 @@ def restyle(check: Check) -> None:
     check.wait("апарати після зміни", lambda: check.box(".mark[data-id=a1]"), seconds=5)
     assert check.frames()[-1]["state"] == "flying" and check.frames()[-1]["time"] > before, "політ не пережив зміни"
     print("✓ тему й мову міняють посеред польоту")
+
+
+def repaint(check: Check) -> None:
+    """Тему міняють туди й назад: пам'ять відеокарти та сама. На Mac драйвер видаленого не звільняє, і вона б росла."""
+
+    def in_memory() -> object:
+        return check.js("JSON.stringify(graphics)")
+
+    def there_and_back() -> None:
+        for _ in range(2):
+            check.press(".settings input[name=theme]:not(:checked)")
+            check.wait("карту в іншій темі", lambda: check.box(".scene[data-city]"), seconds=5)
+
+    def settled() -> object:
+        """Назви на карті й малюнки для списку з'являються трохи згодом, на повільному комп'ютері ще пізніше."""
+        seen = None
+        while (now := in_memory()) != seen:
+            seen = now
+            check.pause(1.5)
+        return seen
+
+    check.press(PLAY)  # на паузі: у польоті лінії й підписи з'являються та зникають самі
+    check.wait("паузу", lambda: check.frames()[-1]["state"] == "paused", seconds=5)
+    check.press(".tools button[aria-expanded]")
+    check.js(COUNT_GRAPHICS)
+    there_and_back()
+    before = settled()
+    there_and_back()
+    check.wait(f"ту саму пам'ять відеокарти: {before}", lambda: in_memory() == before, seconds=10)
+    check.press(".tools button[aria-expanded]")
+    check.press(PLAY)
+    check.wait("політ після паузи", lambda: check.frames()[-1]["state"] == "flying", seconds=5)
+    print("✓ від зміни теми пам'ять відеокарти не росте")
 
 
 class Outside(QObject):
