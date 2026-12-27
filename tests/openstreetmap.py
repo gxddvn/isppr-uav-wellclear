@@ -87,7 +87,7 @@ TOWN = [
 ]
 
 
-def packed_map(elements, remark=None):
+def map_text(elements, remark=None):
     """Так відповідає Overpass: помилка стоїть після об'єктів."""
     body = {"version": 0.6, "generator": "Overpass API", "elements": elements}
     return json.dumps(body | ({"remark": remark} if remark else {}), ensure_ascii=False, indent=2).encode()

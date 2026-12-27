@@ -6,7 +6,7 @@ import socket
 from datetime import date
 
 import pytest
-from openstreetmap import CENTER, TOWN, box, district, packed_map, relation, service, way
+from openstreetmap import CENTER, TOWN, box, district, map_text, relation, service, way
 
 from omyn.core.world import Aircraft, City, Districts, Kind, Scenario
 from omyn.core.world import Place as WorldPlace
@@ -34,7 +34,7 @@ def silent(progress):
 @pytest.fixture
 def server():
     with service() as server:
-        server.body = packed_map(TOWN)
+        server.body = map_text(TOWN)
         yield server
 
 
@@ -117,7 +117,7 @@ def test_loading_again_keeps_the_center(server, cities):
 
 def test_village_without_a_border(server, cities):
     """Село, яке на карті є лише точкою: беремо коло навколо неї."""
-    server.body = packed_map([{"type": "node", "id": 5, "lat": 50.0, "lon": 30.0, "tags": {"name": "Село"}}, TOWN[1]])
+    server.body = map_text([{"type": "node", "id": 5, "lat": 50.0, "lon": 30.0, "tags": {"name": "Село"}}, TOWN[1]])
     saved = cities.download(Place(City("node/5", "Село", CENTER), kind="village"), services(server), silent, TODAY)
     assert saved.info.districts == ()
     assert "around:2000,50.000000,30.000000" in server.asked[0]["data"][0]
@@ -211,9 +211,30 @@ def test_query_names_the_place():
 def test_map_is_read_piece_by_piece(size, monkeypatch):
     monkeypatch.setattr("omyn.data.cities.service.PIECE", size)
     town = TOWN[:3] if size == 1 else TOWN
-    body = packed_map(town)
-    assert list(elements(Answer(body, packed=False), silent)) == town
-    assert list(elements(Answer(gzip.compress(body), packed=True), silent)) == town
+    assert list(elements(Answer(gzip.compress(map_text(town)), 1), silent)) == town
+
+
+@pytest.mark.parametrize("size", [100, PIECE])
+def test_server_may_answer_with_plain_text(server, cities, monkeypatch, size):
+    """Overpass робить так, хоч би що ми просили. Київ тоді важить понад 150 МБ, і це не привід відмовляти."""
+    monkeypatch.setattr("omyn.data.cities.service.PIECE", size)
+    usual = cities.download(PLACE, services(server), silent, TODAY).path.read_bytes()
+    monkeypatch.setattr("omyn.data.cities.service.MOST_PACKED", len(server.body) // 2)
+    server.packed = False
+    heard = []
+    assert cities.download(PLACE, services(server), heard.append, TODAY).path.read_bytes() == usual
+    assert max(progress.megabytes for progress in heard if progress.stage is Stage.LOAD) == len(server.body) / 1e6
+
+
+@pytest.mark.parametrize(
+    ("limit", "packed"), [("MOST_PACKED", True), ("MOST_UNPACKED", True), ("MOST_UNPACKED", False)]
+)
+def test_too_big_city_is_refused(server, cities, monkeypatch, limit, packed):
+    monkeypatch.setattr(f"omyn.data.cities.service.{limit}", 500)
+    server.body, server.packed = map_text(TOWN), packed
+    with pytest.raises(CityError) as caught:
+        cities.download(PLACE, services(server), silent, TODAY)
+    assert caught.value.problem is CityProblem.TOO_BIG
 
 
 @pytest.mark.parametrize(
@@ -221,13 +242,13 @@ def test_map_is_read_piece_by_piece(size, monkeypatch):
     [
         (b"<html>rate limited</html>", CityProblem.SERVICE_FAILED),
         (b"", CityProblem.SERVICE_FAILED),
-        (packed_map(TOWN)[:-300], CityProblem.SERVICE_FAILED),
-        (packed_map([]), CityProblem.NOT_FOUND),
-        (packed_map(TOWN[1:]), CityProblem.NOT_FOUND),  # перше — не саме місце
-        (packed_map(TOWN[:1]), CityProblem.TOO_LITTLE),
-        (packed_map(TOWN, 'runtime error: Query timed out in "query" at line 1 after 171 s.'), CityProblem.TOO_BIG),
-        (packed_map(TOWN, "runtime error: Query run out of memory using about 1024 MB."), CityProblem.TOO_BIG),
-        (packed_map(TOWN, "runtime error: open64: 2"), CityProblem.SERVICE_FAILED),
+        (map_text(TOWN)[:-300], CityProblem.SERVICE_FAILED),
+        (map_text([]), CityProblem.NOT_FOUND),
+        (map_text(TOWN[1:]), CityProblem.NOT_FOUND),  # перше — не саме місце
+        (map_text(TOWN[:1]), CityProblem.TOO_LITTLE),
+        (map_text(TOWN, 'runtime error: Query timed out in "query" at line 1 after 171 s.'), CityProblem.TOO_BIG),
+        (map_text(TOWN, "runtime error: Query run out of memory using about 1024 MB."), CityProblem.TOO_BIG),
+        (map_text(TOWN, "runtime error: open64: 2"), CityProblem.SERVICE_FAILED),
     ],
 )
 def test_bad_answer_is_explained(server, cities, body, problem):
@@ -284,7 +305,7 @@ def test_silent_server(monkeypatch, server):
 
 def test_only_web_addresses(tmp_path):
     secret = tmp_path / "map.json"
-    secret.write_bytes(packed_map(TOWN))
+    secret.write_bytes(map_text(TOWN))
     with pytest.raises(CityError):
         search("Містечко", Services(search=secret.as_uri()), silent)
 

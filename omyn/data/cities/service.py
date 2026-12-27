@@ -20,7 +20,7 @@ from omyn.data.cities.problems import CityError, CityProblem
 CLIENT = "drone-flight-simulator/1.0"  # так програма називає себе сервісам
 ANSWER_S = 200  # Overpass рахує до 170 с, перш ніж щось відповісти
 PIECE = 1 << 18  # байтів за раз
-MOST_RECEIVED = 150_000_000  # байтів. Київ — близько 40 мільйонів
+MOST_PACKED = 150_000_000  # байтів. Київ — близько 40 мільйонів
 MOST_UNPACKED = 1_500_000_000
 BUSY = {429, 502, 503, 504}
 
@@ -52,18 +52,17 @@ Watch = Callable[[Progress], None]
 
 @dataclass(frozen=True, slots=True)
 class Answer:
-    body: bytes
-    packed: bool
+    body: bytes  # завжди стиснута
+    megabytes: float  # скільки прийшло з інтернету
 
     def pieces(self, watch: Watch) -> Iterator[bytes]:
-        """Розпаковує потроху: відповідь про велике місто цілком зайняла б гігабайт."""
+        """Розпаковує потроху: відповідь про велике місто цілком зайняла б сотні мегабайтів."""
         unpacker = zlib.decompressobj(wbits=31)
         unpacked = 0
         for start in range(0, len(self.body), PIECE):
-            watch(Progress(Stage.PREPARE, len(self.body) / 1e6, start / len(self.body)))
-            piece = self.body[start : start + PIECE]
+            watch(Progress(Stage.PREPARE, self.megabytes, start / len(self.body)))
             try:
-                piece = unpacker.decompress(piece) if self.packed else piece
+                piece = unpacker.decompress(self.body[start : start + PIECE])
             except zlib.error as error:
                 raise CityError(CityProblem.SERVICE_FAILED, "не розпаковується") from error
             unpacked += len(piece)
@@ -84,13 +83,7 @@ def ask(address: str, fields: dict[str, str] | list[tuple[str, str]], watch: Wat
     watch(Progress(Stage.ASK))
     try:
         with urllib.request.urlopen(request, timeout=ANSWER_S) as response:
-            body = bytearray()
-            while piece := response.read(PIECE):
-                body += piece
-                watch(Progress(Stage.LOAD, len(body) / 1e6))
-                if len(body) > MOST_RECEIVED:
-                    raise CityError(CityProblem.TOO_BIG)
-            return Answer(bytes(body), response.headers.get("Content-Encoding") == "gzip")
+            return _received(response, watch)
     except urllib.error.HTTPError as error:
         problem = CityProblem.SERVICE_BUSY if error.code in BUSY else CityProblem.SERVICE_FAILED
         raise CityError(problem, f"{error.code} {_reason(error)}") from error
@@ -100,6 +93,24 @@ def ask(address: str, fields: dict[str, str] | list[tuple[str, str]], watch: Wat
         raise CityError(CityProblem.NO_INTERNET, str(error)) from error
     except http.client.HTTPException as error:
         raise CityError(CityProblem.SERVICE_FAILED, repr(error)) from error
+
+
+def _received(response: http.client.HTTPResponse, watch: Watch) -> Answer:
+    """
+    Просимо стиснуту відповідь, але Overpass часом надсилає звичайний текст: той самий Київ, лише в кілька разів важчий.
+    Тоді стискаємо самі, щоб не тримати його в пам'яті цілком.
+    """
+    packer = None if response.headers.get("Content-Encoding") == "gzip" else zlib.compressobj(level=1, wbits=31)
+    body, received = bytearray(), 0
+    while piece := response.read(PIECE):
+        received += len(piece)
+        body += packer.compress(piece) if packer else piece
+        watch(Progress(Stage.LOAD, received / 1e6))
+        if len(body) > MOST_PACKED or received > MOST_UNPACKED:
+            raise CityError(CityProblem.TOO_BIG)
+    if packer:
+        body += packer.flush()
+    return Answer(bytes(body), received / 1e6)
 
 
 def _reason(error: urllib.error.HTTPError) -> str:
