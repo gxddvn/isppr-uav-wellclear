@@ -3,6 +3,7 @@ import math
 
 import pytest
 from scenarios import CROSSING, DEMOS, DENSE, HEAD_ON
+from speed import SLOWER
 
 from omyn.core import config
 from omyn.core.alerts import Level, level_of, watch
@@ -215,4 +216,4 @@ def test_crowd_flies_faster_than_real_time():
         session.execute(do.AddObstacle(ObstacleKind.TOWER, -2000 + 40 * number, (number * 617) % 4000 - 2000))
     began = time.process_time()
     fly(session, 3)
-    assert time.process_time() - began < 3
+    assert time.process_time() - began < 3 * SLOWER

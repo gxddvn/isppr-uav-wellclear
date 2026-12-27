@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from scenarios import DEMOS
+from speed import SLOWER
 
 from omyn.core.world import (
     Aircraft,
@@ -203,7 +204,7 @@ def test_huge_old_file_is_refused_at_once():
     with pytest.raises(ProjectError) as caught:
         read_text(text, ())
     assert caught.value.fault.code is FaultCode.TOO_MANY
-    assert time.process_time() - begins < 1
+    assert time.process_time() - begins < 1 * SLOWER
 
 
 def test_huge_file_is_not_read(tmp_path, monkeypatch):

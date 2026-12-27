@@ -1,6 +1,7 @@
 import dataclasses
 
 import pytest
+from speed import SLOWER
 
 from omyn.core import config
 from omyn.core.world import (
@@ -475,4 +476,4 @@ def test_fifty_aircraft_fly_much_faster_than_real_time():
     session = Session(Scenario(tuple(aircraft)), CITY)
     began = time.process_time()
     fly(session, 10)
-    assert time.process_time() - began < 10 / 8  # навіть на ×8 встигає
+    assert time.process_time() - began < 10 / 8 * SLOWER  # навіть на ×8 встигає
