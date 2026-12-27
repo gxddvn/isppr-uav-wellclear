@@ -21,6 +21,9 @@ Qt 6.12.1, Qt WebEngine 6.140.0 і PySide6 6.12.1
   Або збери Omyn сам, зі своїми бібліотеками: https://github.com/gxddvn/isppr-uav-wellclear/blob/master/CONTRIBUTING.md
   Досліджувати й змінювати ці бібліотеки, зокрема розбирати програму для налагодження своїх змін, дозволено.
 
+Бібліотеки всередині Python, зокрема OpenSSL: python-libraries.txt. У Windows поруч лежать ще файли Microsoft Visual C++
+(vcruntime140.dll, msvcp140.dll), їх поширюють за умовами Microsoft Visual Studio.
+
 Решта текстів є в готовій програмі, а в коді лежать разом зі своїми бібліотеками: Python (python.txt), NumPy, pydantic
 та їхні складники, сторінка з three.js, React і шрифтами (page.txt).
 
@@ -49,6 +52,9 @@ Qt 6.12.1, Qt WebEngine 6.140.0 and PySide6 6.12.1
          codesign --force --deep --sign - Omyn.app
   Or build Omyn yourself with your own libraries: https://github.com/gxddvn/isppr-uav-wellclear/blob/master/CONTRIBUTING.md
   You may study and modify these libraries, and reverse engineer the program to debug your modifications of them.
+
+The libraries inside Python, including OpenSSL: python-libraries.txt. On Windows there are also files of Microsoft Visual
+C++ (vcruntime140.dll, msvcp140.dll), distributed under the terms of Microsoft Visual Studio.
 
 The other texts are in the built program, and in the code they lie next to their libraries: Python (python.txt), NumPy,
 pydantic and what they use, the page with three.js, React and the fonts (page.txt).
