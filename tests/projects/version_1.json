@@ -1,0 +1,74 @@
+{
+  "format": "omyn",
+  "version": 1,
+  "name": "Зразок версії 1",
+  "city": {
+    "id": "relation/421866",
+    "name": "Київ",
+    "center": [
+      50.4501,
+      30.5234
+    ]
+  },
+  "min_altitude": 35.0,
+  "districts": {
+    "relation/1": 45.0
+  },
+  "control": "act",
+  "aircraft": [
+    {
+      "id": "a1",
+      "kind": "quadcopter",
+      "number": 1,
+      "start": {
+        "x": -205.0,
+        "y": 1400.0,
+        "altitude": 60.0,
+        "course": 35.0
+      },
+      "speed": 16.7,
+      "route": [
+        {
+          "x": 120.0,
+          "y": 1480.0,
+          "altitude": 120.0
+        },
+        {
+          "x": 400.0,
+          "y": 1700.0,
+          "altitude": 80.0,
+          "speed": 12.0
+        }
+      ],
+      "at_end": "hover",
+      "name": "Розвідник"
+    },
+    {
+      "id": "a2",
+      "kind": "helicopter",
+      "number": 1,
+      "start": {
+        "x": 4700.0,
+        "y": 1330.0,
+        "altitude": 125.0,
+        "course": 270.0
+      },
+      "speed": 55.0,
+      "route": [],
+      "at_end": "ahead"
+    }
+  ],
+  "obstacles": [
+    {
+      "id": "o3",
+      "kind": "zone",
+      "number": 1,
+      "x": -600.0,
+      "y": 2000.0,
+      "top": 170.0,
+      "radius": 250.0,
+      "bottom": 20.0,
+      "name": "Стадіон"
+    }
+  ]
+}
