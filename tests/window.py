@@ -15,13 +15,15 @@ import threading
 import time
 import urllib.request
 from collections.abc import Callable
+from pathlib import Path
 from typing import ClassVar
 
 from PySide6.QtCore import QEventLoop, QPoint, Qt, QTimer
 from PySide6.QtTest import QTest
 
-from omyn.data import first_scenario
+from omyn.data.cities import Cities
 from omyn.desktop import log
+from omyn.desktop.first_scene import first_scene
 from omyn.desktop.main import create_application
 from omyn.desktop.page_build import build_if_needed
 from omyn.desktop.window import Window
@@ -66,7 +68,7 @@ class BusySession(Session):
 
 class Check:
     def __init__(self) -> None:
-        self.session = BusySession(first_scenario())
+        self.session = BusySession(*first_scene(Cities(Path("немає"))))  # лише те, що йде разом із програмою
         self.window = Window(self.session)
         self.heard: list[dict] = []
         self.window.program.message.connect(lambda text: self.heard.append(json.loads(text)))

@@ -3,7 +3,8 @@
 
     uv run python -m omyn.data.cities
 
-Це один запит до Overpass, близько 40 МБ. Файл лягає в omyn/assets/cities.
+Це один запит до Overpass, близько 40 МБ, а якщо сервер не стисне відповідь, то понад 150.
+Файл лягає в omyn/assets/cities.
 """
 
 from datetime import date

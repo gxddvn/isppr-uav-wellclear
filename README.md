@@ -38,6 +38,8 @@ uv run omyn
 
 Автор: [gxddvn](https://github.com/gxddvn). Код під ліцензією Apache License 2.0, див. [LICENSE](LICENSE). Чужі бібліотеки мають свої ліцензії, їх перелічено в [NOTICE](NOTICE).
 
+Карти: © учасники [OpenStreetMap](https://www.openstreetmap.org/copyright), ліцензія ODbL 1.0.
+
 ---
 
 # In English
@@ -71,3 +73,5 @@ The window has been checked on macOS.
 ## License
 
 Author: [gxddvn](https://github.com/gxddvn). The code is under the Apache License 2.0, see [LICENSE](LICENSE). Other people's libraries keep their own licenses, listed in [NOTICE](NOTICE).
+
+Maps: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, under the ODbL 1.0.

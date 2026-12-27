@@ -12,4 +12,10 @@ React                          MIT, https://github.com/facebook/react
 pydantic                       MIT, https://github.com/pydantic/pydantic
 NumPy                          BSD 3-Clause, https://github.com/numpy/numpy
 
-3D models and map data are not here yet. The old program, tag v0.9.0, lists its own in its NOTICE.
+The map of Kyiv, omyn/assets/cities, is made from OpenStreetMap data:
+
+© OpenStreetMap contributors, https://www.openstreetmap.org/copyright
+  The map is available under the Open Database License 1.0, https://opendatacommons.org/licenses/odbl/1-0/
+  Any other city the program downloads comes from the same source under the same license.
+
+3D models are not here yet. The old program, tag v0.9.0, lists its own in its NOTICE.

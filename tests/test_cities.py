@@ -5,20 +5,23 @@ import queue
 import socket
 from datetime import date
 
+import numpy as np
 import pytest
 from openstreetmap import CENTER, TOWN, box, district, map_text, relation, service, way
 
 from omyn.core.world import Aircraft, City, Districts, Kind, Scenario
 from omyn.core.world import Place as WorldPlace
+from omyn.data import KYIV
 from omyn.data.cities import Cancelled, Cities, CityError, CityProblem, Place, Progress, Services, Stage, search
 from omyn.data.cities.city_map import drawn
 from omyn.data.cities.overpass import elements, query
 from omyn.data.cities.service import PIECE, Answer
 from omyn.data.cities.shapes import Boundary, Shape, closed, parts_of
 from omyn.data.geography import Projection
-from omyn.data.project import Project, moved_to, read_project, write_project
+from omyn.data.project import Project, moved_to, read_project, read_text, write_project
 from omyn.data.settings import Settings, read_settings
 from omyn.desktop.city_thread import CityThread, Failed, Found, Loaded, Loading
+from omyn.desktop.first_scene import first_scene
 from omyn.session import Session
 from omyn.session.commands import Start
 
@@ -520,3 +523,48 @@ def test_project_in_another_city_opens_without_internet(server, cities, tmp_path
         session.advance()
     assert session.frame().aircraft[0].altitude == pytest.approx(75, abs=0.5)  # район «Лівий» вимагає 70 і 5 запасу
     assert len(server.asked) == 1
+
+
+# --- Київ, який іде разом із програмою ---
+def test_program_starts_in_kyiv_without_internet(tmp_path, monkeypatch):
+    def no_network(*_):
+        raise OSError("мережі немає")
+
+    monkeypatch.setattr(socket.socket, "connect", no_network)
+    cities = Cities(tmp_path / "cities")
+    [kyiv] = cities.all()
+    assert (kyiv.info.city, kyiv.shipped, kyiv.info.name_en) == (KYIV, True, "Kyiv")
+    assert kyiv.megabytes < 10
+    scenario, districts = first_scene(cities)
+    assert len(districts.all) == 10
+    session = Session(scenario, districts)
+    session.execute(Start())
+    session.advance()
+
+
+def test_real_places_of_kyiv_are_where_they_should_be(tmp_path):
+    """Відстані незалежно від карти: довжина моста Патона — 1543 м, а район цих місць відомий."""
+    kyiv = Cities(tmp_path).find(KYIV.id)
+    bridge = [line for road in layers(kyiv)["roads"] if road.get("name") == "міст Патона" for line in road["lines"]]
+    ends = [point for line in bridge for point in points(line)]
+    assert max(math.dist(a, b) for a in ends for b in ends) == pytest.approx(1543, abs=20)
+
+    districts, projection = Districts(kyiv.info.districts), Projection(*KYIV.center)
+    for latitude, longitude, name in (
+        (50.4346, 30.5572, "Печерський район"),  # Лавра
+        (50.5015, 30.4982, "Оболонський район"),  # метро «Оболонь»
+        (50.5130, 30.6020, "Деснянський район"),  # Троєщина
+        (50.3981, 30.6340, "Дарницький район"),  # Позняки
+        (50.3880, 30.5040, "Голосіївський район"),  # Голосіївський парк
+    ):
+        x, y = projection.to_metres(latitude, longitude)
+        assert districts.all[districts.at(np.array([x]), np.array([y]))[0]].name == name
+
+
+def test_old_heights_find_their_districts(tmp_path):
+    """У файлах старої програми райони записано за назвою."""
+    kyiv = Cities(tmp_path).find(KYIV.id).info.districts
+    scenario = read_text('{"objects": []}', kyiv).scenario
+    names = {district.id: district.name for district in kyiv}
+    assert len(scenario.districts) == 10
+    assert {names[id]: height for id, height in scenario.districts.items()}["Печерський район"] == 45

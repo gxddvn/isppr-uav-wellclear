@@ -8,11 +8,9 @@ from pathlib import Path
 from PySide6.QtCore import QStandardPaths
 from PySide6.QtWidgets import QApplication
 
-from omyn.core.world import Districts
-from omyn.data import KYIV, first_scenario
 from omyn.data.cities import Cities
-from omyn.data.project import moved_to
 from omyn.desktop import log
+from omyn.desktop.first_scene import first_scene
 from omyn.desktop.page import register_scheme
 from omyn.desktop.page_build import PageNotBuilt, build_if_needed
 from omyn.desktop.window import TITLE, Window
@@ -35,15 +33,6 @@ def program_folder() -> Path:
     return folder
 
 
-def first_session(cities: Cities) -> Session:
-    """Перша сцена, у Києві. Він іде разом із програмою, тому інтернет не потрібен."""
-    kyiv = cities.find(KYIV.id)
-    if kyiv is None:
-        logger.warning("Карти Києва немає, летимо без районів")
-        return Session(first_scenario())
-    return Session(moved_to(kyiv.info.city, first_scenario()), Districts(kyiv.info.districts))
-
-
 def main() -> int:
     log.configure()
     try:
@@ -55,6 +44,6 @@ def main() -> int:
     folder = program_folder()
     log.write_to_file(folder)
     signal.signal(signal.SIGINT, signal.SIG_DFL)  # Ctrl+C у терміналі закриває програму
-    window = Window(first_session(Cities(folder / "cities")))
+    window = Window(Session(*first_scene(Cities(folder / "cities"))))
     window.show()
     return application.exec()
