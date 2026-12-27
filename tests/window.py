@@ -49,6 +49,10 @@ SIZE = (1024, 740)  # як на GitHub у Windows. Таке вікно майж�
 BUSY_S = 0.3  # стільки програма рахує без перерви раз на секунду
 MEASURE_S = 4
 PLAY, BEST = ".profile button.main", ".choice.best"
+# Рядки поради, які не вмістилися. Українською вони найдовші
+CUT = """[...document.querySelectorAll(".options ul, .options ul *")]
+    .filter((one) => one.scrollWidth > one.clientWidth + 1 && getComputedStyle(one).overflowX !== "visible")
+    .map((one) => one.textContent).join("; ")"""
 SMOOTH_FPS = 50
 LONGEST_MS = 100  # довша пауза між кадрами — вже ривок
 
@@ -533,6 +537,7 @@ def decide(cities: Cities, folder: Path) -> None:
     session.execute(commands.Pause())
     check = Check(session, cities, folder)
     check.wait("пораду", lambda: check.box(BEST))
+    assert not (cut := check.js(CUT)), f"у списку маневрів обрізано: {cut}"
     check.press(PLAY)
     check.wait("політ", lambda: check.frames()[-1]["state"] == "flying", seconds=5)
     check.press(".decision .segments label:last-child")
