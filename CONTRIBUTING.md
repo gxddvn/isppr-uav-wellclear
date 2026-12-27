@@ -26,6 +26,12 @@ uv run python tests/window.py --photo window.png
 
 У фоні малює процесор, тому плавність так не виміряти. Для неї потрібні справжнє вікно й відеокарта: `--show --smooth`.
 
+Відкрити програму з готовим сценарієм: `head_on`, `overtaking`, `crossing`, `dense` або `tower`. З `--act` програма маневрує сама:
+
+```bash
+uv run python tests/demo.py crossing
+```
+
 На кожен пуш GitHub (`.github/workflows/ci.yml`) запускає перевірку в Linux і Windows, а у Windows ще й відкриває вікно. Його знімок лежить у результатах запуску, `window-windows`.
 
 ## Як усе влаштовано

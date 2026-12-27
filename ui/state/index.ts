@@ -20,6 +20,8 @@ export type {
   Kind,
   Level,
   Obstacle,
+  Option,
+  Reason,
   Route,
   Scene,
   State,
@@ -27,5 +29,5 @@ export type {
   Threat,
 } from "../link";
 export { FORECAST_S, RATES, SAFE } from "../link";
-export { focusOf, objectOf } from "./focus";
+export { concernOf, focusOf, maneuverOf, objectOf } from "./focus";
 export { type CameraMode, type CameraWish, type Covered, type PageState, Store };

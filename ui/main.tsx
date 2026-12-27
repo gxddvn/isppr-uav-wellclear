@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { connect } from "./link";
+import { Decision } from "./panels/decision/Decision";
 import { Panels } from "./panels/Panels";
 import { Scene } from "./scene";
 import { Store, StoreContext } from "./state";
@@ -13,7 +14,9 @@ createRoot(document.getElementById("page") as HTMLElement).render(
   <StrictMode>
     <StoreContext value={store}>
       <Scene />
-      <Panels />
+      <Panels>
+        <Decision />
+      </Panels>
     </StoreContext>
   </StrictMode>,
 );

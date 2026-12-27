@@ -191,6 +191,7 @@ function Flight({ plan, focus, route, state: { frame, threats, suggestions } }: 
   const { from, to } = plan.span;
   const at = { x: across(plan, now), y: up(plan, altitude) };
   const name = `${objectName(focus)}, ${text("metres", { value: altitude.toFixed(0) })}`;
+  const cameDown = altitudeAt(route.points, now - 15) > altitude + 1; // тоді над точкою лежить пройдений шлях
   const crowded = at.x - name.length * LETTER < EDGE.left; // ліворуч підпис не поміститься
   return (
     <g className="flight-line">
@@ -209,7 +210,7 @@ function Flight({ plan, focus, route, state: { frame, threats, suggestions } }: 
       {threat && <Meeting plan={plan} threat={threat} time={now + threat.closest_in} route={route} />}
       <line className="now" x1={at.x} x2={at.x} y1={EDGE.top} y2={plan.height - EDGE.bottom} />
       <circle className="now" cx={at.x} cy={at.y} r="6" />
-      <text x={at.x + (crowded ? 12 : -12)} y={at.y - 11} textAnchor={crowded ? "start" : "end"}>
+      <text x={at.x + (crowded ? 12 : -12)} y={at.y + (cameDown ? 20 : -11)} textAnchor={crowded ? "start" : "end"}>
         {name}
       </text>
     </g>
