@@ -9,7 +9,6 @@ import {
   Scene,
   Vector2,
   Vector3,
-  WebGLRenderer,
 } from "three";
 import type { AircraftNow, CameraMode, CameraWish, Covered, Obstacle, PageState, Store } from "../state";
 import { colors } from "../theme";
@@ -18,6 +17,7 @@ import { place } from "./axes";
 import { grid, haze, land, sky, visibleCell } from "./backdrop";
 import { Camera, type Memory } from "./camera";
 import { Caption } from "./caption";
+import { discard } from "./discard";
 import { Editing } from "./editing";
 import { axes, type Eye, FIELD_OF_VIEW, focal, middle, type Pixel, type Point, type Screen, standsAt } from "./eye";
 import { FrameRate } from "./frame_rate";
@@ -28,6 +28,7 @@ import type { View } from "./map/names";
 import { isThin, ObstacleLayer } from "./obstacles";
 import { setScreen } from "./path";
 import { pictures } from "./pictures";
+import { sharedRenderer } from "./renderer";
 import { RouteLayer } from "./routes";
 import { ThreatLayer } from "./threats";
 
@@ -39,7 +40,7 @@ const HAZE = { from: 5, to: 22 }; // серпанок починається й 
 export class SceneView {
   readonly #store: Store;
   readonly #container: HTMLElement;
-  readonly #renderer = new WebGLRenderer({ antialias: true, stencil: true, powerPreference: "high-performance" });
+  readonly #renderer = sharedRenderer();
   // Земля й тіні на ній — окрема сцена, яку малюємо першою: так вони завжди під предметами й не сперечаються з ними
   readonly #ground = new Scene();
   readonly #world = new Scene();
@@ -124,8 +125,7 @@ export class SceneView {
     this.#labels.dispose();
     this.#caption.dispose();
     this.#frameRate?.dispose();
-    this.#renderer.dispose();
-    this.#renderer.forceContextLoss(); // відразу звільнити відеокарту: нову сцену вже створюють
+    for (const rest of [this.#ground, this.#world]) discard(rest); // небо, земля й сітка
     this.#renderer.domElement.remove();
     delete this.#container.dataset.city;
     return memory;

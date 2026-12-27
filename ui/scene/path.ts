@@ -16,6 +16,7 @@ import {
 import { place } from "./axes";
 import { hazeUniforms } from "./backdrop";
 import type { Point } from "./eye";
+import { release } from "./renderer";
 
 export interface PathPoint extends Point {
   readonly time: number; // секунда польоту
@@ -104,7 +105,7 @@ export class Path {
   dispose(): void {
     this.object.removeFromParent();
     this.object.geometry.dispose();
-    this.object.material.dispose();
+    release(this.object.material);
   }
 }
 

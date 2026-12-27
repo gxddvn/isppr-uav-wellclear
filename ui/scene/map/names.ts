@@ -5,6 +5,7 @@ import { cityName } from "../../texts";
 import { colors } from "../../theme";
 import { place } from "../axes";
 import { ORDER } from "../backdrop";
+import { release } from "../renderer";
 import type { Name, NameKind } from "./city";
 
 interface Style {
@@ -217,7 +218,7 @@ export class Names {
 
   #remove(name: Name, mesh: Drawn["mesh"]): void {
     this.object.remove(mesh);
-    mesh.material.dispose();
+    release(mesh.material);
     this.#drawn.delete(name);
     if (this.#pictures.size <= KEPT) return;
     this.#pictures.get(name)?.texture.dispose();

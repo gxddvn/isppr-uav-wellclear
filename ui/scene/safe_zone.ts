@@ -6,6 +6,7 @@ import { place } from "./axes";
 import type { Point } from "./eye";
 import { edgeOf, fillOf } from "./levels";
 import { Path, type PathPoint } from "./path";
+import { release } from "./renderer";
 
 const GROUND = new Plane(new Vector3(0, 1, 0), 0); // нижче землі зони немає
 const SIDES = 72;
@@ -56,7 +57,7 @@ export class SafeZone {
     this.#object.removeFromParent();
     for (const edge of this.#edges) edge.dispose();
     for (const part of this.#object.children) if (part instanceof Mesh) part.geometry.dispose();
-    this.#fill.dispose();
+    release(this.#fill);
   }
 }
 

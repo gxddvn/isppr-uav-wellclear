@@ -18,6 +18,7 @@ import { heading, place } from "./axes";
 import { discard } from "./discard";
 import type { Label } from "./labels";
 import { aircraftModel, SIZE } from "./models";
+import { release } from "./renderer";
 import { shadowMaterial, shadowOf } from "./shadow";
 
 // Квадрокоптер завширшки 35 см за кілометр не видно взагалі, тому здалеку модель більша за справжню: не менша за
@@ -112,7 +113,7 @@ export class AircraftLayer {
 
   dispose(): void {
     for (const id of [...this.#shown.keys()]) this.#remove(id);
-    this.#shadow.dispose();
+    release(this.#shadow);
   }
 
   #create(aircraft: Aircraft): Shown {
