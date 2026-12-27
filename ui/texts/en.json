@@ -135,5 +135,16 @@
   "rule_head_on": "The rules of the air: head-on, turn right.",
   "rule_overtake": "The rules of the air: overtake on the right.",
   "rule_give_way_right": "The rules of the air: give way to whoever comes from the right and do not pass ahead of it.",
-  "rule_give_way_left": "A drone always gives way to crewed aircraft and does not pass ahead of them."
+  "rule_give_way_left": "A drone always gives way to crewed aircraft and does not pass ahead of them.",
+  "settings": "Settings",
+  "new_scene_control": "Who manoeuvres in a new scene",
+  "saved_cities": "City maps on this computer",
+  "shipped_city": "comes with the program",
+  "remove": "Delete",
+  "remove_city": "Delete the map",
+  "remove_city_question": "Delete the map: {city}?",
+  "cancel": "Cancel",
+  "megabytes": "{value} MB",
+  "city_in_use": "The scene stands on this map, it can't be deleted",
+  "cannot_write": "Couldn't write to disk"
 }

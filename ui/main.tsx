@@ -8,8 +8,7 @@ import { Store, StoreContext } from "./state";
 import { applyTheme, fontsLoaded } from "./theme";
 
 const store = new Store();
-// Кнопку для теми додасть UW-SCN-006, доти її видно за адресою з ?theme=blue
-applyTheme(document.documentElement, location.search.includes("theme=blue") ? "blue" : "light");
+applyTheme(document.documentElement, "light");
 await fontsLoaded();
 createRoot(document.getElementById("page") as HTMLElement).render(
   <StrictMode>

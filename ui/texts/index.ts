@@ -57,6 +57,21 @@ export function maneuverName({ action, amount, speed }: Maneuver): string {
   return speed ? `${name}, ${text("speed", { value: speed.toFixed(0) })}` : name;
 }
 
+/** Скільки місця займає файл. */
+export function megabytes(value: number): string {
+  return text("megabytes", { value: decimal(value) });
+}
+
+interface City {
+  readonly name: string;
+  readonly name_en?: string | null;
+}
+
+/** Назва міста мовою програми, якщо вона є на карті. */
+export function cityName({ name, name_en }: City): string {
+  return (language === "en" && name_en) || name;
+}
+
 /** Час польоту: 1:05. */
 export function clock(seconds: number): string {
   const whole = Math.max(Math.floor(seconds + 0.001), 0);

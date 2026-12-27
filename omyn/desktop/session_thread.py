@@ -1,5 +1,5 @@
 """
-Потік сесії: по черзі виконує команди й робить кроки політу.
+Потік сесії: по черзі виконує команди й робить кроки політу. Те, що не політ і не правки, передає в Desk.
 
 Окремий, бо поки Python рахує в потоці вікна, сцена стоїть. Qt тут немає, тож потік можна перевірити без вікна.
 """
@@ -10,19 +10,31 @@ import threading
 from collections.abc import Callable
 from time import perf_counter as now  # monotonic у Windows рахує кроками по 16 мс
 
-from omyn.contract import Hello, Open, PageMessage, Problem, ProblemCode, ProgramMessage, Reply, read_page
+from omyn.contract import (
+    DeskCommand,
+    Hello,
+    Open,
+    PageMessage,
+    Problem,
+    ProblemCode,
+    ProgramMessage,
+    Reply,
+    read_page,
+)
 from omyn.contract import write_program as write
 from omyn.core.config import STEP_S
-from omyn.session import Refused, Session
+from omyn.desktop.desk import Desk, DeskRefused
+from omyn.session import Refused
 
 logger = logging.getLogger(__name__)
 
 
 class SessionThread(threading.Thread):
-    def __init__(self, session: Session, deliver: Callable[[str], None]) -> None:
+    def __init__(self, desk: Desk, deliver: Callable[[str], None]) -> None:
         """deliver отримує готові повідомлення для сторінки. Викликаємо його з цього потоку."""
         super().__init__(name="session", daemon=True)
-        self._session = session
+        self._desk = desk
+        self._session = desk.session
         self._deliver = deliver
         self._inbox: queue.SimpleQueue[str | None] = queue.SimpleQueue()
         self._next_frame = 0.0
@@ -82,13 +94,18 @@ class SessionThread(threading.Thread):
     def _execute(self, message: PageMessage) -> None:
         try:
             if isinstance(message.command, Open):
-                self._send(Hello(), *self._session.everything(), Reply(message.number))
+                self._send(Hello(), *self._desk.everything(), *self._session.everything(), Reply(message.number))
+                return
+            if isinstance(message.command, DeskCommand):
+                self._send(*self._desk.execute(message.command), Reply(message.number))
                 return
             done = self._session.execute(message.command)
             self._send(*done.updates, Reply(message.number, created=done.created))
         except Refused as refused:
             reply = Reply(message.number, refused=refused.reason, least=refused.least, most=refused.most)
             self._send(reply)
+        except DeskRefused as refused:
+            self._send(Reply(message.number, refused=refused.reason))
         except Exception:
             self._pause_after_error()
             self._send(self._session.frame(), Reply(message.number, refused=ProblemCode.INTERNAL))

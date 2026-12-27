@@ -1,11 +1,14 @@
 import json
 import threading
 import time
+from pathlib import Path
 
 import pytest
 from speed import SLOWER
 
 from omyn.data import first_scenario
+from omyn.data.cities import Cities
+from omyn.desktop.desk import Desk
 from omyn.desktop.session_thread import SessionThread
 from omyn.session import Session, Threats
 from omyn.session.commands import SetRate, Start
@@ -14,12 +17,12 @@ from omyn.session.commands import SetRate, Start
 class Page:
     """Сторінка для тесту: надсилає команди й пам'ятає все, що почула."""
 
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session, folder: Path) -> None:
         self.heard = []
         self.threads = set()
         self._news = threading.Condition()
         self._number = 0
-        self.thread = SessionThread(session, self._hear)
+        self.thread = SessionThread(Desk(session, Cities(folder), folder), self._hear)
         self.thread.start()
 
     def _hear(self, text: str) -> None:
@@ -45,11 +48,11 @@ class Page:
 
 
 @pytest.fixture
-def open_page():
+def open_page(tmp_path):
     pages = []
 
     def opened(session: Session) -> Page:
-        pages.append(Page(session))
+        pages.append(Page(session, tmp_path))
         return pages[-1]
 
     yield opened
@@ -63,6 +66,8 @@ def test_opened_page_gets_everything_and_then_the_answer(open_page):
     page.send(type="open")
     assert [message["type"] for message in page.heard] == [
         "hello",
+        "settings",
+        "cities",
         "scene",
         "routes",
         "threats",
@@ -139,6 +144,15 @@ def test_refusal_has_a_reason(open_page):
     assert page.send(type="pause")["refused"] == "not_flying"
     refused = page.send(type="change_aircraft", id="a1", speed=100)
     assert (refused["refused"], refused["least"], refused["most"]) == ("bad_speed", 0.5, 21)
+
+
+def test_settings_are_changed_in_flight(open_page):
+    page = open_page(Session(first_scenario()))
+    page.send(type="start")
+    assert page.send(type="change_settings", theme="blue")["refused"] is None
+    [settings] = [message for message in page.heard if message["type"] == "settings"]
+    assert settings["theme"] == "blue" and page.frames()[-1]["state"] == "flying"
+    assert page.send(type="remove_city", id="relation/421866")["refused"] == "city_in_use"
 
 
 def test_new_object_comes_with_its_id(open_page):

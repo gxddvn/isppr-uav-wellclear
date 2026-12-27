@@ -84,6 +84,18 @@ export interface ChangeObstacle {
   readonly type: "change_obstacle";
 }
 
+export interface ChangeSettings {
+  readonly language?: Language | null;
+  readonly theme?: Theme | null;
+  readonly control?: Control | null;
+  readonly type: "change_settings";
+}
+
+export interface CitiesNow {
+  readonly cities: readonly ReadyCity[];
+  readonly type: "cities";
+}
+
 export interface City {
   readonly id: string;
   readonly name: string;
@@ -103,6 +115,8 @@ export interface Decline {
   readonly id: string;
   readonly type: "decline";
 }
+
+export type DeskRefusal = "city_in_use" | "cannot_write";
 
 export interface Event {
   readonly time: number;
@@ -152,6 +166,8 @@ export interface Hello {
 }
 
 export type Kind = "quadcopter" | "fpv" | "wing" | "plane" | "helicopter";
+
+export type Language = "uk" | "en";
 
 export type Level = "calm" | "warning" | "danger" | "violation" | "critical";
 
@@ -236,6 +252,15 @@ export interface Problem {
 
 export type ProblemCode = "bad_message" | "internal";
 
+export interface ReadyCity {
+  readonly id: string;
+  readonly name: string;
+  readonly name_en: string | null;
+  readonly region: string;
+  readonly megabytes: number;
+  readonly shipped: boolean;
+}
+
 export interface Reason {
   readonly code: ReasonCode;
   readonly value: number;
@@ -255,9 +280,14 @@ export interface Remove {
   readonly type: "remove";
 }
 
+export interface RemoveCity {
+  readonly id: string;
+  readonly type: "remove_city";
+}
+
 export interface Reply {
   readonly number: number;
-  readonly refused: Refusal | FaultCode | ProblemCode | null;
+  readonly refused: Refusal | FaultCode | DeskRefusal | ProblemCode | null;
   readonly least: number | null;
   readonly most: number | null;
   readonly created: string | null;
@@ -325,6 +355,13 @@ export interface SetRoute {
   readonly type: "set_route";
 }
 
+export interface SettingsNow {
+  readonly language: Language;
+  readonly theme: Theme;
+  readonly control: Control;
+  readonly type: "settings";
+}
+
 export interface Start {
   readonly type: "start";
 }
@@ -354,6 +391,8 @@ export interface Suggestions {
   readonly suggestions: readonly Suggestion[];
   readonly type: "suggestions";
 }
+
+export type Theme = "light" | "blue";
 
 export interface Threat {
   readonly one: string;
@@ -391,9 +430,9 @@ export interface Waypoint {
 
 export type PageMessage = {
   readonly number: number;
-  readonly command: Open | Start | Pause | Stop | Step | SetRate | Rewind | Follow | Decline | AddAircraft | AddObstacle | MoveAircraft | ChangeAircraft | SetRoute | ChangeObstacle | Copy | Remove | SetMinAltitude | SetControl | Undo | Redo;
+  readonly command: Open | ChangeSettings | RemoveCity | Start | Pause | Stop | Step | SetRate | Rewind | Follow | Decline | AddAircraft | AddObstacle | MoveAircraft | ChangeAircraft | SetRoute | ChangeObstacle | Copy | Remove | SetMinAltitude | SetControl | Undo | Redo;
 };
 
-export type Command = Open | Start | Pause | Stop | Step | SetRate | Rewind | Follow | Decline | AddAircraft | AddObstacle | MoveAircraft | ChangeAircraft | SetRoute | ChangeObstacle | Copy | Remove | SetMinAltitude | SetControl | Undo | Redo;
+export type Command = Open | ChangeSettings | RemoveCity | Start | Pause | Stop | Step | SetRate | Rewind | Follow | Decline | AddAircraft | AddObstacle | MoveAircraft | ChangeAircraft | SetRoute | ChangeObstacle | Copy | Remove | SetMinAltitude | SetControl | Undo | Redo;
 
-export type ProgramMessage = Hello | Scene | Routes | Threats | Suggestions | Events | Frame | Reply | Problem;
+export type ProgramMessage = Hello | SettingsNow | CitiesNow | Scene | Routes | Threats | Suggestions | Events | Frame | Reply | Problem;

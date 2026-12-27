@@ -5,12 +5,28 @@
 Записаний політ ще й показує сторінку у звичайному браузері, без програми.
 """
 
-from omyn.contract.messages import PAGE, Hello, Open, PageMessage, Problem, ProblemCode, ProgramMessage, Reply
+from omyn.contract.messages import (
+    PAGE,
+    ChangeSettings,
+    CitiesNow,
+    DeskCommand,
+    Hello,
+    Open,
+    PageMessage,
+    Problem,
+    ProblemCode,
+    ProgramMessage,
+    ReadyCity,
+    RemoveCity,
+    Reply,
+    SettingsNow,
+)
 from omyn.contract.messages import write_program as write
 from omyn.contract.typescript import HEADER
 from omyn.core.motion import Action
 from omyn.core.world import AtEnd, Control, FaultCode, Kind, ObstacleKind, Waypoint
-from omyn.data import first_scenario
+from omyn.data import KYIV, first_scenario
+from omyn.data.settings import Language, Theme
 from omyn.session import Command, Frame, Refusal, Session
 from omyn.session import commands as do
 
@@ -18,7 +34,7 @@ STEPS = 100  # 5 секунд польоту
 
 
 def commands() -> list[PageMessage]:
-    asked: list[Open | Command] = [
+    asked: list[Open | DeskCommand | Command] = [
         Open(),
         do.Start(),
         do.Pause(),
@@ -40,6 +56,8 @@ def commands() -> list[PageMessage]:
         do.SetControl(control=Control.ACT),
         do.Undo(),
         do.Redo(),
+        ChangeSettings(theme=Theme.BLUE),
+        RemoveCity(id="node/337511"),
     ]
     return [PageMessage(number=number, command=command) for number, command in enumerate(asked, start=1)]
 
@@ -61,8 +79,12 @@ def others() -> list[ProgramMessage]:
     session.execute(do.AddObstacle(ObstacleKind.TOWER, -250, 200))  # щоб була загроза
     session.execute(do.Step())
     updates = session.everything()
+    kyiv = ReadyCity(KYIV.id, KYIV.name, "Kyiv", "Україна", 5.9, shipped=True)
+    village = ReadyCity("node/337511", "Криворівня", None, "Івано-Франківська область, Україна", 0.1, shipped=False)
     return [
         Hello(),
+        SettingsNow(Language.UK, Theme.LIGHT, Control.ADVISE),
+        CitiesNow((kyiv, village)),
         *(update for update in updates if not isinstance(update, Frame)),
         Reply(number=1),
         Reply(number=2, refused=Refusal.NOT_FLYING),

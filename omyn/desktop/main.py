@@ -5,11 +5,13 @@ import signal
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QStandardPaths
+from PySide6.QtCore import QLocale, QStandardPaths
 from PySide6.QtWidgets import QApplication
 
 from omyn.data.cities import Cities
+from omyn.data.settings import language_of
 from omyn.desktop import log
+from omyn.desktop.desk import Desk
 from omyn.desktop.first_scene import first_scene
 from omyn.desktop.page import register_scheme
 from omyn.desktop.page_build import PageNotBuilt, build_if_needed
@@ -45,6 +47,7 @@ def main() -> int:
     log.write_to_file(folder)
     signal.signal(signal.SIGINT, signal.SIG_DFL)  # Ctrl+C у терміналі закриває програму
     cities = Cities(folder / "cities")
-    window = Window(Session(*first_scene(cities)), cities)
+    language = language_of(QLocale.system().uiLanguages())
+    window = Window(Desk(Session(*first_scene(cities)), cities, folder, language))
     window.show()
     return application.exec()

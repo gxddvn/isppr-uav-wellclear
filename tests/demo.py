@@ -16,7 +16,8 @@ from omyn.core.world import NO_DISTRICTS, Control, Districts
 from omyn.data import KYIV
 from omyn.data.cities import Cities
 from omyn.desktop import log
-from omyn.desktop.main import create_application
+from omyn.desktop.desk import Desk
+from omyn.desktop.main import create_application, program_folder
 from omyn.desktop.page_build import build_if_needed
 from omyn.desktop.window import Window
 from omyn.session import Session
@@ -34,7 +35,8 @@ def main() -> int:
     kyiv = cities.find(KYIV.id)
     scenario = replace(DEMOS[chosen.name], control=Control.ACT if chosen.act else Control.ADVISE)
     districts = Districts(kyiv.info.districts) if kyiv else NO_DISTRICTS
-    window = Window(Session(replace(scenario, city=kyiv.info.city if kyiv else KYIV), districts), cities)
+    session = Session(replace(scenario, city=kyiv.info.city if kyiv else KYIV), districts)
+    window = Window(Desk(session, cities, program_folder()))
     window.show()
     return application.exec()
 

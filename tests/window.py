@@ -14,6 +14,7 @@ import json
 import logging
 import os
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -31,6 +32,7 @@ from scenarios import CROSSING
 from omyn.data import KYIV
 from omyn.data.cities import Cities
 from omyn.desktop import log
+from omyn.desktop.desk import Desk
 from omyn.desktop.first_scene import first_scene
 from omyn.desktop.main import create_application
 from omyn.desktop.page_build import build_if_needed
@@ -94,11 +96,11 @@ class Complaints(logging.Handler):
 
 
 class Check:
-    def __init__(self, session: BusySession, cities: Cities) -> None:
+    def __init__(self, session: BusySession, cities: Cities, folder: Path) -> None:
         self.complaints = Complaints()
         logging.getLogger("omyn.page").addHandler(self.complaints)
         self.session = session
-        self.window = Window(self.session, cities)
+        self.window = Window(Desk(self.session, cities, folder))
         self.window.resize(*SIZE)
         self.heard: list[dict] = []
         self.window.program.message.connect(lambda text: self.heard.append(json.loads(text)))
@@ -210,9 +212,9 @@ def fps(gaps: list[float]) -> float:
     return 1000 * len(gaps) / sum(gaps)
 
 
-def run(photo: str | None, smooth: bool) -> None:
+def run(photo: str | None, smooth: bool, folder: Path) -> None:
     cities = Cities(Path("немає"))  # лише те, що йде разом із програмою
-    check = Check(BusySession(*first_scene(cities)), cities)
+    check = Check(BusySession(*first_scene(cities)), cities, folder)
     check.wait("сцену з апаратами", lambda: check.box(".mark[data-id=a1]") and check.box(".profile"))
     print("✓ сцену показано")
     check.wait("карту міста", lambda: check.box(".scene[data-city]"))
@@ -277,17 +279,17 @@ def run(photo: str | None, smooth: bool) -> None:
     print("✓ сцену видно на знімку")
 
     check.close()
-    decide(cities)
+    decide(cities, folder)
 
 
-def decide(cities: Cities) -> None:
+def decide(cities: Cities, folder: Path) -> None:
     """Загроза: режим вибирають мишею, пораду приймають одним кліком, а політ тим часом триває."""
     session = BusySession(replace(CROSSING, city=KYIV))
     session.execute(commands.Start())
     while not any(isinstance(news, Suggestions) and news.suggestions for news in session.advance()):
         pass
     session.execute(commands.Pause())
-    check = Check(session, cities)
+    check = Check(session, cities, folder)
     check.wait("пораду", lambda: check.box(BEST))
     check.press(PLAY)
     check.wait("політ", lambda: check.frames()[-1]["state"] == "flying", seconds=5)
@@ -321,7 +323,8 @@ def main() -> int:
     build_if_needed()
     application = create_application()
     try:
-        run(chosen.photo, chosen.smooth)
+        with tempfile.TemporaryDirectory() as folder:  # налаштування людини не чіпаємо
+            run(chosen.photo, chosen.smooth, Path(folder))
     except AssertionError as error:
         print(f"✗ {error}")
         return 1

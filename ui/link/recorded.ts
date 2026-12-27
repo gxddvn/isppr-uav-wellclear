@@ -1,17 +1,26 @@
 // Записаний політ замість програми: щоб робити вигляд сторінки у звичайному браузері, npm run dev.
-// Уміє лише старт, паузу й стоп: правити сцену без програми нема кому.
+// Уміє лише старт, паузу, стоп і налаштування: правити сцену без програми нема кому.
 
-import { type Command, type Frame, type PageMessage, type Refusal, STEP_S, type State } from "./contract";
+import {
+  type Command,
+  type Frame,
+  type PageMessage,
+  type Refusal,
+  type SettingsNow,
+  STEP_S,
+  type State,
+} from "./contract";
 import { Conversation, type Link, type Listener } from "./link";
 import { flight, messages } from "./samples";
 
 export function connectToRecorded(listener: Listener): Promise<Link> {
   let moment = 0;
   let state: State = "stopped";
+  let settings = messages.find(({ type }) => type === "settings") as SettingsNow;
 
   const everything = () => {
     for (const message of messages)
-      if (["hello", "scene", "routes"].includes(message.type)) conversation.receive(message);
+      if (["hello", "settings", "cities", "scene", "routes"].includes(message.type)) conversation.receive(message);
   };
   const frame = () => {
     const recorded = flight[moment] as Frame;
@@ -23,6 +32,15 @@ export function connectToRecorded(listener: Listener): Promise<Link> {
       case "open":
         everything();
         break;
+      case "change_settings":
+        settings = {
+          type: "settings",
+          language: command.language ?? settings.language,
+          theme: command.theme ?? settings.theme,
+          control: command.control ?? settings.control,
+        };
+        conversation.receive(settings);
+        return null;
       case "start":
         if (state === "flying") return "already_flying";
         state = "flying";

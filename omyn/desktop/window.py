@@ -5,10 +5,9 @@ from PySide6.QtGui import QCloseEvent
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QMainWindow
 
-from omyn.data.cities import Cities
+from omyn.desktop.desk import Desk
 from omyn.desktop.page import HOME, Page
 from omyn.desktop.session_thread import SessionThread
-from omyn.session import Session
 
 TITLE = "Omyn"
 SIZE = (1280, 800)  # точки екрана
@@ -21,11 +20,11 @@ class Program(QObject):
     message = Signal(str)
     _arrived = Signal(str)
 
-    def __init__(self, session: Session, parent: QObject) -> None:
+    def __init__(self, desk: Desk, parent: QObject) -> None:
         super().__init__(parent)
         # Потік сесії лише кладе повідомлення в чергу вікна, далі їх передає сам потік вікна
         self._arrived.connect(self.message, Qt.ConnectionType.QueuedConnection)
-        self._thread = SessionThread(session, deliver=self._arrived.emit)
+        self._thread = SessionThread(desk, deliver=self._arrived.emit)
         self._thread.start()
 
     @Slot(str)
@@ -37,15 +36,15 @@ class Program(QObject):
 
 
 class Window(QMainWindow):
-    def __init__(self, session: Session, cities: Cities) -> None:
+    def __init__(self, desk: Desk) -> None:
         super().__init__()
         self.setWindowTitle(TITLE)
         self.resize(*SIZE)
         self.setMinimumSize(*SMALLEST)
-        self.program = Program(session, self)
+        self.program = Program(desk, self)
         self.view = QWebEngineView(self)
         self.view.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
-        self.page = Page(self.program, cities, self.view)
+        self.page = Page(self.program, desk.cities, self.view)
         self.view.setPage(self.page)
         self.setCentralWidget(self.view)
         self.view.load(HOME)

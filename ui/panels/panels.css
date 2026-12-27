@@ -66,6 +66,20 @@
   border-left: 1px solid var(--card-edge);
 }
 
+/* Картка, що відкривається під кнопкою */
+.popup {
+  position: relative;
+}
+
+.opened {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 12px);
+  right: 0;
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
+}
+
 .message {
   max-width: 340px;
   padding: 10px 14px;

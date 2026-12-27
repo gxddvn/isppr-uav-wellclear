@@ -21,6 +21,7 @@ export type {
   Level,
   Obstacle,
   Option,
+  ReadyCity,
   Reason,
   Route,
   Scene,

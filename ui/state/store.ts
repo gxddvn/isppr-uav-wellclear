@@ -2,6 +2,7 @@
 
 import {
   type AircraftNow,
+  type CitiesNow,
   CONTRACT_VERSION,
   type Command,
   type Events,
@@ -12,6 +13,7 @@ import {
   type Reply,
   type Routes,
   type Scene,
+  type SettingsNow,
   type Suggestions,
   type Threats,
 } from "../link";
@@ -30,6 +32,8 @@ export interface Covered {
 }
 
 export interface PageState {
+  readonly settings: SettingsNow | null;
+  readonly cities: CitiesNow["cities"]; // карти, які вже є на цьому комп'ютері
   readonly scene: Scene | null;
   readonly routes: Routes["routes"];
   readonly threats: Threats["threats"];
@@ -46,6 +50,8 @@ export interface PageState {
 
 export class Store {
   #state: PageState = {
+    settings: null,
+    cities: [],
     scene: null,
     routes: [],
     threats: [],
@@ -146,6 +152,12 @@ export class Store {
     switch (news.type) {
       case "hello":
         if (news.contract !== CONTRACT_VERSION) this.#change({ problem: "other_version" });
+        break;
+      case "settings":
+        this.#change({ settings: news });
+        break;
+      case "cities":
+        this.#change({ cities: news.cities });
         break;
       case "scene":
         this.#change({ scene: news, selected: this.#stillThere(news) });
