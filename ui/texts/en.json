@@ -183,6 +183,7 @@
   "m": "m",
   "kmh": "km/h",
   "deg": "°",
+  "not_a_number": "Enter a number",
   "from_to": "Must be from {least} to {most} {unit}",
   "name": "Name",
   "name_hint": "Your own name. Leave it empty to get the usual one back",

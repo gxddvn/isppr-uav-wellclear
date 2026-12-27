@@ -1,6 +1,8 @@
 """Вікно програми й зв'язок між сторінкою та потоком сесії."""
 
+import logging
 from pathlib import Path
+from time import monotonic
 
 from PySide6.QtCore import QObject, QStandardPaths, Qt, Signal, Slot
 from PySide6.QtGui import QCloseEvent
@@ -13,9 +15,12 @@ from omyn.desktop.desk import Desk, NeedFile
 from omyn.desktop.page import HOME, Page
 from omyn.desktop.session_thread import Chosen, SessionThread
 
+logger = logging.getLogger(__name__)
+
 TITLE = "Omyn"
 SIZE = (1280, 800)  # точки екрана
 SMALLEST = (960, 600)
+CRASHES_APART_S = 10.0  # падає частіше — відкривати сторінку знову немає сенсу
 
 
 class Program(QObject):
@@ -56,6 +61,7 @@ class Window(QMainWindow):
         self.setMinimumSize(*SMALLEST)
         self._desk = desk
         self._sure = False  # про незбережене вже спитали
+        self._crashed = -CRASHES_APART_S  # коли сторінка впала востаннє
         self.program = Program(desk, self)
         self.view = QWebEngineView(self)
         self.view.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
@@ -99,5 +105,12 @@ class Window(QMainWindow):
         super().closeEvent(event)
 
     def _page_is_gone(self) -> None:
-        """Сторінка впала й питати вже нікому: інакше вікно не закрилося б ніколи."""
+        """
+        Сторінка впала. Сцена й політ живуть у Python, тож відкриваємо її знову. А доки вона мовчить, питати про
+        незбережене нікому: інакше вікно не закрилося б ніколи.
+        """
+        logger.error("Сторінка впала")
         self.program.heard_from_page = False
+        before, self._crashed = self._crashed, monotonic()
+        if self._crashed - before > CRASHES_APART_S:
+            self.view.load(HOME)

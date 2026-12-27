@@ -38,7 +38,7 @@ interface NumberFieldProps {
   readonly placeholder?: string | undefined;
   readonly quiet?: boolean; // підпис уже є поруч, тут він лише для читача екрана
   readonly step?: number | undefined; // на скільки міняють стрілки вгору й униз
-  /** Каже, чому число не підійшло. null — підійшло. */
+  /** Каже, чому число не підійшло. null — підійшло. Вписали не число — отримає NaN. */
   readonly onCommit: (value: number) => Promise<string | null>;
   readonly onClear?: () => Promise<string | null>;
 }
@@ -57,8 +57,7 @@ export function NumberField(props: NumberFieldProps) {
       return;
     }
     const number = Number(text.trim().replace(",", "."));
-    const refused =
-      text.trim() === "" ? await (onClear?.() ?? null) : Number.isFinite(number) ? await onCommit(number) : "";
+    const refused = text.trim() === "" ? await (onClear?.() ?? null) : await onCommit(number);
     setWrong(refused);
     if (refused === null) setTyped(null);
   };
@@ -94,7 +93,7 @@ export function NumberField(props: NumberFieldProps) {
         onKeyDown={press}
       />
       <span className="muted">{unit}</span>
-      {wrong && <small role="alert">{wrong}</small>}
+      {wrong !== null && <small role="alert">{wrong}</small>}
     </label>
   );
 }

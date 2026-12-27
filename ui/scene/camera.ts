@@ -123,6 +123,7 @@ export class Camera {
 
   /** Сцену правлять: камера більше не їздить сама. */
   stay(): void {
+    if (this.#mode === "whole" && this.#askedAt === null) return; // нової сцени ще й не показали
     if (this.#mode !== "free" && this.#target) this.#put(this.#target, "free", false);
   }
 
@@ -160,6 +161,7 @@ export class Camera {
     if (this.#mode !== "whole" || (!this.#stale && moment - this.#checkedAt < CHECK_MS)) return;
     this.#checkedAt = moment;
     const points = all();
+    this.#askedAt ??= moment;
     if (!points.length) {
       if (this.#stale || !this.#target) this.#target = NOTHING;
       this.#stale = false;
@@ -167,7 +169,6 @@ export class Camera {
     }
     if (!this.#stale && this.#target && seesAll(this.#target, points, this.#screen, LEAST_MARGIN)) return;
     this.#stale = false;
-    this.#askedAt ??= moment;
     const fresh = !this.#target || moment - this.#askedAt < FRESH_MS;
     const kept = fresh ? undefined : { course: this.#target?.course ?? 0, worth: TURN_ANYWAY };
     this.#target = fitBest(points, PITCH.usual, this.#screen, MARGIN, kept);

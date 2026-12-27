@@ -13,6 +13,7 @@ import http.server
 import json
 import logging
 import os
+import signal
 import sys
 import tempfile
 import threading
@@ -368,24 +369,45 @@ def build(cities: Cities, folder: Path) -> None:
     check.type("1900", Qt.Key.Key_Return)
     check.wait("пояснення біля поля", lambda: check.box(".number-field [role=alert]"), seconds=5)
     assert len(aircraft()) == 2 and aircraft()[1].speed == 50 and check.frames()[-1]["state"] == "stopped"
-    check.type(Qt.Key.Key_Escape)
+    check.press(".mark[data-id=a1]")  # недописане лишається з літаком, а не переходить до сусіда
+    check.wait("поля квадрокоптера", lambda: check.js("document.querySelector('input[name=speed]').value") == "54")
+    assert not check.box(".number-field [role=alert]") and aircraft()[1].speed == 50
     print("✓ точне число вписують, а неможливе пояснюють")
 
-    check.press(".mark[data-id=a1]")
-    check.pause(0.2)
     check.type(Qt.Key.Key_Delete)
     check.wait("видалений апарат", lambda: len(aircraft()) == 1, seconds=5)
     check.type(Qt.Key.Key_Z, control=True)
     check.wait("повернений апарат", lambda: len(aircraft()) == 2, seconds=5)
-    check.type(Qt.Key.Key_Space)
+    check.press(".mark[data-id=a1]")
+    check.press(".actions button")
+    check.wait("копію", lambda: len(aircraft()) == 3, seconds=5)
+    check.type(Qt.Key.Key_Space)  # це «Старт», хоч востаннє й натиснули кнопку «Копіювати»
     check.wait("політ", lambda: check.frames()[-1]["state"] == "flying", seconds=5)
     check.type(Qt.Key.Key_Space)
     check.wait("паузу", lambda: check.frames()[-1]["state"] == "paused", seconds=5)
+    assert len(aircraft()) == 3, "пробіл натиснув кнопку"
     print("✓ клавіші видаляють, скасовують, починають і спиняють політ")
 
+    heard = len(check.heard)
+    os.kill(check.window.page.renderProcessPid(), signal.SIGTERM)
+    check.wait("сторінку після падіння", lambda: any(one["type"] == "hello" for one in check.heard[heard:]))
+    check.wait("сцену після падіння", lambda: check.box(".mark[data-id=a1]"))
+    assert len(aircraft()) == 3 and check.frames()[-1]["state"] == "paused"
+    print("✓ сторінка, яка впала, відкривається знову, а сцена лишається")
+
     file = folder / "Перша сцена.omyn"
-    choices: list[Path | None] = [None, file]  # замість системного вікна: спершу передумали
+    choices: list[Path | None] = [None, None, file]  # замість системного вікна: спершу передумали
     check.window.choose_file = lambda need, chosen: chosen(choices.pop(0))
+    check.press(".top-bar .segments input:not(:checked)")
+    check.wait("редактор", lambda: check.box(".model img"))
+    check.press(".mark[data-id=a2]")
+    check.wait("поле швидкості", lambda: check.box("input[name=speed]"), seconds=5)
+    check.press("input[name=speed]")
+    check.type("216")
+    check.type(Qt.Key.Key_S, control=True)
+    check.wait("збереження з поля", lambda: len(choices) == 2, seconds=5)
+    assert aircraft()[1].speed == 60, "зберігають без щойно вписаного числа"
+    print("✓ зберігають просто з поля, разом із вписаним числом")
     check.window.close()
     check.wait("питання про незбережене", lambda: check.box("dialog.unsaved"), seconds=5)
     check.press("dialog.unsaved button.main")

@@ -29,7 +29,9 @@ export function Amount(props: AmountProps) {
       placeholder={usual === undefined ? undefined : plain(usual * times)}
       quiet={quiet ?? false}
       step={step}
-      onCommit={async (typed) => refusal(await onCommit(typed / times), times, unit)}
+      onCommit={async (typed) =>
+        Number.isFinite(typed) ? refusal(await onCommit(typed / times), times, unit) : text("not_a_number")
+      }
       {...(onClear ? { onClear: async () => refusal(await onClear(), times, unit) } : {})}
     />
   );

@@ -29,6 +29,7 @@ export function Properties() {
       {"start" in object ? (
         now && (
           <AircraftNumbers
+            key={object.id} // інакше недописане число перейшло б у поле іншого апарата
             aircraft={object}
             now={now}
             route={state.routes.find(({ aircraft }) => aircraft === object.id)}
@@ -36,7 +37,7 @@ export function Properties() {
           />
         )
       ) : (
-        <ObstacleNumbers obstacle={object} />
+        <ObstacleNumbers key={object.id} obstacle={object} />
       )}
       <Actions id={object.id} />
     </section>

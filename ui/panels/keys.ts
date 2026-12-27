@@ -3,20 +3,35 @@
 import { useEffect } from "react";
 import { type Store, useStore } from "../state";
 
+const FILES = ["KeyS", "KeyO", "KeyN"]; // зберегти, відкрити, нова сцена: діють і тоді, коли пишуть у полі
 const TYPED = "input:not([type=radio], [type=checkbox], [type=range]), textarea, select";
 
 export function useKeys(): void {
   const store = useStore();
   useEffect(() => {
+    let byTab = false; // кнопку вибрали клавішею Tab, а не мишею: тоді пробіл і Enter натискають саме її
+    const point = () => {
+      byTab = false;
+    };
     const press = (key: KeyboardEvent) => {
-      if (store.state().asking || (key.target as Element | null)?.closest?.(TYPED)) return; // тут пишуть, а не керують
-      const does = key.metaKey || key.ctrlKey ? withCommand(store, key) : alone(store, key);
+      if (key.code === "Tab") byTab = true;
+      if (store.state().asking) return;
+      const command = key.metaKey || key.ctrlKey;
+      const field = (key.target as Element | null)?.closest?.<HTMLElement>(TYPED);
+      if (field && !(command && FILES.includes(key.code))) return; // тут пишуть, а не керують
+      const does = command ? withCommand(store, key) : alone(store, key, byTab);
       if (!does) return;
       key.preventDefault();
-      if (!key.repeat) does();
+      if (key.repeat) return;
+      field?.blur(); // спершу вписане стає числом сцени
+      does();
     };
     window.addEventListener("keydown", press);
-    return () => window.removeEventListener("keydown", press);
+    window.addEventListener("pointerdown", point, true);
+    return () => {
+      window.removeEventListener("keydown", press);
+      window.removeEventListener("pointerdown", point, true);
+    };
   }, [store]);
 }
 
@@ -43,12 +58,12 @@ function withCommand(store: Store, { code, shiftKey, altKey }: KeyboardEvent): D
   }
 }
 
-function alone(store: Store, { code, target }: KeyboardEvent): Doing {
+function alone(store: Store, { code, target }: KeyboardEvent, byTab: boolean): Doing {
   const { selected, point, adding, mode, carried, frame, scene } = store.state();
+  const onButton = byTab && (target as Element | null)?.matches?.("button, input");
   switch (code) {
     case "Space": {
-      // Кнопку, на яку перейшли клавішею Tab, пробіл натискає сам
-      if ((target as Element | null)?.matches?.(":focus-visible")) return null;
+      if (onButton) return null;
       if (!scene?.scenario.aircraft.length) return null;
       return () => store.send({ type: frame?.state === "flying" ? "pause" : "start" });
     }
@@ -57,7 +72,7 @@ function alone(store: Store, { code, target }: KeyboardEvent): Doing {
       if (!selected || mode !== "edit") return null;
       return point ? () => store.removePoint(point) : () => store.send({ type: "remove", id: selected });
     case "Enter":
-      return adding && !(target as Element | null)?.matches?.("button") ? () => store.addPoints(false) : null;
+      return adding && !onButton ? () => store.addPoints(false) : null;
     case "Escape":
       if (adding) return () => store.addPoints(false);
       return carried ? () => store.carry(null) : selected ? () => store.select(null) : null;

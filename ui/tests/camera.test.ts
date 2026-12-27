@@ -55,6 +55,19 @@ test("уся сцена лишається в кадрі, але карта по
   expect(now?.course).toBeCloseTo(before?.course ?? -1);
 });
 
+test("нову сцену видно всю, хоч її відразу й правлять", () => {
+  const { camera, subject, after, mode } = opened(LONG);
+  after(FAR);
+  subject.all = [{ x: 5000, y: 0, altitude: 100 }];
+  camera.look("whole");
+  camera.stay(); // шлях і сцена приходять різними повідомленнями, а кадру між ними ще не було
+  expect(after(FAR)?.x).toBeCloseTo(5000, -1);
+  subject.all = [{ x: 9000, y: 0, altitude: 100 }];
+  camera.stay();
+  expect(after(FAR)?.x).toBeCloseTo(5000, -1);
+  expect(mode()).toBe("free");
+});
+
 test("попросили показати все — карту можна повернути зручніше", () => {
   const { camera, subject, after } = opened(LONG);
   const before = after(FAR);
