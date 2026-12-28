@@ -1,7 +1,7 @@
 """
 Прев'ю для браузера у зібраному вигляді: політ, миша, клавіші. У фоні, на екрані нічого не з'являється:
 
-    uv run python tests/preview.py                   український і англійський прохід
+    uv run python tests/preview.py                   п'ять сценаріїв обома мовами й темами
     uv run python tests/preview.py --photos тека     ще й записати знімки
 
 Окремо від pytest: тут працює весь браузер. Час на сторінці йде швидше, ніж насправді, самі записи ті самі.
@@ -10,6 +10,7 @@
 import argparse
 import functools
 import http.server
+import itertools
 import json
 import os
 import shutil
@@ -24,15 +25,16 @@ from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngin
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication
 
+from omyn.data.demos import Demo
+
 ROOT = Path(__file__).parents[1]
 SITE = ROOT / "site"
 SIZE = (1280, 720)
-FASTER = 12  # у стільки разів час на сторінці швидший
+FASTER = 20  # у стільки разів час на сторінці швидший
 PLAY, AGAIN = ".flight button:nth-child(1)", ".flight button:nth-child(2)"
-WORDS = {
-    "uk": {"over": "Політ закінчено", "start": "Політ не почато", "paused": "Пауза", "flying": "Політ іде"},
-    "en": {"over": "The flight is over", "start": "Not flying yet", "paused": "Paused", "flying": "Flying"},
-}
+STATES = {"over": "flight_over", "start": "stopped", "paused": "paused", "flying": "flying"}
+LANGUAGES, THEMES = ("uk", "en"), ("light", "blue")
+LAND = "getComputedStyle(document.documentElement).getPropertyValue('--land')"
 SPEED_UP = f"""{{
   const own = window.setInterval;
   window.setInterval = (step, every) => own(() => {{ for (let i = 0; i < {FASTER}; i++) step(); }}, every);
@@ -65,7 +67,7 @@ class Browser(Hands):
     def __init__(self, address: str, language: str) -> None:
         view = QWebEngineView()
         super().__init__(view)
-        self.words = WORDS[language]
+        self.words = json.loads((ROOT / "ui" / "texts" / f"{language}.json").read_text(encoding="utf-8"))
         self.profile = QWebEngineProfile(view)  # без назви — отже, нічого не пише на диск
         self.profile.setHttpAcceptLanguage(language)
         faster = QWebEngineScript()
@@ -80,12 +82,19 @@ class Browser(Hands):
         view.load(QUrl(address))
 
     def says(self, state: str) -> bool:
-        return self.words[state] in str(self.js("document.querySelector('.time')?.textContent ?? ''"))
+        return self.words[STATES[state]] in str(self.js("document.querySelector('.time')?.textContent ?? ''"))
 
     def opened(self) -> None:
         self.wait("панелі", lambda: self.box(".profile"))
         self.wait("карту", lambda: self.box(".scene[data-city]"))
         assert self.says("start"), "сторінка має відкриватися на початку польоту"
+
+    def choose(self, demo: Demo) -> None:
+        self.press(".top-bar .popup button")
+        self.press(f".menu button:nth-child({list(Demo).index(demo) + 1})")
+        name = "document.querySelector('.popup-label').textContent"
+        self.wait(f"сценарій {demo}", lambda: self.js(name) == self.words[f"demo_{demo}"], seconds=5)
+        self.wait("його початок", lambda: self.says("start"), seconds=5)
 
     def photo(self, folder: Path | None, name: str) -> None:
         if folder:
@@ -99,9 +108,10 @@ class Browser(Hands):
         assert not self.page.errors, self.page.errors
 
 
-def fly(browser: Browser, folder: Path | None, name: str) -> None:
+def fly(browser: Browser, demo: Demo, folder: Path | None, name: str) -> None:
     """Від старту до розходження: порада, відлік, маневр, повернення, кінець."""
-    browser.opened()
+    browser.choose(demo)
+    assert browser.box(".numbers .number"), "немає даних апарата"
     browser.press(PLAY)
     browser.wait("пораду з відліком", lambda: browser.box(".countdown"))
     browser.press(PLAY)
@@ -121,8 +131,6 @@ def fly(browser: Browser, folder: Path | None, name: str) -> None:
 
 def meddle(browser: Browser) -> None:
     """Миша й клавіші, якими у програмі правлять сцену. Тут від них не має змінитися нічого."""
-    browser.press(AGAIN)
-    browser.wait("початок", lambda: browser.says("start"), seconds=5)
     browser.press(PLAY)
     browser.wait("пораду", lambda: browser.box(".countdown"))
     browser.press(PLAY)
@@ -153,6 +161,8 @@ def meddle(browser: Browser) -> None:
     assert browser.box(drone)
     browser.type(Qt.Key.Key_Space)
     browser.wait("політ після пробілу", lambda: browser.says("flying") or browser.says("over"), seconds=5)
+    browser.press(AGAIN)
+    browser.wait("початок", lambda: browser.says("start"), seconds=5)
 
 
 def look(browser: Browser) -> None:
@@ -162,38 +172,51 @@ def look(browser: Browser) -> None:
     browser.wait("усю сцену", lambda: browser.box(whole), seconds=5)
     browser.turn_wheel(SIZE[0] / 2, SIZE[1] / 3, steps=2)
     browser.wait("наближення колесом", lambda: not browser.box(whole), seconds=5)
-    land = "getComputedStyle(document.documentElement).getPropertyValue('--land')"
-    light = browser.js(land)
+    browser.press(".camera button:first-child")
+    whose = "document.querySelector('.numbers .whose').textContent"
+    drone = browser.js(whose)
+    browser.press(".mark:has(.label:not(.drone, .thing, .alarm))")  # літак
+    browser.wait("дані літака після кліку", lambda: browser.js(whose) != drone, seconds=5)
+
+
+def repaint(browser: Browser) -> None:
+    light = browser.js(LAND)
     browser.press(".tools button")
-    browser.wait("«Креслення»", lambda: browser.js(land) != light, seconds=5)
+    browser.wait("«Креслення»", lambda: browser.js(LAND) != light, seconds=5)
     browser.wait("карту в новому вигляді", lambda: browser.box(".scene[data-city]"))
 
 
 def reload(browser: Browser) -> None:
     """Після перезавантаження все як спочатку, у сховищах браузера порожньо."""
-    land = browser.js("getComputedStyle(document.documentElement).getPropertyValue('--land')")
+    land = browser.js(LAND)
     browser.js(KEPT)
     kept = json.loads(str(browser.wait("сховища", lambda: browser.js("window.kept"), seconds=5)))
     assert not any(kept), f"у браузері щось лишилося: {kept}"
     browser.view.reload()
     browser.wait("нову сторінку", lambda: not browser.js("window.kept"))
     browser.opened()
-    assert browser.js("getComputedStyle(document.documentElement).getPropertyValue('--land')") != land
+    assert browser.js(LAND) != land, "вигляд мав стати таким, як спочатку"
 
 
-def run(language: str, folder: Path | None) -> None:
+def run(language: str, theme: str, folder: Path | None) -> None:
     handler = functools.partial(Quiet, directory=str(ROOT))
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         browser = Browser(f"http://127.0.0.1:{server.server_port}/site/preview.html", language)
-        fly(browser, folder, f"head_on-{language}")
-        print("✓ «Лоб у лоб» проходить від старту до розходження")
-        meddle(browser)
-        print("✓ ні мишею, ні клавішами нічого не змінити")
-        look(browser)
-        print("✓ карту наближають, вигляд міняють")
-        reload(browser)
-        print("✓ після перезавантаження все як спочатку, у браузері порожньо")
+        browser.opened()
+        if theme == "light":
+            meddle(browser)
+            print(f"✓ {language}: ні мишею, ні клавішами нічого не змінити")
+            look(browser)
+            print(f"✓ {language}: карту наближають, клік на апарат показує його дані")
+        else:
+            repaint(browser)
+        for demo in Demo:
+            fly(browser, demo, folder, f"{demo}-{language}-{theme}")
+            print(f"✓ {language}, {theme}: {demo} проходить від старту до розходження")
+        if theme == "blue":
+            reload(browser)
+            print(f"✓ {language}: після перезавантаження все як спочатку, у браузері порожньо")
         browser.close()
         server.shutdown()
 
@@ -206,21 +229,22 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 def main() -> int:
     options = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     options.add_argument("--photos", type=Path, help="у яку теку записати знімки")
-    options.add_argument("--language", choices=WORDS, help="лише ця мова, без нової збірки")
+    options.add_argument("--part", nargs=2, metavar=("МОВА", "ТЕМА"), help="лише один прохід, без нової збірки")
     chosen = options.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    if not chosen.language:
+    if not chosen.part:
         npm = shutil.which("npm") or "npm"
         subprocess.run([npm, "run", "--silent", "build:site"], cwd=ROOT / "ui", check=True, capture_output=True)
-        started = [subprocess.Popen([sys.executable, *sys.argv, "--language", language]) for language in WORDS]
+        parts = itertools.product(LANGUAGES, THEMES)
+        started = [subprocess.Popen([sys.executable, *sys.argv, "--part", *part]) for part in parts]
         return max(process.wait() for process in started)
     os.environ.update(IN_BACKGROUND)  # раніше за QApplication
     application = QApplication(sys.argv[:1])
     try:
-        run(chosen.language, chosen.photos)
+        run(*chosen.part, chosen.photos)
     except AssertionError as error:
-        print(f"✗ {chosen.language}: {error}")
+        print(f"✗ {', '.join(chosen.part)}: {error}")
         return 1
     finally:
         application.closeAllWindows()

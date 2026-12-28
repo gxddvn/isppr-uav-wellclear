@@ -5,13 +5,22 @@ import { usePageState } from "../state";
 import { text } from "../texts";
 import { Bar } from "./Bar";
 import { MapNotice } from "./MapNotice";
+import { Numbers } from "./Numbers";
 
 /** Сцена й панелі програми. Лише подивитися: Store знає про це, і панелі не показують нічого, що міняє сцену. */
 export function Preview() {
   return (
     <>
       <Scene />
-      <Panels bar={<Bar />} notice={<MapNotice />}>
+      <Panels
+        bar={
+          <>
+            <Bar />
+            <Numbers />
+          </>
+        }
+        notice={<MapNotice />}
+      >
         <Decision />
       </Panels>
       <Opening />

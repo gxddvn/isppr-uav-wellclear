@@ -2,7 +2,7 @@
 
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { trouble, usePageState, useStore } from "../state";
-import { text } from "../texts";
+import { type TextKey, text } from "../texts";
 import { CameraButtons } from "./CameraButtons";
 import { EventStrip } from "./EventStrip";
 import { Palette } from "./editor/Palette";
@@ -11,6 +11,12 @@ import { useKeys } from "./keys";
 import "./panels.css";
 import { Profile } from "./profile/Profile";
 import { Unsaved } from "./project/Unsaved";
+
+// У браузері на ту саму біду порада інша
+const ONLINE: { readonly [problem: string]: TextKey } = {
+  no_graphics: "no_graphics_here",
+  cannot_read: "no_flight_here",
+};
 
 interface PanelsProps {
   readonly bar: ReactNode; // рядок угорі
@@ -40,7 +46,7 @@ export function Panels({ bar, notice, children }: PanelsProps) {
         </div>
         {wrong && (
           <p className="card message problem" role="alert">
-            {text(state.watching && wrong === "no_graphics" ? "no_graphics_here" : wrong)}
+            {text((state.watching && ONLINE[wrong]) || wrong)}
           </p>
         )}
         {notice}

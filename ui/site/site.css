@@ -18,13 +18,46 @@
   font-size: 20px;
 }
 
-.demo {
-  padding-left: 10px;
-  white-space: nowrap;
-}
-
 .loading {
   display: grid;
   gap: 8px;
   width: 260px;
+}
+
+/* Дані апарата: завжди другим рядком, щоб камера не здригалася, коли поруч з'являється подія */
+.top::after {
+  content: "";
+  order: 1;
+  flex-basis: 100%;
+}
+
+.numbers {
+  display: flex;
+  flex-wrap: wrap;
+  order: 2;
+  gap: 4px 18px;
+  align-items: baseline;
+  margin: -10px 0 0; /* порожній рядок над ним додав би ще один проміжок */
+  padding: 9px 14px;
+  white-space: nowrap;
+}
+
+.numbers div {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.numbers :is(dt, dd.muted) {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.numbers .whose {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.numbers dd {
+  margin: 0;
 }

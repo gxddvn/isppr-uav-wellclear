@@ -3,9 +3,10 @@ import { expect, test } from "vitest";
 import type { Demo, ProgramMessage } from "../link";
 import { unpacked } from "../scene/map/unpacked";
 import { read } from "../site/flights";
+import { closestTo } from "../site/Numbers";
 import { Preview } from "../site/Preview";
-import { type PageState, Store, StoreContext } from "../state";
-import { speak, text } from "../texts";
+import { DEMOS, focusOf, type PageState, Store, StoreContext } from "../state";
+import { apart, KMH, speak, text } from "../texts";
 
 const FILES = import.meta.glob<string>("../site/flights/*.flight.gz", { query: "?url&inline", import: "default" });
 
@@ -39,6 +40,7 @@ test("кнопки лише такі, що нічого не міняють", as
   speak("uk");
   const { page } = await shown("head_on", advised);
   const allowed = [
+    "demos",
     "to_blue",
     "all_events",
     "look_whole",
@@ -70,4 +72,28 @@ test("доки записаного польоту немає, екран не �
   );
   expect(page).toContain("Omyn");
   expect(page).toContain("<progress");
+});
+
+test.for(DEMOS)("%s: на екрані ті самі числа, що й у програми", async (demo) => {
+  speak("uk");
+  const { page, state } = await shown(demo, advised);
+  const words = page.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const focus = focusOf(state);
+  const now = state.frame?.aircraft.find(({ id }) => id === focus?.id);
+  const [threat] = state.threats;
+  if (!now || !focus || !threat) throw new Error("про загрозу ще не сказано");
+  expect(words).toContain(`Висота ${now.altitude.toFixed(0)} м`);
+  expect(words).toContain(`Швидкість ${(now.speed * KMH).toFixed(0)} км/год`);
+  expect(words).toContain(`Відстань ${apart(closestTo(state, focus)?.distance ?? 0).replace(/\s/g, " ")}`);
+  expect(words).toContain(text(threat.level));
+  expect(words).toContain(text(`demo_${demo}`));
+});
+
+test("відстань: до того, з ким загроза, а без неї — до найближчого апарата", () => {
+  const at = (id: string, x: number, altitude = 100) => ({ id, x, y: 0, altitude });
+  const frame = { aircraft: [at("a", 0), at("b", 300, 500), at("c", -900)] } as unknown as PageState["frame"];
+  const threats = [{ one: "a", other: "c", now: { distance: 899 } }] as unknown as PageState["threats"];
+  expect(closestTo({ frame, threats: [] }, { id: "a" })).toEqual({ id: "b", distance: 500 });
+  expect(closestTo({ frame, threats }, { id: "a" })).toEqual({ id: "c", distance: 899 });
+  expect(closestTo({ frame, threats }, { id: "c" })).toEqual({ id: "a", distance: 899 });
 });
