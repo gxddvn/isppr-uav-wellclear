@@ -57,7 +57,7 @@ export function Chart({ focus, route, span: wanted, children }: ChartProps) {
     <div
       className="chart"
       ref={box}
-      onPointerDownCapture={() => setHeld(wanted)}
+      onPointerDownCapture={() => state.watching || setHeld(wanted)}
       onPointerUpCapture={() => setHeld(null)}
       onPointerCancelCapture={() => setHeld(null)}
     >

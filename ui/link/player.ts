@@ -34,6 +34,7 @@ export function play(listener: Listener, { settings, load }: Options): Link {
   let state: State = "stopped";
   let clock: ReturnType<typeof setInterval> | undefined;
   let asked = 0; // скільки записів просили: показуємо лише останній
+  let latest: Promise<Reply["refused"]> = Promise.resolve(null); // чим скінчилося останнє прохання
 
   /** Знімок з теперішнім станом. Записано весь політ, тож його кінець відомо з самого початку. */
   const show = () => {
@@ -63,15 +64,18 @@ export function play(listener: Listener, { settings, load }: Options): Link {
     if (next >= recording.flight.length) turn("paused");
     show();
   };
-  const open = async (demo?: Demo): Promise<Reply["refused"]> => {
-    const number = ++asked;
+  const open = (demo?: Demo): Promise<Reply["refused"]> => {
+    latest = bring(demo, ++asked);
+    return latest;
+  };
+  const bring = async (demo: Demo | undefined, number: number): Promise<Reply["refused"]> => {
     try {
       const loaded = await load(demo);
-      if (number !== asked) return null; // поки вантажили, вибрали інший
+      if (number !== asked) return latest; // поки вантажили, вибрали інший
       recording = loaded;
     } catch (error) {
       console.error(error);
-      return number === asked ? "cannot_read" : null;
+      return number === asked ? "cannot_read" : latest;
     }
     begin();
     show();

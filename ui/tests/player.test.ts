@@ -100,6 +100,20 @@ test("запис не завантажився: кажемо про це, а п�
   quiet.mockRestore();
 });
 
+test("запізнілий запис не ховає біду останнього вибору", async () => {
+  const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const late = Promise.withResolvers<Recording>();
+  const { link, send } = await opened(async (demo) => {
+    if (demo === "tower") throw new Error("немає зв'язку");
+    return demo === "dense" ? late.promise : sample;
+  });
+  const slow = link.send({ type: "open_demo", demo: "dense" });
+  expect(await send({ type: "open_demo", demo: "tower" })).toBe("cannot_read");
+  late.resolve(sample);
+  expect((await slow).refused).toBe("cannot_read");
+  quiet.mockRestore();
+});
+
 test.for(["head_on", "overtaking", "crossing", "dense", "tower"] as const)(
   "%s доходить до кінця, і до сторінки доходить кожне записане слово",
   async (demo) => {

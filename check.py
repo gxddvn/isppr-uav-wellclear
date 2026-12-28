@@ -29,6 +29,7 @@ PARTS = 4  # тести Python ідуть кількома частинами о
 TESTS = {
     **{f"Python: тести, {part + 1}": (ROOT, [*PYTHON, "pytest", *PYTHON_TESTS[part::PARTS]]) for part in range(PARTS)},
     "Сторінка: тести": (PAGE, [*NPM, "test"]),
+    "Прев'ю: збірка": (PAGE, [*NPM, "build:site"]),
 }
 FIXES = [
     (ROOT, [*PYTHON, "ruff", "check", "--fix", "--quiet", "."]),

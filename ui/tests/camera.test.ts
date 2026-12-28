@@ -15,7 +15,10 @@ beforeAll(() => {
 });
 
 function opened(points: readonly Point[]) {
-  const element = Object.assign(new EventTarget(), { setPointerCapture: () => undefined });
+  const element = Object.assign(new EventTarget(), {
+    setPointerCapture: () => undefined,
+    getBoundingClientRect: () => ({ left: 0, top: 0 }),
+  });
   const modes: CameraMode[] = [];
   const camera = new Camera(element as unknown as HTMLElement, SCREEN, {
     clicked: () => undefined,
@@ -105,4 +108,17 @@ test("людина посунула карту — далі камера сто�
   expect(mode()).toBe("free");
   subject.all = [...LONG, { x: 90_000, y: 0, altitude: 100 }];
   expect(after(FAR)).toEqual(put);
+});
+
+test("щипок у Safari наближає карту, а не сторінку", () => {
+  const { after, event, mode } = opened(LONG);
+  const before = after(FAR)?.distance ?? 0;
+  const pinch = (type: string, scale: number) => event(type, { scale, clientX: 640, clientY: 360 });
+  expect(pinch("gesturestart", 1)).toBe(false); // браузерові вже сказано не чіпати сторінку
+  pinch("gesturechange", 1.5);
+  pinch("gesturechange", 2);
+  expect(after(FAR)?.distance).toBeCloseTo(before / 2, -1);
+  expect(mode()).toBe("free");
+  pinch("gesturestart", 1); // новий щипок рахує від себе, а не від попереднього
+  expect(after(FAR)?.distance).toBeCloseTo(before / 2, -1);
 });

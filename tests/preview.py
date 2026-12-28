@@ -45,6 +45,13 @@ KEPT = """
   (await indexedDB.databases()).length, (await caches.keys()).length,
   (await navigator.serviceWorker.getRegistrations()).length]) })(); 0
 """
+# Клавіші разом із Cmd чи Ctrl: чи не забрала їх сторінка собі
+LISTEN = """
+window.heard = [];
+window.addEventListener("keydown", (key) => {
+  if (key.key.length === 1) heard.push({ taken: key.defaultPrevented });
+}); 0
+"""
 # Усе, що не має змінитися, хоч би що натискали
 SEEN = "document.querySelector('.panels').innerText + document.querySelectorAll('.mark').length"
 
@@ -112,20 +119,24 @@ def fly(browser: Browser, demo: Demo, folder: Path | None, name: str) -> None:
     """Від старту до розходження: порада, відлік, маневр, повернення, кінець."""
     browser.choose(demo)
     assert browser.box(".numbers .number"), "немає даних апарата"
+    browser.drag(".chart", SIZE[0] / 2, SIZE[1] / 2)  # перемотки немає, а потягнути профіль однаково спробують
     browser.press(PLAY)
     browser.wait("пораду з відліком", lambda: browser.box(".countdown"))
     browser.press(PLAY)
     browser.wait("паузу", lambda: browser.says("paused"), seconds=5)
     browser.photo(folder, f"{name}-advice")
     assert browser.box(".countdown"), "на паузі порада лишається на екрані"
+    browser.settle()  # сцену малює процесор, і вона відстає від панелей на кадр
     before = browser.js(SEEN)
     browser.pause(0.5)
-    assert browser.js(SEEN) == before, "на паузі нічого не рухається"
+    now = browser.js(SEEN)
+    assert now == before, f"на паузі щось змінилося: {before} → {now}"
     browser.press(PLAY)
     browser.wait("маневр", lambda: browser.box(".doing"))
     browser.photo(folder, f"{name}-maneuver")
     browser.wait("кінець польоту", lambda: browser.says("over"), seconds=60)
     assert browser.box(".top-bar .level.calm"), "наприкінці має бути спокійно"
+    assert "0:00" not in str(browser.js("document.querySelector('.chart').textContent")), "профіль не йде за польотом"
     browser.photo(folder, f"{name}-end")
 
 
@@ -147,7 +158,10 @@ def meddle(browser: Browser) -> None:
     keys = [Qt.Key.Key_Delete, Qt.Key.Key_Backspace, Qt.Key.Key_Return, "d", "z", "1"]
     browser.type(*keys)
     commands = [Qt.Key.Key_Z, Qt.Key.Key_Y, Qt.Key.Key_D, Qt.Key.Key_S, Qt.Key.Key_O, Qt.Key.Key_N]
+    browser.js(LISTEN)
     browser.type(*commands, control=True)
+    assert browser.js("heard.length") == len(commands), "клавіші не дійшли до сторінки"
+    assert not browser.js("heard.filter((one) => one.taken).length"), "ці клавіші мають лишитися браузеру"
     browser.settle()
     assert browser.js(SEEN) == before, "клавіші щось змінили"
     mark = ".mark:has(.selected)"

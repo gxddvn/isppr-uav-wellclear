@@ -16,11 +16,45 @@ type Scenario = Scene["scenario"];
 
 let last: { readonly city: string; readonly map: CityMap } | null = null; // щоб нова сцена не читала файл знову
 
+/** Файл міста, який зараз читають. Змінили тему — сцену складено заново, а читання йде далі, лише слухає його інший. */
+interface Loading {
+  readonly city: string;
+  readonly worker: Worker;
+  share: number | null; // скільки вже прочитано
+  tell: ((answer: Answer) => void) | null;
+}
+
+let loading: Loading | null = null;
+
+function startLoading(city: string): Loading {
+  const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+  const started: Loading = { city, worker, share: null, tell: null };
+  const finish = (answer: Exclude<Answer, { share: number }>) => {
+    stopLoading();
+    if ("problem" in answer) console.error(`Карту ${city} не прочитано: ${answer.problem}`);
+    else last = { city, map: answer };
+    started.tell?.(answer);
+  };
+  worker.onmessage = ({ data }: MessageEvent<Answer>) => {
+    if (!("share" in data)) return finish(data);
+    started.share = data.share;
+    started.tell?.(data);
+  };
+  worker.onerror = ({ message }) => finish({ problem: message || "worker" }); // не запустився сам потік
+  const address = new URL(`cities/${city.replace("/", "-")}.city.gz`, document.baseURI).href;
+  worker.postMessage({ address } satisfies Asked);
+  return started;
+}
+
+function stopLoading(): void {
+  loading?.worker.terminate();
+  loading = null;
+}
+
 export class MapLayer {
   readonly #ground: Object3D;
   readonly #world: Object3D;
   #city: string | null = null; // чия карта зараз на сцені або вже завантажується
-  #worker: Worker | null = null;
   #map: CityMap | null = null;
   #flat: Object3D | null = null;
   #names: Names | null = null;
@@ -41,7 +75,8 @@ export class MapLayer {
     if (wanted !== this.#city) {
       this.dispose();
       this.#city = wanted;
-      if (this.#city) this.#load(this.#city);
+      if (loading?.city !== wanted) stopLoading();
+      if (wanted) this.#load(wanted);
       else this.#changed(null);
     }
     if (districts === this.#heights) return;
@@ -59,8 +94,7 @@ export class MapLayer {
   }
 
   dispose(): void {
-    this.#worker?.terminate();
-    this.#worker = null;
+    if (this.#city && loading?.city === this.#city) loading.tell = null;
     this.#names?.dispose();
     for (const one of [this.#flat, this.#names?.object, ...this.#volumes.values()]) {
       one?.removeFromParent();
@@ -76,25 +110,13 @@ export class MapLayer {
       this.#show(id, last.map);
       return;
     }
-    this.#changed({ city: id, stage: "loading", share: null });
-    this.#worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-    this.#worker.onmessage = ({ data }: MessageEvent<Answer>) => {
-      if ("share" in data) {
-        this.#changed({ city: id, stage: "loading", share: data.share });
-        return;
-      }
-      this.#worker?.terminate();
-      this.#worker = null;
-      if ("problem" in data) {
-        console.error(`Карту ${id} не прочитано: ${data.problem}`);
-        this.#changed({ city: id, stage: "failed", share: null });
-      } else {
-        last = { city: id, map: data };
-        this.#show(id, data);
-      }
+    loading ??= startLoading(id);
+    loading.tell = (answer) => {
+      if ("share" in answer) this.#changed({ city: id, stage: "loading", share: answer.share });
+      else if ("problem" in answer) this.#changed({ city: id, stage: "failed", share: null });
+      else this.#show(id, answer);
     };
-    const address = new URL(`cities/${id.replace("/", "-")}.city.gz`, document.baseURI).href;
-    this.#worker.postMessage({ address } satisfies Asked);
+    this.#changed({ city: id, stage: "loading", share: loading.share });
   }
 
   #show(id: string, map: CityMap): void {
