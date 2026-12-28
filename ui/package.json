@@ -8,6 +8,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "dev:site": "vite site",
+    "build:site": "vite build site",
+    "preview": "vite build site && vite preview site --open preview.html",
     "style": "biome ci .",
     "fix": "biome check --write .",
     "types": "tsc",

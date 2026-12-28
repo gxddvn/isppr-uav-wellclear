@@ -36,6 +36,8 @@ TYPESCRIPT = {
     "state": {"link"},
     "scene": {"state", "theme", "texts"},
     "panels": {"state", "theme", "texts"},
+    # Прев'ю складено з частин програми. start і vite.config — спільне для обох сторінок
+    "site": {"link", "state", "scene", "panels", "theme", "texts", "start", "vite.config.ts"},
 }
 
 
@@ -91,6 +93,12 @@ def test_page_part_knows_only_allowed(part):
     for file in (PAGE / part).rglob("*.ts*"):
         for path in page_imports(file):
             assert path.parts[0] in TYPESCRIPT[part] | {part}, f"{file.relative_to(ROOT)} не може знати {path}"
+
+
+def test_program_knows_nothing_about_the_site():
+    """Прев'ю й записані польоти в програму не потрапляють: її сторінка на них не посилається."""
+    for file in PAGE.glob("*.ts*"):
+        assert not {path for path in page_imports(file) if path.parts[0] == "site"}, file
 
 
 def test_page_has_no_internet_addresses():

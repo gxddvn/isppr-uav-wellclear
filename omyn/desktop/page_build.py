@@ -12,7 +12,7 @@ from omyn.desktop.page_files import PAGE
 logger = logging.getLogger(__name__)
 
 SOURCE = Path(__file__).parents[2] / "ui"
-NOT_SOURCE = {"node_modules", "tests"}
+NOT_SOURCE = {"node_modules", "tests", "site"}  # site — прев'ю для браузера, у програмі його немає
 
 
 class PageNotBuilt(Exception):
