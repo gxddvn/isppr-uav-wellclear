@@ -1,13 +1,16 @@
 // Окремий потік сторінки: доки місто готується, сцена не завмирає.
 
 import { type CityMap, read } from "./city";
+import { unpacked } from "./unpacked";
 
 export type Asked = { readonly address: string };
-export type Answer = CityMap | { readonly problem: string };
+/** share — скільки файлу вже прочитано, від 0 до 1. */
+export type Answer = CityMap | { readonly problem: string } | { readonly share: number };
 
 self.onmessage = async ({ data: { address } }: MessageEvent<Asked>) => {
   try {
-    const map = read((await load(address)).split("\n"));
+    const text = await unpacked(address, (share) => self.postMessage({ share } satisfies Answer));
+    const map = read(text.split("\n"));
     const meshes = [...Object.values(map.areas), ...Object.values(map.lines), map.borders].flat();
     const buffers = meshes.flatMap(({ positions, sides, indices }) =>
       [positions, sides, indices].flatMap((one) => (one ? [one.buffer] : [])),
@@ -17,10 +20,3 @@ self.onmessage = async ({ data: { address } }: MessageEvent<Asked>) => {
     self.postMessage({ problem: String(error) } satisfies Answer);
   }
 };
-
-async function load(address: string): Promise<string> {
-  const file = await fetch(address);
-  if (!file.ok || !file.body) throw new Error(`${address}: ${file.status}`);
-  if (file.headers.get("Content-Encoding") === "gzip") return file.text(); // npm run dev: браузер уже розпакував
-  return new Response(file.body.pipeThrough(new DecompressionStream("gzip"))).text();
-}

@@ -1,6 +1,6 @@
 import "@fontsource-variable/onest";
 import "@fontsource/ibm-plex-mono/600.css";
-import { type Colors, type ThemeName, themes } from "./colors";
+import { type Colors, type ThemeName, themes, variables } from "./colors";
 import "./base.css";
 import "./controls.css";
 
@@ -25,12 +25,8 @@ export function colors(): Colors {
 /** Уся різниця між темами — цей набір. Сцену після зміни треба створити заново. */
 export function applyTheme(root: HTMLElement, name: ThemeName): void {
   now = themes[name];
-  for (const [color, value] of Object.entries(now)) root.style.setProperty(`--${dashed(color)}`, value);
+  for (const [color, value] of variables(name)) root.style.setProperty(color, value);
   root.style.colorScheme = name === "blue" ? "dark" : "light"; // яких кольорів прокрутка й стрілки списків
-}
-
-function dashed(name: string): string {
-  return name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 }
 
 export type { Colors, ThemeName } from "./colors";

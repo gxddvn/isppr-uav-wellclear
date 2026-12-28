@@ -3,7 +3,10 @@ import { type Event, objectOf, type PageState, usePageState, useStore } from "..
 import { clock, maneuverName, objectName, text } from "../texts";
 import { Button, Icon, type IconName } from "../theme";
 
-/** Що сталося в польоті: остання подія в рядку, решта — за стрілкою. Натиснути на подію — повернутися до тієї миті. */
+/**
+ * Що сталося в польоті: остання подія в рядку, решта — за стрілкою. Натиснути на подію — повернутися до тієї миті.
+ * У записаному польоті перемотки немає, там це просто рядки.
+ */
 export function EventStrip() {
   const state = usePageState();
   const [open, setOpen] = useState(false);
@@ -39,19 +42,32 @@ function Row({ event, state }: { event: Event; state: PageState }) {
   const store = useStore();
   // Записано цілі секунди: беремо найближчу після події, інакше самої події ще не буде
   const moment = Math.min(Math.ceil(event.time), state.frame?.till ?? event.time);
-  return (
-    <button
-      type="button"
-      className={`event ${event.level ?? ""}`}
-      title={event.level ? `${text(event.level)}. ${text("event_hint")}` : text("event_hint")}
-      onClick={() => store.send({ type: "rewind", time: moment })}
-    >
+  const words = (
+    <>
       <span className="number">{clock(event.time)}</span>
       <Icon name={iconOf(event)} />
       <span>
         {wordsOf(event, state)}
         {event.by && <small>, {text(event.by === "program" ? "by_program" : "by_operator")}</small>}
       </span>
+    </>
+  );
+  const className = `event ${event.level ?? ""}`;
+  const level = event.level && text(event.level);
+  if (state.watching)
+    return (
+      <p className={className} title={level ?? undefined}>
+        {words}
+      </p>
+    );
+  return (
+    <button
+      type="button"
+      className={className}
+      title={level ? `${level}. ${text("event_hint")}` : text("event_hint")}
+      onClick={() => store.send({ type: "rewind", time: moment })}
+    >
+      {words}
     </button>
   );
 }

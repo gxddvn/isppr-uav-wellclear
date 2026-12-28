@@ -43,16 +43,18 @@ export function Decision() {
           {maneuvering(state).length ? <Doing state={state} /> : <p className="muted">{text("advice_here")}</p>}
         </div>
       )}
-      <Segments
-        name="control"
-        label={text("control")}
-        value={state.scene.scenario.control}
-        options={[
-          ["advise", text("advise")],
-          ["act", text("act")],
-        ]}
-        onChange={(control) => store.send({ type: "set_control", control })}
-      />
+      {!state.watching && (
+        <Segments
+          name="control"
+          label={text("control")}
+          value={state.scene.scenario.control}
+          options={[
+            ["advise", text("advise")],
+            ["act", text("act")],
+          ]}
+          onChange={(control) => store.send({ type: "set_control", control })}
+        />
+      )}
     </section>
   );
 }
@@ -97,7 +99,7 @@ function Concern({ aircraft, threat, state }: ConcernProps) {
       ) : (
         <Answered aircraft={aircraft} state={state} />
       )}
-      <Why threat={threat} suggestion={suggestion} />
+      <Why threat={threat} suggestion={suggestion} open={state.watching} />
     </>
   );
 }

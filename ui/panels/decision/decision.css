@@ -78,6 +78,16 @@
   width: 100%;
 }
 
+p.choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 12px;
+  border-radius: var(--round-small);
+  font-weight: 500;
+  line-height: 1.2;
+}
+
 .stay {
   display: flex;
   align-items: center;

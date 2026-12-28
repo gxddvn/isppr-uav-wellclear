@@ -1,32 +1,19 @@
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
 import { connect } from "./link";
+import { CityNotice } from "./panels/cities/CityNotice";
 import { Decision } from "./panels/decision/Decision";
 import { Panels } from "./panels/Panels";
+import { TopBar } from "./panels/TopBar";
 import { Scene } from "./scene";
-import { Store, StoreContext } from "./state";
-import { speak } from "./texts";
-import { applyTheme, fontsLoaded } from "./theme";
+import { start } from "./start";
+import { Store } from "./state";
 
-const store = new Store();
-// Раніше за React: коли він почне малювати, слова й кольори вже нові
-store.subscribe(() => {
-  const { settings } = store.state();
-  if (!settings) return;
-  speak(settings.language);
-  applyTheme(document.documentElement, settings.theme);
-  document.documentElement.lang = settings.language;
-});
-applyTheme(document.documentElement, "light"); // доки програма не сказала, яка тема вибрана
-await fontsLoaded();
-createRoot(document.getElementById("page") as HTMLElement).render(
-  <StrictMode>
-    <StoreContext value={store}>
-      <Scene />
-      <Panels>
-        <Decision />
-      </Panels>
-    </StoreContext>
-  </StrictMode>,
+await start(
+  new Store(),
+  <>
+    <Scene />
+    <Panels bar={<TopBar />} notice={<CityNotice />}>
+      <Decision />
+    </Panels>
+  </>,
+  connect,
 );
-await store.open(await connect(store.receive));

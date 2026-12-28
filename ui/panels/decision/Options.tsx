@@ -1,14 +1,18 @@
 import { type MouseEvent, useState } from "react";
-import { type Option, type Suggestion, useStore } from "../../state";
+import { type Option, type Suggestion, usePageState, useStore } from "../../state";
 import { apart, maneuverName, text } from "../../texts";
 import { Button, Icon } from "../../theme";
 
 const SETTLE_MS = 500; // щойно тут з'явилася порада цьому дронові: клік міг призначатися попередньому
 const ORDER = ["right", "left", "climb", "descend", "slower", "faster", "hover"];
 
-/** Маневри. Перший радить програма, решта завжди в тому самому порядку: рядок не втече з-під миші. */
+/**
+ * Маневри. Перший радить програма, решта завжди в тому самому порядку: рядок не втече з-під миші. У записаному польоті
+ * вибирати нічого, там це просто перелік того, що програма порівняла.
+ */
 export function Options({ suggestion: { id, options, act_at }, time }: { suggestion: Suggestion; time: number }) {
   const store = useStore();
+  const { watching } = usePageState();
   const [appeared] = useState(() => performance.now());
   const [best, ...rest] = options;
   if (!best) return null;
@@ -28,7 +32,7 @@ export function Options({ suggestion: { id, options, act_at }, time }: { suggest
         <span>{text("maneuver")}</span>
         <span>{text("pass_at")}</span>
       </div>
-      {stay ? (
+      {stay || watching ? (
         <p className="stay">
           <Words option={best} />
         </p>
@@ -41,13 +45,18 @@ export function Options({ suggestion: { id, options, act_at }, time }: { suggest
         </p>
       )}
       <ul>
+        {watching && !stay && keep && (
+          <li>
+            <Choice option={keep} onClick={null} />
+          </li>
+        )}
         {others.map((option) => (
           <li key={option.maneuver.action}>
-            <Choice option={option} onClick={once(() => follow(option))} />
+            <Choice option={option} onClick={watching ? null : once(() => follow(option))} />
           </li>
         ))}
       </ul>
-      {!stay && (
+      {!stay && !watching && (
         <Button
           className="choice"
           look="quiet"
@@ -66,16 +75,19 @@ export function Options({ suggestion: { id, options, act_at }, time }: { suggest
 interface ChoiceProps {
   readonly option: Option;
   readonly best?: boolean;
-  readonly onClick: (click: MouseEvent) => void;
+  readonly onClick: ((click: MouseEvent) => void) | null; // null — лише показати
 }
 
 function Choice({ option, best, onClick }: ChoiceProps) {
+  const title = option.safe ? undefined : text("not_safe");
+  if (!onClick)
+    return (
+      <p className="choice" title={title}>
+        <Words option={option} />
+      </p>
+    );
   return (
-    <Button
-      className={`choice${best ? " best" : ""}`}
-      title={option.safe ? undefined : text("not_safe")}
-      onClick={onClick}
-    >
+    <Button className={`choice${best ? " best" : ""}`} title={title} onClick={onClick}>
       <Words option={option} />
     </Button>
   );

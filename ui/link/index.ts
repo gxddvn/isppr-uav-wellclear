@@ -21,3 +21,4 @@ export {
   WIDEST,
 } from "./contract";
 export type { Link, News } from "./link";
+export { play, type Recording } from "./player";

@@ -116,3 +116,9 @@ const blue: Colors = {
 
 export const themes = { light, blue } as const;
 export type ThemeName = keyof typeof themes;
+
+/** Кольори теми як змінні CSS: --land, --card-edge і решта. */
+export function variables(name: ThemeName): [name: string, color: string][] {
+  const dashed = (color: string) => color.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+  return Object.entries(themes[name]).map(([color, value]) => [`--${dashed(color)}`, value]);
+}

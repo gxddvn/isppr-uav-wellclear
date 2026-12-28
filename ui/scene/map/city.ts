@@ -37,14 +37,14 @@ export interface CityMap {
   readonly names: readonly Name[];
 }
 
-interface Item {
+export interface Item {
   readonly kind?: string;
   readonly name?: string;
   readonly lines?: readonly (readonly number[])[];
   readonly contours?: readonly (readonly number[])[];
 }
 
-interface About {
+export interface About {
   readonly step: number;
   readonly border: readonly (readonly number[])[];
   readonly districts: readonly {

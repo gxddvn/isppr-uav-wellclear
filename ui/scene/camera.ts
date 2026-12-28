@@ -66,6 +66,7 @@ export class Camera {
   #askedAt: number | null = null; // коли попросили показати все. null — щойно
   #zoom = FOLLOWED; // як далеко людина хоче бути від апарата, за яким стежить
   #pressed: { at: Pixel; last: Pixel; turning: boolean; moved: boolean; grip: Grip | null } | null = null;
+  #pinched = 1; // як широко розведено пальці у щипку, рахуючи від його початку
   #drawnAt = 0;
   #checkedAt = 0;
   cursor: Pixel | null = null;
@@ -88,6 +89,7 @@ export class Camera {
     element.addEventListener("pointercancel", this.#cancel, { signal });
     element.addEventListener("pointerleave", () => (this.cursor = null), { signal });
     element.addEventListener("wheel", this.#wheel, { signal, passive: false });
+    for (const name of ["gesturestart", "gesturechange"]) element.addEventListener(name, this.#pinch, { signal });
     element.addEventListener("contextmenu", (event) => event.preventDefault(), { signal });
   }
 
@@ -239,15 +241,29 @@ export class Camera {
     event.preventDefault(); // інакше два пальці збільшували б усю сторінку
     // Рух убік не наближає: на тачпаді пальці ніколи не йдуть рівно
     const scrolled = event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE : 1);
-    if (!scrolled || !this.#target) return;
+    if (!scrolled) return;
     const times = Math.exp(
       Math.min(Math.max(scrolled, -MOST_WHEEL), MOST_WHEEL) * (event.ctrlKey ? PINCH : WHEEL), // ctrl — це щипок
     );
+    this.#zoomBy(times, { x: event.offsetX, y: event.offsetY });
+  };
+
+  /** Safari про щипок каже окремою подією, а не колесом. scale — у скільки разів розвели пальці від початку. */
+  readonly #pinch = (event: Event): void => {
+    event.preventDefault();
+    const { scale, clientX, clientY } = event as Event & { scale: number; clientX: number; clientY: number };
+    const times = event.type === "gesturestart" ? 1 : this.#pinched / scale;
+    this.#pinched = scale;
+    const { left, top } = this.#element.getBoundingClientRect();
+    if (times !== 1) this.#zoomBy(times, { x: clientX - left, y: clientY - top });
+  };
+
+  #zoomBy(times: number, cursor: Pixel): void {
+    if (!this.#target) return;
     if (this.#mode === "follow") {
       this.#zoom = zoomed({ ...this.#target, distance: this.#zoom }, times, this.#screen).distance;
       return;
     }
-    const cursor = { x: event.offsetX, y: event.offsetY };
     this.#put(zoomed(this.#target, times, this.#screen, cursor), "free", false);
-  };
+  }
 }
