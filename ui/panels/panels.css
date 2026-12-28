@@ -176,6 +176,13 @@
   text-align: left;
 }
 
+p.event {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+
 .last .event {
   overflow: hidden;
   white-space: nowrap;

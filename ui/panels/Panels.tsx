@@ -4,7 +4,6 @@ import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { trouble, usePageState, useStore } from "../state";
 import { text } from "../texts";
 import { CameraButtons } from "./CameraButtons";
-import { CityNotice } from "./cities/CityNotice";
 import { EventStrip } from "./EventStrip";
 import { Palette } from "./editor/Palette";
 import { Properties } from "./editor/Properties";
@@ -12,9 +11,14 @@ import { useKeys } from "./keys";
 import "./panels.css";
 import { Profile } from "./profile/Profile";
 import { Unsaved } from "./project/Unsaved";
-import { TopBar } from "./TopBar";
 
-export function Panels({ children }: { children?: ReactNode }) {
+interface PanelsProps {
+  readonly bar: ReactNode; // рядок угорі
+  readonly notice: ReactNode; // що зараз із картою міста
+  readonly children: ReactNode; // праворуч, коли дивимось на політ
+}
+
+export function Panels({ bar, notice, children }: PanelsProps) {
   const box = useCovering();
   useKeys();
   const state = usePageState();
@@ -31,15 +35,15 @@ export function Panels({ children }: { children?: ReactNode }) {
       )}
       <div className="corner">
         <div className="top" data-covers="top">
-          <TopBar scene={scene} />
+          {bar}
           {!editing && <EventStrip />}
         </div>
         {wrong && (
           <p className="card message problem" role="alert">
-            {text(wrong)}
+            {text(state.watching && wrong === "no_graphics" ? "no_graphics_here" : wrong)}
           </p>
         )}
-        <CityNotice />
+        {notice}
         <CameraButtons />
       </div>
       <div className="aside" data-covers="right">

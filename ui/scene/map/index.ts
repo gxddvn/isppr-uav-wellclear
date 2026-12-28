@@ -1,7 +1,7 @@
 // Карта міста на сцені: завантажує файл міста й складає з нього землю, назви й райони з мінімальною висотою.
 
 import type { Group, Object3D } from "three";
-import type { Scene } from "../../state";
+import type { MapNow, Scene } from "../../state";
 import { discard } from "../discard";
 import type { Label } from "../labels";
 import type { CityMap } from "./city";
@@ -26,11 +26,11 @@ export class MapLayer {
   #names: Names | null = null;
   #heights: Scenario["districts"] = {};
   readonly #volumes = new Map<string, Group>();
-  readonly #ready: (city: string) => void;
+  readonly #changed: (map: MapNow | null) => void;
 
-  /** ready — карту цього міста щойно показано. */
-  constructor(ground: Object3D, world: Object3D, ready: (city: string) => void) {
-    this.#ready = ready;
+  /** changed — карта вантажиться, вже на сцені або її не прочитано. */
+  constructor(ground: Object3D, world: Object3D, changed: (map: MapNow | null) => void) {
+    this.#changed = changed;
     this.#ground = ground;
     this.#world = world;
   }
@@ -42,6 +42,7 @@ export class MapLayer {
       this.dispose();
       this.#city = wanted;
       if (this.#city) this.#load(this.#city);
+      else this.#changed(null);
     }
     if (districts === this.#heights) return;
     this.#heights = districts;
@@ -75,12 +76,19 @@ export class MapLayer {
       this.#show(id, last.map);
       return;
     }
+    this.#changed({ city: id, stage: "loading", share: null });
     this.#worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
     this.#worker.onmessage = ({ data }: MessageEvent<Answer>) => {
+      if ("share" in data) {
+        this.#changed({ city: id, stage: "loading", share: data.share });
+        return;
+      }
       this.#worker?.terminate();
       this.#worker = null;
-      if ("problem" in data) console.error(`Карту ${id} не прочитано: ${data.problem}`);
-      else {
+      if ("problem" in data) {
+        console.error(`Карту ${id} не прочитано: ${data.problem}`);
+        this.#changed({ city: id, stage: "failed", share: null });
+      } else {
         last = { city: id, map: data };
         this.#show(id, data);
       }
@@ -95,7 +103,7 @@ export class MapLayer {
     this.#names = new Names(map.names);
     this.#ground.add(this.#flat, this.#names.object);
     this.#raise();
-    this.#ready(id);
+    this.#changed({ city: id, stage: "shown", share: 1 });
   }
 
   /** Об'єми районів, у яких є своя мінімальна висота. */

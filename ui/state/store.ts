@@ -70,6 +70,15 @@ export interface PageState {
   readonly covered: Covered;
   readonly refused: Reply["refused"];
   readonly problem: ProblemCode | Lasting | null;
+  readonly map: MapNow | null; // null — місто не вибрано
+  readonly watching: boolean; // лише перегляд: політ уже записано, кнопок, які щось міняють, немає
+}
+
+/** Карта міста, над яким стоїть сцена. */
+export interface MapNow {
+  readonly city: string;
+  readonly stage: "loading" | "shown" | "failed";
+  readonly share: number | null; // скільки файлу вже прочитано, від 0 до 1. null — невідомо
 }
 
 // Про ці відмови не кажемо словами: на першу є питання, а другу людина вибрала сама
@@ -117,6 +126,8 @@ export class Store {
     covered: { left: 0, top: 0, right: 0, bottom: 0, island: null },
     refused: null,
     problem: null,
+    map: null,
+    watching: false,
   };
   #link: Link | null = null;
   #rewindTo: number | null = null;
@@ -126,6 +137,10 @@ export class Store {
   #helm: Helm | null = null;
   readonly #smooth = new Smooth();
   readonly #listeners = new Set<() => void>();
+
+  constructor(kind: Partial<Pick<PageState, "watching">> = {}) {
+    this.#change(kind);
+  }
 
   readonly state = (): PageState => this.#state;
 
@@ -356,6 +371,11 @@ export class Store {
     const sides = ["left", "top", "right", "bottom"] as const;
     const same = sides.every((one) => before[one] === covered[one] && before.island?.[one] === covered.island?.[one]);
     if (!same) this.#change({ covered });
+  }
+
+  /** Сцена каже, чи вже видно карту. */
+  mapIs(map: MapNow | null): void {
+    this.#change({ map });
   }
 
   /** Сцена каже, куди зараз дивиться камера. */

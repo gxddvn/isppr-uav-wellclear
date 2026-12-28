@@ -19,15 +19,15 @@ export function Profile({ frame }: { frame: Frame }) {
         {!folded && <h2>{text("altitude_and_time")}</h2>}
         <FlightButtons frame={frame} />
         <Time frame={frame} route={route} />
-        {state.mode === "edit" ? <History /> : <Rate rate={frame.rate} />}
+        {state.mode === "edit" ? <History /> : !state.watching && <Rate rate={frame.rate} />}
       </div>
       {!focus && !folded ? (
         <p className="muted nobody">{text("nobody_yet")}</p>
       ) : folded || !focus || !route ? (
-        <Rewinder frame={frame} span={span} />
+        <Rewinder frame={frame} span={state.watching ? { from: frame.since, to: frame.till } : span} />
       ) : (
         <Chart focus={focus} route={route} span={span}>
-          {(held) => <Rewinder frame={frame} span={held} />}
+          {(held) => !state.watching && <Rewinder frame={frame} span={held} />}
         </Chart>
       )}
       <Button
@@ -42,43 +42,53 @@ export function Profile({ frame }: { frame: Frame }) {
   );
 }
 
-function FlightButtons({ frame: { state } }: { frame: Frame }) {
+function FlightButtons({ frame }: { frame: Frame }) {
   const store = useStore();
-  const { scene } = usePageState();
+  const { scene, watching } = usePageState();
+  const { state } = frame;
   const flying = state === "flying";
+  const goesOn = state === "paused" && !(watching && isOver(frame));
   return (
     <div className="buttons">
       <Button
         look="main"
         icon={flying ? "pause" : "play"}
-        hint={text(flying ? "pause" : state === "paused" ? "continue" : "start")}
+        hint={text(flying ? "pause" : goesOn ? "continue" : "start")}
         disabled={!scene?.scenario.aircraft.length}
         onClick={() => store.send({ type: flying ? "pause" : "start" })}
       />
       <Button
-        icon="stop"
-        hint={text("stop")}
+        icon={watching ? "again" : "stop"}
+        hint={text(watching ? "from_start" : "stop")}
         disabled={state === "stopped"}
         onClick={() => store.send({ type: "stop" })}
       />
-      <Button
-        icon="step"
-        hint={text("step_hint")}
-        disabled={flying || !scene?.scenario.aircraft.length}
-        onClick={() => store.send({ type: "step" })}
-      />
+      {!watching && (
+        <Button
+          icon="step"
+          hint={text("step_hint")}
+          disabled={flying || !scene?.scenario.aircraft.length}
+          onClick={() => store.send({ type: "step" })}
+        />
+      )}
     </div>
   );
 }
 
-function Time({ frame: { time, state }, route }: { frame: Frame; route: Route | undefined }) {
+/** Записаний політ показано до кінця. */
+function isOver({ time, till }: Frame): boolean {
+  return time >= till && time > 0;
+}
+
+function Time({ frame, route }: { frame: Frame; route: Route | undefined }) {
+  const { watching } = usePageState();
+  const { time, state, till } = frame;
   const now = clock(time);
+  const end = watching ? till : route?.ends && time <= route.ends ? route.ends : null;
   return (
     <div className="time">
-      <span className="number">
-        {route?.ends && time <= route.ends ? text("of_time", { now, end: clock(route.ends) }) : now}
-      </span>
-      <span className="muted">{text(state)}</span>
+      <span className="number">{end === null ? now : text("of_time", { now, end: clock(end) })}</span>
+      <span className="muted">{text(watching && isOver(frame) ? "flight_over" : state)}</span>
     </div>
   );
 }
@@ -127,9 +137,11 @@ function History() {
   );
 }
 
-/** Повзунок на всю ширину профілю. Далі, ніж записано, перемотати не можна. */
+/** Повзунок на всю ширину профілю. Далі, ніж записано, перемотати не можна. Лише перегляд — лише показуємо, де ми. */
 function Rewinder({ frame: { time, since, till, state }, span: { from, to } }: { frame: Frame; span: Span }) {
   const store = useStore();
+  const { watching } = usePageState();
+  if (watching) return <progress value={time - from} max={to - from} aria-label={text("altitude_and_time")} />;
   return (
     <input
       type="range"

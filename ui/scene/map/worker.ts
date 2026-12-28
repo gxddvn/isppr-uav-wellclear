@@ -4,11 +4,13 @@ import { type CityMap, read } from "./city";
 import { unpacked } from "./unpacked";
 
 export type Asked = { readonly address: string };
-export type Answer = CityMap | { readonly problem: string };
+/** share — скільки файлу вже прочитано, від 0 до 1. */
+export type Answer = CityMap | { readonly problem: string } | { readonly share: number };
 
 self.onmessage = async ({ data: { address } }: MessageEvent<Asked>) => {
   try {
-    const map = read((await unpacked(address)).split("\n"));
+    const text = await unpacked(address, (share) => self.postMessage({ share } satisfies Answer));
+    const map = read(text.split("\n"));
     const meshes = [...Object.values(map.areas), ...Object.values(map.lines), map.borders].flat();
     const buffers = meshes.flatMap(({ positions, sides, indices }) =>
       [positions, sides, indices].flatMap((one) => (one ? [one.buffer] : [])),

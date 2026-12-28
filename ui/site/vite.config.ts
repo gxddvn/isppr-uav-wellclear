@@ -2,7 +2,7 @@
 
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vitest/config";
-import { themes } from "../theme/colors.ts";
+import { variables } from "../theme/colors.ts";
 import { cities } from "../vite.config.ts";
 import { lighter } from "./lighter.ts";
 
@@ -29,8 +29,7 @@ function through(bytes: Uint8Array, stream: CompressionStream | DecompressionStr
 const firstLook: Plugin = {
   name: "first-look",
   transformIndexHtml(html) {
-    const { land, card, text, main, soft } = themes.light;
-    const colors = Object.entries({ land, card, text, main, soft }).map(([name, value]) => `--${name}:${value}`);
+    const colors = variables("light").map(([name, color]) => `${name}:${color}`);
     return html.replace("<html", `<html style="${colors.join(";")}"`);
   },
 };

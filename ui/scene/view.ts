@@ -64,7 +64,7 @@ export class SceneView {
   readonly #camera: Camera;
   readonly #giveBack: () => void; // віддати камеру
   readonly #stop = new AbortController();
-  readonly #painting: number; // малюнки для списку робимо, коли сцена вже на екрані
+  readonly #painting: number | null; // малюнки для списку моделей робимо, коли сцена вже на екрані
 
   constructor(container: HTMLElement, store: Store, memory: Memory | null = null) {
     this.#container = container;
@@ -72,8 +72,9 @@ export class SceneView {
     this.#editing = new Editing(store, this.#world, this.#ground);
     this.#labels = new Labels(container);
     this.#caption = new Caption(container);
-    this.#map = new MapLayer(this.#ground, this.#world, (city) => {
-      container.dataset.city = city; // за цим перевірки бачать, що карту намальовано
+    this.#map = new MapLayer(this.#ground, this.#world, (map) => {
+      if (map?.stage === "shown") container.dataset.city = map.city; // за цим перевірки бачать, що карту намальовано
+      store.mapIs(map);
     });
     this.#frameRate = import.meta.env.DEV ? new FrameRate(container, this.#renderer) : null;
     haze.value.set(colors().haze);
@@ -98,7 +99,9 @@ export class SceneView {
       if (key.key === "Escape" && this.#camera.letGo()) key.stopPropagation(); // те, що тягнули, лишається, де було
     };
     window.addEventListener("keydown", letGo, { signal: this.#stop.signal, capture: true });
-    this.#painting = requestIdleCallback(() => store.paint(pictures(this.#renderer)), { timeout: 1000 });
+    this.#painting = store.state().watching // там списку немає
+      ? null
+      : requestIdleCallback(() => store.paint(pictures(this.#renderer)), { timeout: 1000 });
     this.#resize = new ResizeObserver(() => this.#fit());
     this.#resize.observe(container);
     this.#unsubscribe = store.subscribe(() => this.#update());
@@ -110,7 +113,7 @@ export class SceneView {
   /** Повертає, звідки дивилася камера. */
   dispose(): Memory {
     this.#renderer.setAnimationLoop(null);
-    cancelIdleCallback(this.#painting);
+    if (this.#painting !== null) cancelIdleCallback(this.#painting);
     this.#stop.abort();
     this.#unsubscribe();
     this.#giveBack();

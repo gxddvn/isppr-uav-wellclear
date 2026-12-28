@@ -17,6 +17,7 @@ export function useKeys(): void {
       if (key.code === "Tab") byTab = true;
       if (store.state().asking) return;
       const command = key.metaKey || key.ctrlKey;
+      if (command && store.state().watching) return; // правити нема чого: ці клавіші лишаємо браузеру
       const field = (key.target as Element | null)?.closest?.<HTMLElement>(TYPED);
       if (field && !(command && FILES.includes(key.code))) return; // тут пишуть, а не керують
       const does = command ? withCommand(store, key) : alone(store, key, byTab);

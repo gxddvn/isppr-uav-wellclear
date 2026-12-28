@@ -1,11 +1,13 @@
-/* Те, чого у вікні програми немає: перша мить, доки завантажується код і запис польоту */
+/* Те, чого у вікні програми немає */
 
+/* Перша мить: завантажуються код і запис польоту */
 .opening {
   position: fixed;
-  inset: 50% auto auto 50%;
+  top: 50%;
+  left: 50%;
   display: grid;
-  gap: 10px;
-  width: 220px;
+  gap: 12px;
+  width: 260px;
   padding: 18px 22px;
   text-align: center;
   transform: translate(-50%, -50%);
@@ -16,6 +18,13 @@
   font-size: 20px;
 }
 
-.opening progress {
-  width: 100%;
+.demo {
+  padding-left: 10px;
+  white-space: nowrap;
+}
+
+.loading {
+  display: grid;
+  gap: 8px;
+  width: 260px;
 }
